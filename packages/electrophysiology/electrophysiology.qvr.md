@@ -8,4 +8,5 @@ sharing the same noise law.
 ```qvr
 export import electrophysiology.forward
 export import electrophysiology.noise
+export import electrophysiology.preprocess
 ```
