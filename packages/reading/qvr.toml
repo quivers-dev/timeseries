@@ -4,7 +4,7 @@ version = "0.1.0"
 quivers = ">=0.90"
 modules = [
     "reading", "reading.paradigms", "reading.fixations",
-    "reading.selfpaced", "reading.sequences", "reading.targeting",
+    "reading.selfpaced", "reading.links", "reading.sequences", "reading.targeting",
 ]
 
 [dependencies]
