@@ -2,6 +2,16 @@
 members = [
     "packages/clocks",
     "packages/timecourse",
+    "packages/convolution",
     "packages/observation",
     "packages/electrophysiology",
+    "packages/eeg",
+    "packages/meg",
+    "packages/fmri",
+    "packages/neurodynamics",
+    "packages/patterns",
+    "packages/population",
+    "packages/spatial",
+    "packages/chronometry",
+    "packages/reading",
 ]
