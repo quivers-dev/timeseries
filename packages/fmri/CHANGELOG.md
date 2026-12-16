@@ -5,3 +5,4 @@
 - Represent acquisitions by exposure times and integrate responses over their sampling windows.
 - Evaluate continuous gamma response bases and linearize a composed vascular model around rest.
 - Construct task and nuisance designs and score independent and stationary autoregressive residuals.
+- Implement regional DCM connections, vascular parameters, and SPM12 matrix priors.
