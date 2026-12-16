@@ -6,7 +6,7 @@ version in `.github/qvr-ci.toml`.
 
 ## What needs to be available first?
 
-Host the workspace in the public `quivers-dev/timecourse-models` repository
+Host the workspace in the public `quivers-dev/timeseries` repository
 configured in `.github/qvr-ci.toml`. Consumers fetch member sources at the
 published Git commit. Wait until Quivers 0.90.0 is available on PyPI so CI can
 install the version pinned in the setup action with its Layers extra.
@@ -30,9 +30,9 @@ names the released Quivers version.
    and use these commands.
 
    ```sh
-   git tag -a v0.1.0 -m "timecourse-models 0.1.0"
+   git tag -a v0.1.0 -m "timeseries 0.1.0"
    git push origin v0.1.0
-   gh release create v0.1.0 --verify-tag --title "timecourse-models 0.1.0" --notes-file release-notes.md
+   gh release create v0.1.0 --verify-tag --title "timeseries 0.1.0" --notes-file release-notes.md
    ```
 
 4. Inspect the publication plan from the verified-tag job, then approve

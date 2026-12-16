@@ -1,4 +1,4 @@
-# Timecourse models
+# Time Series
 
 This Quivers workspace models events, signals, and responses on experimental
 and acquisition clocks. Packages can be used together or installed separately.

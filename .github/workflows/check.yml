@@ -91,7 +91,7 @@ jobs:
       actions: read
       contents: read
     concurrency:
-      group: timecourse-models-atproto-publication
+      group: timeseries-atproto-publication
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 90

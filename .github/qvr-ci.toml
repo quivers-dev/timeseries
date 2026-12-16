@@ -1,12 +1,12 @@
 [release]
-repository = "quivers-dev/timecourse-models"
+repository = "quivers-dev/timeseries"
 branch = "main"
 publisher = "did:plc:f5ikyd5ukm7tugfwrqb5mbpq"
 index = "did:plc:f5ikyd5ukm7tugfwrqb5mbpq"
 version = "0.1.0"
-workspace = "timecourse_models"
+workspace = "timeseries"
 exact_members = false
-display_name = "Timecourse models"
+display_name = "Time Series"
 description = "QVR packages for aligning, modeling, and scoring measurements through time."
 
 [checks]

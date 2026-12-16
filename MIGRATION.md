@@ -1,6 +1,6 @@
 # Moving from `timecourse` and `response_models` 0.1
 
-The Timecourse models workspace groups the clock, event, and observation packages used by the Parser linking examples. The earlier `timecourse` and `response_models` releases record the APIs from which these packages were factored. This guide gives the target module for each group of calls and describes the edits that require a choice about clocks, evidence, or the observation law. [Parser linking 0.1.0](https://github.com/aaronstevenwhite/parser-linking/tree/v0.1.0/packages)
+The Time Series workspace groups the clock, event, and observation packages used by the Parser linking examples. The earlier `timecourse` and `response_models` releases record the APIs from which these packages were factored. This guide gives the target module for each group of calls and describes the edits that require a choice about clocks, evidence, or the observation law. [Parser linking 0.1.0](https://github.com/aaronstevenwhite/parser-linking/tree/v0.1.0/packages)
 
 ## Event times and acquisition times
 
