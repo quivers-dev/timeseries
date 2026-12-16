@@ -5,3 +5,4 @@
 - Score exact, censored, and missing observations from latency laws.
 - Include log-normal, ex-Gaussian, Wald, gamma, and Weibull laws.
 - Score binary and multi-alternative choices with logit predictors.
+- Compose latency laws with delays, observation windows, and contaminant mixtures.

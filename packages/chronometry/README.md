@@ -7,4 +7,7 @@ score the corresponding measurement directly. [Choice scores](chronometry/choice
 normalize over the alternatives offered on each trial. [Latency races](chronometry/races.qvr.md)
 score the winning response, its finish time, and trials that reach a deadline.
 
+[Law composition](chronometry/composition.qvr.md) provides delays, selection windows,
+and contaminant mixtures.
+
 Install with `qvr add chronometry`.
