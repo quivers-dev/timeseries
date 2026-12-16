@@ -186,7 +186,7 @@ export define encode[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x : Predi
 
 ## Event tables
 
-An event table holds ordered arrays on one metric clock. `PointRows` stores timestamps and amplitudes. `HeldRows` stores starts, stops, and amplitudes. In both constructors the arrays share one event extent, and the table carries the same optional recording extent as a stream. `encode_table` checks the table and query clock before evaluating the basis in floating point. A point at a support endpoint contributes there, while a held interval must overlap the support with positive length. Each query accumulates contributions in the order of the stored events.
+An event table holds ordered arrays on one metric clock. `PointRows` stores timestamps and amplitudes. `HeldRows` stores starts, stops, and amplitudes. In both constructors the arrays share one event extent, and the table carries the same optional recording extent as a stream. `encode_table` checks the table and query clock before evaluating the basis in floating point. A point at a support endpoint contributes there, while a held interval must overlap the support with positive length. Each query accumulates contributions in the order of the stored events. To validate a real column, the encoder reduces the difference of the column with itself. Each finite entry contributes zero, and any nonfinite entry makes the result NaN.
 
 ```qvr
 export family EventTable[C0 : Type, e : Nat] : Type
@@ -251,8 +251,7 @@ define table_extent_issue[e : Nat](extent : T.Extent, starts : Real[Fin e], stop
                 return D.Some(T.InvalidInterval)
 
 define finite_table_values[n : Nat](values : Real[Fin n]) : Bool !{} =
-    let bad = for j : Fin n. int(values[j] - values[j] != 0.0)
-    return sum(bad) == 0
+    return sum(values - values) == 0.0
 
 define checked_table_rows[n : Nat, K : Nat](rows : Real[Fin n, Fin K]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
     let good <- finite_table_values[nat_mul(n, K)](flatten(rows))
@@ -591,6 +590,20 @@ define event_table_refusals() : Bool !{} =
 
 test "event tables retain first refusal across competing invalid inputs" [numbers=float64] =
     expect event_table_refusals()
+
+define finite_event_columns() : Bool !{} =
+    let infinity <- Math.inf()
+    let nan <- Math.nan()
+    let empty = for j : Fin 0. 0.0
+    let empty_ok <- finite_table_values[0](empty)
+    let large_ok <- finite_table_values[4]([1e308, 1e308, -1e308, -0.0])
+    let infinite <- finite_table_values[2]([0.0, infinity])
+    let minus_infinite <- finite_table_values[2]([-infinity, 0.0])
+    let undefined <- finite_table_values[2]([nan, 0.0])
+    return empty_ok && large_ok && not infinite && not minus_infinite && not undefined
+
+test "event table validation accepts finite columns and rejects nonfinite entries" [numbers=float64] =
+    expect finite_event_columns()
 
 define stationary_reduction(basis : Cv.Basis[1], stream : T.Stream[Real, Acquisition, T.Point], at : G.Times[Acquisition, 3]) : Bool !{} =
     let stationary <- encode_points[Acquisition, 3, 1](basis, stream, at)
