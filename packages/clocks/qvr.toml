@@ -1,0 +1,5 @@
+[package]
+name = "clocks"
+version = "0.1.0"
+quivers = ">=0.89"
+modules = ["clocks", "clocks.maps", "clocks.sync", "clocks.grids"]
