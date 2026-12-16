@@ -1,6 +1,6 @@
 # Clock synchronization
 
-A *synchronization pair* associates two readings of one event. The least-squares fit of the target readings $y_i$ to the source readings $x_i$ has slope $\sum_i(x_i-\bar x)(y_i-\bar y)/\sum_i(x_i-\bar x)^2$ and intercept $\bar y-a\bar x$. For the repeated median, each point first contributes the median of its slopes to the other points with distinct source readings. The median of these medians gives the slope, and the median of $y_i-a x_i$ gives the intercept. Fits of up to 1024 pairs sort the rows of a slope tensor together. Larger fits sort one row at a time to limit the memory used for slopes.
+A *synchronization pair* associates two readings of one event. The least-squares fit of the target readings $y_i$ to the source readings $x_i$ has slope $\sum_i(x_i-\bar x)(y_i-\bar y)/\sum_i(x_i-\bar x)^2$ and intercept $\bar y-a\bar x$. For the repeated median, each point first contributes the median of its slopes to the other points with distinct source readings. The median of these medians gives the slope, and the median of $y_i-a x_i$ gives the intercept. Fits of up to 1024 pairs sort the rows of a slope tensor together. Larger fits sort blocks of 128 rows against all the readings, so the forward fit holds at most 128 rows of slopes at a time.
 
 The fit reports the population standard deviation and the maximum absolute value of the residuals. A usable clock map also needs a positive slope and two clocks from one run. `fitted` applies those checks independently of the fitting method.
 
@@ -56,90 +56,42 @@ export define least_squares[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Resul
                 let offset = mean_y - scale * mean_x
                 summarize[n](x, y, scale, offset)
 
-define order_real(a : Real, b : Real) : Int !{} =
-    if a < b then
-        return -1
-    else
-        if a > b then
-            return 1
-        else
-            return 0
-
-define median(xs : D.List[Real]) : D.Option[Real] !{} =
-    let size <- D.length[Real](xs)
-    if size == 0 then
-        return D.None
-    else
-        let sorted <- D.sort[Real](order_real, xs)
-        let low <- D.nth[Real](sorted, (size - 1) / 2)
-        let high <- D.nth[Real](sorted, size / 2)
-        case (low, high)
-            (D.Some(a), D.Some(b)) =>
-                return D.Some(0.5 * a + 0.5 * b)
-            _ =>
-                return D.None
-
-define slopes[n : Nat](x : Real[Fin n], y : Real[Fin n], row : Int, other : Int, size : Int, found : D.List[Real]) : D.List[Real] !{} =
-    if other >= size then
-        return found
-    else
-        let width = x[other] - x[row]
-        if width == 0.0 then
-            slopes[n](x, y, row, other + 1, size, found)
-        else
-            let slope = (y[other] - y[row]) / width
-            slopes[n](x, y, row, other + 1, size, D.Cons(slope, found))
-
-define row_medians[n : Nat](x : Real[Fin n], y : Real[Fin n], row : Int, size : Int, found : D.List[Real]) : D.List[Real] !{} =
-    if row >= size then
-        return found
-    else
-        let neighbors <- slopes[n](x, y, row, 0, size, D.Nil)
-        let middle <- median(neighbors)
-        case middle
-            D.None =>
-                row_medians[n](x, y, row + 1, size, found)
-            D.Some(slope) =>
-                row_medians[n](x, y, row + 1, size, D.Cons(slope, found))
-
-define intercepts[n : Nat](x : Real[Fin n], y : Real[Fin n], row : Int, size : Int, scale : Real, found : D.List[Real]) : D.List[Real] !{} =
-    if row >= size then
-        return found
-    else
-        let value = y[row] - scale * x[row]
-        intercepts[n](x, y, row + 1, size, scale, D.Cons(value, found))
-
-define repeated_median_list[n : Nat](x : Real[Fin n], y : Real[Fin n], size : Int) : D.Result[C.Problem, Fit] !{} =
-    let medians <- row_medians[n](x, y, 0, size, D.Nil)
-    let slope <- median(medians)
-    case slope
-        D.None =>
-            return D.Err(C.TooFewPairs)
-        D.Some(scale) =>
-            let values <- intercepts[n](x, y, 0, size, scale, D.Nil)
-            let center <- median(values)
-            case center
-                D.None =>
-                    return D.Err(C.TooFewPairs)
-                D.Some(offset) =>
-                    summarize[n](x, y, scale, offset)
-
 define sorted_median[n : Nat](entries : Real[Fin n], size : Int) : Real !{} =
     return 0.5 * entries[(size - 1) / 2] + 0.5 * entries[size / 2]
 
-define repeated_median_tensor[n : Nat](x : Real[Fin n], y : Real[Fin n], size : Int) : D.Result[C.Problem, Fit] !{} =
-    let bound <- Math.inf()
-    let ones = for i : Fin n. 1.0
-    let width = outer(ones, x) - outer(x, ones)
-    let difference = outer(ones, y) - outer(y, ones)
+define row_medians[n : Nat, k : Nat](x : Real[Fin n], y : Real[Fin n], row_x : Real[Fin k], row_y : Real[Fin k], bound : Real) : Real[Fin k] !{} =
+    let columns = for j : Fin n. 1.0
+    let rows = for i : Fin k. 1.0
+    let width = outer(rows, x) - outer(row_x, columns)
+    let difference = outer(rows, y) - outer(row_y, columns)
     let distinct = width != 0.0
     let slopes = select(distinct, difference / select(distinct, width, 1.0), bound)
     let ordered = sort(slopes)
     let neighbors = sum(int(distinct))
-    let medians = for i : Fin n. 0.5 * ordered[i, (neighbors[i] - 1) / 2] + 0.5 * ordered[i, neighbors[i] / 2]
-    let scale <- sorted_median[n](sort(medians), size)
-    let offset <- sorted_median[n](sort(y - scale * x), size)
-    summarize[n](x, y, scale, offset)
+    let positions = for i : Fin k. for j : Fin 2. (neighbors[i] - 1 + j) / 2
+    let centers = gather(ordered, positions, axis=1)
+    return sum(0.5 * centers)
+
+define collect_medians[n : Nat](x : Real[Fin n], y : Real[Fin n], bound : Real, size : Int, first : Int, lanes : Int[Fin 128], medians : Real[Fin n]) : Real[Fin n] !{} =
+    if first >= size then
+        return medians
+    else
+        let requested = first + lanes
+        let valid = requested < size
+        let positions = select(valid, requested, size - 1)
+        let row_x = gather(x, positions, axis=0)
+        let row_y = gather(y, positions, axis=0)
+        let centers <- row_medians[n, 128](x, y, row_x, row_y, bound)
+        let updated = scatter_add(medians, positions, select(valid, centers, 0.0), axis=0)
+        collect_medians[n](x, y, bound, size, first + 128, lanes, updated)
+
+define collect_all_medians[n : Nat](x : Real[Fin n], y : Real[Fin n], size : Int, bound : Real) : Real[Fin n] !{} =
+    if size <= 1024 then
+        row_medians[n, n](x, y, x, y, bound)
+    else
+        let lanes = for i : Fin 128. i
+        let empty = for i : Fin n. 0.0
+        collect_medians[n](x, y, bound, size, 0, lanes, empty)
 
 export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{} =
     let size <- G.count[n]()
@@ -154,10 +106,11 @@ export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Res
             if max(x) == min(x) then
                 return D.Err(C.TooFewPairs)
             else
-                if size <= 1024 then
-                    repeated_median_tensor[n](x, y, size)
-                else
-                    repeated_median_list[n](x, y, size)
+                let bound <- Math.inf()
+                let medians <- collect_all_medians[n](x, y, size, bound)
+                let scale <- sorted_median[n](sort(medians), size)
+                let offset <- sorted_median[n](sort(y - scale * x), size)
+                summarize[n](x, y, scale, offset)
 
 export define fitted[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), fit : Fit, drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
     M.affine[C0, C1](source, target, fit.scale, fit.offset, drift_bound)
@@ -280,6 +233,19 @@ define duplicate_readings() : Bool !{} =
 
 test "the repeated median excludes pairs with equal source readings" [numbers=float64] =
     expect duplicate_readings()
+
+define blocked_readings() : Bool !{} =
+    let x = for i : Fin 1153. select(i == 1152, 0.0, real(i))
+    let y = for i : Fin 1153. select(i == 1152, 500.0, 2.0 * real(i) + 1.0)
+    let fitted <- repeated_median[1153](x, y)
+    case fitted
+        D.Ok(value) =>
+            return value.scale == 2.0 && value.offset == 1.0 && value.worst == 499.0
+        _ =>
+            return false
+
+test "a final partial block preserves the repeated median with duplicate readings" [numbers=float64] =
+    expect blocked_readings()
 
 test "offset, drift, and segment fits yield checked clock maps" [numbers=float64] =
     expect offset_checks()
