@@ -4,6 +4,13 @@ A workspace release records its Git commit and the selected version of each
 member. Set member versions in their `qvr.toml` files and the workspace
 version in `.github/qvr-ci.toml`.
 
+## What needs to be available first?
+
+Host the workspace in the public `quivers-dev/timecourse-models` repository
+configured in `.github/qvr-ci.toml`. Consumers fetch member sources at the
+published Git commit. Wait until Quivers 0.90.0 is available on PyPI so CI can
+install the version pinned in the setup action with its Layers extra.
+
 ## What runs before a release?
 
 On pull requests and pushes to `main`, the layout job checks the member

@@ -9,3 +9,6 @@
   ordinal ticks using cumulative durations or a table of times.
 - Estimate affine and segmentwise calibrations from matched readings. Recover
   an affine map from a recorded offset and drift.
+- Fit a repeated median with bounded slope selection. Exclude duplicate
+  source readings from each row and average the middle two slopes in
+  even-length rows.
