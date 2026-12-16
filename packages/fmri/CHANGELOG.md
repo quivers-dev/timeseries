@@ -8,3 +8,4 @@
 - Implement regional DCM connections, vascular parameters, and SPM12 matrix priors.
 - Compute continuous hemodynamic onset and dispersion columns and their integrals.
 - Compose linear, separable, and multi-echo means with conditional scores for held-out volumes.
+- Measure one-sided resting band amplitudes on a declared sampling grid.

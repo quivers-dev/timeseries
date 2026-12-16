@@ -22,3 +22,5 @@ export import fmri.vascular
 [`fmri.dcm`](fmri/dcm.qvr.md) gives regional neural and vascular rates with SPM12 matrix priors.
 
 [`fmri.glm`](fmri/glm.qvr.md) composes regression means with a series likelihood and scores held-out volumes.
+
+[`fmri.resting`](fmri/resting.qvr.md) measures band amplitude and its fraction of the positive-frequency spectrum.

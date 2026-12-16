@@ -6,6 +6,7 @@ modules = [
     "fmri",
     "fmri.acquisition",
     "fmri.response",
+    "fmri.resting",
     "fmri.design",
     "fmri.dcm",
     "fmri.glm",
