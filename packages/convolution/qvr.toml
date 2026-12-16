@@ -1,0 +1,15 @@
+[package]
+name = "convolution"
+version = "0.1.0"
+quivers = ">=0.90"
+modules = [
+    "convolution",
+    "convolution.adaptation",
+    "convolution.encode",
+    "convolution.filters",
+    "convolution.linear",
+]
+
+[dependencies]
+clocks = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/clocks" }
+timecourse = { version = "0.2.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/timecourse" }
