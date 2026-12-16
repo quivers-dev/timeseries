@@ -1,4 +1,8 @@
-[workspace]
+[workspace    "packages/observation",
+    "packages/electrophysiology",
+]
 members = [
     "packages/timecourse",
+    "packages/observation",
+    "packages/electrophysiology",
 ]
