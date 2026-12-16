@@ -1,5 +1,6 @@
 [workspace]
 members = [
+    "packages/clocks",
     "packages/timecourse",
     "packages/observation",
     "packages/electrophysiology",
