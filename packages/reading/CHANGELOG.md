@@ -8,3 +8,4 @@
   chronometry law.
 - Derive self-paced reveal times and estimate a landing amplitude from
   sensory and prior uncertainty.
+- Decompose first-pass and later regional measurements into increments for joint models.

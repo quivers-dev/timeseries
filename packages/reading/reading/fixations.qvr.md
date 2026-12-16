@@ -14,12 +14,23 @@ interval. A trial that ends during the interval right-censors go-past
 time at the accumulated duration. Total time counts every fixation in
 the region, including refixations after later regions were seen.
 
+## Increments of a regional measurement
+
+The same path gives a set of increments for modeling its derived measurements
+jointly. After the initial fixation, remaining time during the first pass
+completes gaze duration. A return before the eyes advance contributes to
+selective go-past, as does the first pass. Earlier regions visited during this
+interval account for the remaining go-past time. Returns after advance add to
+the total but belong to a different interval. An `advanced` flag indicates
+whether the interval was completed in the observed path.
+
 ```qvr
 import chronometry as C
 import std.data as D
 
 export record Fixation {region : Int, duration : Real}
 export record Measures { first_fixation : C.Duration, gaze : C.Duration, go_past : C.Duration, selective_go_past : C.Duration, total : Real, regressions_in : Int, first_pass_regression : Bool}
+export record Increments { first : Real, rest_of_gaze : Real, target_returns_before_advance : Real, earlier_before_advance : Real, target_returns_after_advance : Real, advanced : Bool}
 
 record State { started : Bool, crossed : Bool, left : Bool, earlier : D.Option[Int], first : Real, gaze : Real, past : Real, selective : Real, total : Real, regressions : Int, regression : Bool}
 
@@ -55,9 +66,19 @@ define go_past(state : State) : C.Duration !{} =
     else
         return C.AtLeast(state.past)
 
-export define measures(fixations : D.List[Fixation], target : Int) : Measures !{} =
+define summarize(fixations : D.List[Fixation], target : Int) : State !{} =
     let initial : State = { started = false, crossed = false, left = false, earlier = D.None, first = 0.0, gaze = 0.0, past = 0.0, selective = 0.0, total = 0.0, regressions = 0, regression = false}
-    let found <- read(fixations, target, initial)
+    read(fixations, target, initial)
+
+export define increments(fixations : D.List[Fixation], target : Int) : D.Option[Increments] !{} =
+    let found <- summarize(fixations, target)
+    if found.started then
+        return D.Some({first = found.first, rest_of_gaze = found.gaze - found.first, target_returns_before_advance = found.selective - found.gaze, earlier_before_advance = found.past - found.selective, target_returns_after_advance = found.total - found.selective, advanced = found.crossed})
+    else
+        return D.None
+
+export define measures(fixations : D.List[Fixation], target : Int) : Measures !{} =
+    let found <- summarize(fixations, target)
     if not found.started then
         return { first_fixation = C.Missing, gaze = C.Missing, go_past = C.Missing, selective_go_past = C.Missing, total = found.total, regressions_in = found.regressions, first_pass_regression = found.regression}
     else
@@ -70,7 +91,9 @@ Consider region/duration pairs $(1,200),(2,250),(2,100),(4,300),(3,150),
 go-past are both 350, and total time is 470. Region 3 is skipped on
 the first pass though it later receives 150. Region 4's go-past time is
 at least 770, and its two visits give selective go-past and total time
-of 500.
+of 500. The fourth region has 200 units of return time before advance and
+270 units earlier in the path during the same interval. The second region's
+120 units of return time occur after the eyes have advanced beyond it.
 
 ```qvr
 define single(region : Int, duration : Real) : Fixation !{} =
@@ -96,4 +119,18 @@ define measures_fixture() : Bool !{} =
 
 test "refixations, first-pass skipping, and trial end affect distinct measures" =
     expect measures_fixture()
+
+define increments_fixture() : Bool !{} =
+    let path : D.List[Fixation] = D.Cons({region = 2, duration = 250.0}, D.Cons({region = 2, duration = 100.0}, D.Cons({region = 4, duration = 300.0}, D.Cons({region = 3, duration = 150.0}, D.Cons({region = 2, duration = 120.0}, D.Cons({region = 4, duration = 200.0}, D.Nil))))))
+    let second <- increments(path, 2)
+    let third <- increments(path, 3)
+    let fourth <- increments(path, 4)
+    case (second, third, fourth)
+        (D.Some(a), D.None, D.Some(b)) =>
+            return a.first == 250.0 && a.rest_of_gaze == 100.0 && a.target_returns_before_advance == 0.0 && a.earlier_before_advance == 0.0 && a.target_returns_after_advance == 120.0 && a.advanced && b.first == 300.0 && b.rest_of_gaze == 0.0 && b.target_returns_before_advance == 200.0 && b.earlier_before_advance == 270.0 && b.target_returns_after_advance == 0.0 && not b.advanced
+        _ =>
+            return false
+
+test "joint increments retain the phase of refixations and incomplete advance" =
+    expect increments_fixture()
 ```
