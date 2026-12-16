@@ -1,0 +1,10 @@
+[package]
+name = "chronometry"
+version = "0.1.0"
+quivers = ">=0.90"
+modules = [
+    "chronometry", "chronometry.events", "chronometry.laws", "chronometry.choice",
+]
+
+[dependencies]
+observation = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/observation" }

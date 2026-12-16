@@ -1,0 +1,7 @@
+# Changelog
+
+## 0.1.0
+
+- Score exact, censored, and missing observations from latency laws.
+- Include log-normal, ex-Gaussian, Wald, gamma, and Weibull laws.
+- Score binary and multi-alternative choices with logit predictors.
