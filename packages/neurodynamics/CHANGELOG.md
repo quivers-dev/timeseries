@@ -5,3 +5,4 @@
 - Specify linear, bilinear, and state-modulated dynamics with an explicitly
   separated drive.
 - Score hidden switching states by a normalized forward recursion.
+- Compose driven cortical columns from synaptic filters and population firing rates.
