@@ -9,6 +9,7 @@ modules = [
     "fmri.resting",
     "fmri.design",
     "fmri.dcm",
+    "fmri.connectivity",
     "fmri.glm",
     "fmri.nuisance",
     "fmri.noise",
@@ -22,3 +23,4 @@ modules = [
 [dependencies]
 convolution = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/convolution" }
 observation = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/observation" }
+neurodynamics = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/neurodynamics" }

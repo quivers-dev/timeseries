@@ -24,3 +24,5 @@ export import fmri.vascular
 [`fmri.glm`](fmri/glm.qvr.md) composes regression means with a series likelihood and scores held-out volumes.
 
 [`fmri.resting`](fmri/resting.qvr.md) measures band amplitude and its fraction of the positive-frequency spectrum.
+
+[Connectivity](fmri/connectivity.qvr.md) relates regional models to trial correlations and recorded cross-spectra.
