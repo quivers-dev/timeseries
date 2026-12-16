@@ -2,4 +2,7 @@
 name = "population"
 version = "0.1.0"
 quivers = ">=0.90"
-modules = ["population", "population.summary", "population.thresholds"]
+modules = ["population", "population.summary", "population.frequencies", "population.thresholds"]
+
+[dependencies]
+observation = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/observation" }
