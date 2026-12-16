@@ -17,7 +17,7 @@ conditions under which `place` refuses to produce events.
 
 An anchor is a triple $(o, t, \pi)$ of an occurrence, a time on the target
 [clock](../timecourse.qvr.md), and a share. For a list of anchors and a
-[mark](../timecourse.qvr.md#clocks-marks-and-supports) $m = (o, a, v)$, let
+[mark](../timecourse.qvr.md) $m = (o, a, v)$, let
 $(t_1, \pi_1), \ldots, (t_J, \pi_J)$ be the times and shares of the anchors
 whose occurrence is $o$, in list order. The allocation of $m$ is defined when
 
@@ -72,7 +72,7 @@ computes from the output of `amplitudes`.
 
 Availability is conserved in a second sense. Every event in (2) carries the
 availability $a$ of its mark, and so an
-[evidence cut](../timecourse.qvr.md#evidence-cuts-and-values) keeps either
+[evidence cut](../timecourse.qvr.md) keeps either
 all of the events allocated from a mark or none of them, which means that a
 cut cannot admit part of a measure.
 
@@ -108,6 +108,7 @@ a few decimal places before being stored, such as three shares of $0.333$,
 do not.
 
 ```qvr
+import clocks as C
 import std.data as D
 import timecourse as T
 
@@ -115,35 +116,35 @@ export record Anchor {occurrence : String, time : Real, share : Real}
 export family Allocated[A : Type] : Type = {value : A, share : Real}
 
 # Several anchors can share a mark. Their shares, rather than their number, determine its total mass.
-export define place[A : Type](
-    clock : T.Clock, marks : D.List[T.Mark[A]], anchors : D.List[Anchor],
-) : D.Result[T.Problem, T.Stream[Allocated[A], T.Point]] !{} =
-    let events <- place_all[A](marks, anchors, D.Nil)
+export define place[A : Type, V : Type, C0 : Type](
+    clock : C.Clock[C0](C.Metric), marks : D.List[T.Mark[A, V]], anchors : D.List[Anchor],
+) : D.Result[T.Problem, T.Stream[T.Mark[Allocated[A], V], C0, T.Point]] !{} =
+    let events <- place_all[A, V](marks, anchors, D.Nil)
     case events
         D.Err(problem) =>
             return D.Err(problem)
         D.Ok(entries) =>
-            return D.Ok({clock = clock, entries = entries})
+            T.validate[T.Mark[Allocated[A], V], C0, T.Point](T.Stream(clock, T.Undeclared, entries))
 
-define place_all[A : Type](
-    marks : D.List[T.Mark[A]], anchors : D.List[Anchor], reversed : D.List[T.Timed[Allocated[A]](T.Point)],
-) : D.Result[T.Problem, D.List[T.Timed[Allocated[A]](T.Point)]] !{} =
+define place_all[A : Type, V : Type](
+    marks : D.List[T.Mark[A, V]], anchors : D.List[Anchor], reversed : D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)],
+) : D.Result[T.Problem, D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)]] !{} =
     case marks
         D.Nil =>
-            let entries <- D.reverse[T.Timed[Allocated[A]](T.Point)](reversed)
+            let entries <- D.reverse[T.Timed[T.Mark[Allocated[A], V]](T.Point)](reversed)
             return D.Ok(entries)
         D.Cons(mark, remaining) =>
-            let placed <- matches[A](mark, anchors, reversed, false, 0.0)
+            let placed <- matches[A, V](mark, anchors, reversed, false, 0.0)
             case placed
                 D.Err(problem) =>
                     return D.Err(problem)
                 D.Ok(entries) =>
-                    place_all[A](remaining, anchors, entries)
+                    place_all[A, V](remaining, anchors, entries)
 
-define matches[A : Type](
-    mark : T.Mark[A], anchors : D.List[Anchor],
-    reversed : D.List[T.Timed[Allocated[A]](T.Point)], found : Bool, mass : Real,
-) : D.Result[T.Problem, D.List[T.Timed[Allocated[A]](T.Point)]] !{} =
+define matches[A : Type, V : Type](
+    mark : T.Mark[A, V], anchors : D.List[Anchor],
+    reversed : D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)], found : Bool, mass : Real,
+) : D.Result[T.Problem, D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)]] !{} =
     case anchors
         D.Nil =>
             if not found then
@@ -155,10 +156,10 @@ define matches[A : Type](
                     return D.Ok(reversed)
         D.Cons(anchor, rest) =>
             if anchor.occurrence != mark.occurrence then
-                matches[A](mark, rest, reversed, found, mass)
+                matches[A, V](mark, rest, reversed, found, mass)
             else
-                let valid_time <- T.finite(anchor.time)
-                let valid_share <- T.finite(anchor.share)
+                let valid_time <- C.finite(anchor.time)
+                let valid_share <- C.finite(anchor.share)
                 if not valid_time then
                     return D.Err(T.InvalidTime)
                 else
@@ -166,10 +167,10 @@ define matches[A : Type](
                         return D.Err(T.InvalidAllocation(mark.occurrence))
                     else
                         let payload = {occurrence = mark.occurrence, available = mark.available, value = {value = mark.value, share = anchor.share}}
-                        matches[A](mark, rest, D.Cons(T.Event[Allocated[A]](anchor.time, payload), reversed), true, mass + anchor.share)
+                        matches[A, V](mark, rest, D.Cons(T.Event[T.Mark[Allocated[A], V]](anchor.time, payload), reversed), true, mass + anchor.share)
 
-export define amplitudes(source : T.Stream[Allocated[Real], T.Point]) : T.Stream[Real, T.Point] !{} =
-    T.map_values[Allocated[Real], Real, T.Point](apply_share, source)
+export define amplitudes[V : Type, C0 : Type](source : T.Stream[T.Mark[Allocated[Real], V], C0, T.Point]) : T.Stream[T.Mark[Real, V], C0, T.Point] !{} =
+    T.map_values[Allocated[Real], Real, V, C0, T.Point](apply_share, source)
 where
     define apply_share(a : Allocated[Real]) : Real !{} =
         return a.share * a.value
@@ -184,17 +185,27 @@ two and six, which sum to eight, and the second retains the availability of
 the mark.
 
 ```qvr
+family Equipment : Type
+    constructor Equipment : Equipment
+family Evidence : Type
+    constructor Evidence : Evidence
+
+define example_clock() : C.Clock[Equipment](C.Metric) !{} =
+    let run : C.Run = {session = "test", run = "1"}
+    return C.MetricClock(Equipment, run, "equipment", 1.0)
+
 define splits_mass() : Bool !{} =
-    let clock : T.Clock = {run = "1", name = "equipment", unit = "s"}
-    let marks = D.Cons({occurrence = "a", available = 3, value = 8.0}, D.Nil)
+    let clock <- example_clock()
+    let marks : D.List[T.Mark[Real, Evidence]] = D.Cons({occurrence = "a", available = C.Tick[Evidence](3), value = 8.0}, D.Nil)
     let anchors : D.List[Anchor] = D.Cons({occurrence = "a", time = 1.0, share = 0.25}, D.Cons({occurrence = "a", time = 2.0, share = 0.75}, D.Nil))
-    let aligned <- place[Real](clock, marks, anchors)
+    let aligned <- place[Real, Evidence, Equipment](clock, marks, anchors)
     case aligned
         D.Ok(series) =>
-            let values <- amplitudes(series)
-            case values.entries
-                D.Cons(T.Event(first, a), D.Cons(T.Event(second, b), D.Nil)) =>
-                    return first == 1.0 && second == 2.0 && a.value == 2.0 && b.value == 6.0 && b.available == 3
+            let values <- amplitudes[Evidence, Equipment](series)
+            case values
+                T.Stream(_, _, D.Cons(T.Event(first, a), D.Cons(T.Event(second, b), D.Nil))) =>
+                    let available <- C.tick_index[Evidence](b.available)
+                    return first == 1.0 && second == 2.0 && a.value == 2.0 && b.value == 6.0 && available == 3
                 _ =>
                     return false
         D.Err(_) =>
@@ -210,9 +221,9 @@ quarter and one half sum to three quarters, and a single share of one and a
 half lies outside the unit interval; in both cases the problem names `a`.
 
 ```qvr
-define refused(marks : D.List[T.Mark[Real]], anchors : D.List[Anchor], expected : T.Problem) : Bool !{} =
-    let clock : T.Clock = {run = "1", name = "equipment", unit = "s"}
-    let aligned <- place[Real](clock, marks, anchors)
+define refused(marks : D.List[T.Mark[Real, Evidence]], anchors : D.List[Anchor], expected : T.Problem) : Bool !{} =
+    let clock <- example_clock()
+    let aligned <- place[Real, Evidence, Equipment](clock, marks, anchors)
     case aligned
         D.Err(problem) =>
             T.Problem.eq(problem, expected)
@@ -220,8 +231,8 @@ define refused(marks : D.List[T.Mark[Real]], anchors : D.List[Anchor], expected 
             return false
 
 define refusals() : Bool !{} =
-    let at_a : D.List[T.Mark[Real]] = D.Cons({occurrence = "a", available = 1, value = 8.0}, D.Nil)
-    let at_b : D.List[T.Mark[Real]] = D.Cons({occurrence = "b", available = 2, value = 8.0}, D.Nil)
+    let at_a : D.List[T.Mark[Real, Evidence]] = D.Cons({occurrence = "a", available = C.Tick[Evidence](1), value = 8.0}, D.Nil)
+    let at_b : D.List[T.Mark[Real, Evidence]] = D.Cons({occurrence = "b", available = C.Tick[Evidence](2), value = 8.0}, D.Nil)
     let whole : D.List[Anchor] = D.Cons({occurrence = "a", time = 1.0, share = 1.0}, D.Nil)
     let short : D.List[Anchor] = D.Cons({occurrence = "a", time = 1.0, share = 0.25}, D.Cons({occurrence = "a", time = 2.0, share = 0.5}, D.Nil))
     let excess : D.List[Anchor] = D.Cons({occurrence = "a", time = 1.0, share = 1.5}, D.Nil)

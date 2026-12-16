@@ -1,5 +1,15 @@
 [package]
 name = "timecourse"
-version = "0.1.0"
+version = "0.2.0"
 quivers = ">=0.89"
-modules = ["timecourse", "timecourse.alignment", "timecourse.layers"]
+modules = [
+    "timecourse",
+    "timecourse.alignment",
+    "timecourse.epochs",
+    "timecourse.intervals",
+    "timecourse.layers",
+    "timecourse.series",
+]
+
+[dependencies]
+clocks = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/clocks" }

@@ -1,537 +1,393 @@
-# Clocks and timed observations
+# Streams on typed clocks
 
-A parser measure becomes a predictor of a recording only once it has a time,
-and a time is meaningful only relative to a clock. The onset of a word may be
-known in milliseconds on the clock of the presentation software, while the
-signal to be predicted is stamped in seconds by the recording equipment, and
-the two clocks need not share an origin even within one trial. Further, two
-entries with the same numerical time can make different claims: a word onset
-says where an impulse occurs, whereas a sample says what a signal's value is
-at that time.
+A *stream* is a list of timed payloads on one metric clock. Its support index determines what each payload asserts about the axis. An event of real amplitude $v$ at $t$ contributes $v\delta_t$. A held value on $[t,t')$ contributes $v$ throughout the interval. A sample of $v$ at $t$ constrains the signal at that instant.
 
-This module provides the representations that keep these distinctions
-explicit. We define (i) a *clock*, which names the time base of a stream;
-(ii) a *mark*, which carries a value with the occurrence and the availability
-it was observed at; (iii) three kinds of *support* (point, interval, and
-sampled), which say what an entry asserts about the time axis; (iv) the
-*evidence cut*, which restricts a stream to what was available by a given
-prefix; (v) a *calibration*, an
-[affine map](https://en.wikipedia.org/wiki/Affine_transformation) between two
-clocks of one run that applies only to streams on its source clock; and (vi)
-the *hold*, which turns samples into intervals on a declared extent.
+A stream may also declare an *extent* $[a,b)$, the part of the axis over which it was observed. An empty point stream on a declared extent asserts that there were no events in that interval. Construction permits an undeclared extent. Validation checks each time against the extent when it is declared, including the closing bound of a held interval.
 
-## Clocks, marks, and supports
-
-A clock is a triple $c = (\rho, \nu, \upsilon)$ of a run, a name, and a unit,
-each a string, and two clocks are the same just in case all three components
-are equal. The run is part of the clock because a time of 1.5 s in one
-recording run and a time of 1.5 s in another are not comparable, even on the
-same equipment.
-
-A mark is a triple $m = (o, a, v)$ of an occurrence identifier, an
-availability, and a value. The first two components are those of a
-[prefix report](https://github.com/aaronstevenwhite/parser-linking/blob/main/packages/parser_observers/parser_observers/runs.qvr.md):
-$o$ names the position in the stimulus that the value was computed at, and
-$a$ is the number of inputs that the parser had consumed when it computed
-$v$. No operation in this module changes $o$ or $a$.
-
-A timed entry attaches a mark to part of the time axis, and its
-[support index](https://quivers.dev/reference/qvr/types-and-indexed-families/)
-says to which part. With $\delta_t$ the
-[Dirac measure](https://en.wikipedia.org/wiki/Dirac_measure) at $t$ and
-$\mathbf{1}$ the indicator function, a stream of real-valued entries on a
-clock denotes one of the following:
-
-$$
-\begin{aligned}
-\text{Point:} \quad & \mathrm{Event}(t_i, m_i) && x = \sum_i v_i\, \delta_{t_i} \\
-\text{Interval:} \quad & \mathrm{Held}(t_i, t'_i, m_i) && x(t) = \sum_i v_i\, \mathbf{1}[t_i \le t < t'_i] \\
-\text{Sampled:} \quad & \mathrm{Sample}(t_i, m_i) && x(t_i) = v_i.
-\end{aligned}
-\tag{1}
-$$
-
-A point stream is thus a discrete measure whose mass at $t_i$ is $v_i$, an
-interval stream is a function that takes the value $v_i$ throughout an
-interval, and a sampled stream constrains a signal only at the sample times.
-The index is part of the type, and so a function that convolves impulses with
-a response cannot be applied to samples by mistake.
-[`response_models.encoding`](https://github.com/aaronstevenwhite/parser-linking/blob/main/packages/response_models/response_models/encoding.qvr.md)
-realizes the first two lines of (1): against a kernel $h$, an event
-contributes $v_i\, h(t - t_i)$ to the prediction at $t$, and a held value
-contributes $v_i \int_{t_i}^{t'_i} h(t - s)\, ds$.
+An *evidence mark* keeps an occurrence, an ordinal availability, and a value. The evidence cut at tick $k$ keeps the entries available by $k$. Admissibility compares an entry's time $t$ with the time $\pi(k)$ at which its availability tick was placed. The check accepts $t\geq\pi(k)-\epsilon$, including at a held entry's onset.
 
 ```qvr
+import clocks as C
+import clocks.grids as G
+import clocks.maps as M
 import std.data as D
-import std.math as Math
 
 export index Support = Point | Interval | Sampled
 
-export record Clock {run : String, name : String, unit : String}
-export family Mark[A : Type] : Type = {occurrence : String, available : Int, value : A}
+export family Timed[P : Type](s : Support) : Type
+    constructor Event : Real * P -> Timed[P](Point)
+    constructor Held : Real * Real * P -> Timed[P](Interval)
+    constructor Sample : Real * P -> Timed[P](Sampled)
 
-export family Timed[A : Type](s : Support) : Type
-    constructor Event : Real * Mark[A] -> Timed[A](Point)
-    constructor Held : Real * Real * Mark[A] -> Timed[A](Interval)
-    constructor Sample : Real * Mark[A] -> Timed[A](Sampled)
+export family Extent : Type
+    constructor Declared : Real * Real -> Extent
+    constructor Undeclared : Extent
 
-export family Stream[A : Type, s : Support] : Type = {clock : Clock, entries : D.List[Timed[A](s)]}
+export family Stream[P : Type, C0 : Type, s : Support] : Type
+    constructor Stream : C.Clock[C0](C.Metric) * Extent * D.List[Timed[P](s)] -> Stream[P, C0, s]
+
+export family Mark[A : Type, V : Type] : Type = {occurrence : String, available : C.Tick[V], value : A}
 
 export family Problem : Type deriving (Eq)
-    constructor WrongClock : Problem
+    constructor TimeProblem : C.Problem -> Problem
     constructor InvalidTime : Problem
     constructor InvalidInterval : Problem
     constructor NonIncreasingSamples : Problem
-    constructor InvalidClockMap : Problem
+    constructor OutsideExtent : Problem
+    constructor UndeclaredExtent : Problem
     constructor MissingAnchor : String -> Problem
     constructor InvalidAllocation : String -> Problem
+    constructor Anticipates : String -> Problem
+    constructor OutsideSeries : Problem
 
-export define same_clock(a : Clock, b : Clock) : Bool !{} =
-    return a.run == b.run && a.name == b.name && a.unit == b.unit
-```
+export define clock_of[P : Type, C0 : Type, s : Support](stream : Stream[P, C0, s]) : C.Clock[C0](C.Metric) !{} =
+    case stream
+        Stream(clock, _, _) =>
+            return clock
 
-## Valid streams
+export define extent_of[P : Type, C0 : Type, s : Support](stream : Stream[P, C0, s]) : Extent !{} =
+    case stream
+        Stream(_, extent, _) =>
+            return extent
 
-A time is *finite* if it lies strictly between $-\infty$ and $\infty$. A
-stream is *valid* if every entry satisfies the condition for its support:
+export define entries_of[P : Type, C0 : Type, s : Support](stream : Stream[P, C0, s]) : D.List[Timed[P](s)] !{} =
+    case stream
+        Stream(_, _, entries) =>
+            return entries
 
-$$
-\begin{aligned}
-\mathrm{Event}(t, m),\ \mathrm{Sample}(t, m): \quad & -\infty < t < \infty \\
-\mathrm{Held}(t, t', m): \quad & -\infty < t < t' < \infty.
-\end{aligned}
-\tag{2}
-$$
+export define start_of[P : Type, s : Support](entry : Timed[P](s)) : Real !{} =
+    case entry
+        Event(time, _) =>
+            return time
+        Sample(time, _) =>
+            return time
+        Held(start, _, _) =>
+            return start
 
-`validate` returns the stream when (2) holds of every entry and otherwise
-returns the problem for the first entry that violates it, `InvalidTime` for
-an event or a sample and `InvalidInterval` for a held value. Since an
-interval must have positive length, a held value cannot degenerate into an
-event. Validity says nothing about the order of the entries: a stream is a
-list in the order that its producer chose, and events may coincide and
-intervals may overlap.
+export define payload_of[P : Type, s : Support](entry : Timed[P](s)) : P !{} =
+    case entry
+        Event(_, payload) =>
+            return payload
+        Sample(_, payload) =>
+            return payload
+        Held(_, _, payload) =>
+            return payload
 
-```qvr
-export define finite(x : Real) : Bool !{} =
-    let bound <- Math.inf()
-    return -bound < x && x < bound
+define interval_issue(start : Real, stop : Real) : D.Option[Problem] !{} =
+    let first <- C.finite(start)
+    let last <- C.finite(stop)
+    if first && last && start < stop then
+        return D.None
+    else
+        return D.Some(InvalidInterval)
 
-export define validate[A : Type, s : Support](source : Stream[A, s]) : D.Result[Problem, Stream[A, s]] !{} =
-    let issue <- first_issue[A, s](source.entries)
-    case issue
-        D.None =>
-            return D.Ok(source)
-        D.Some(problem) =>
-            return D.Err(problem)
+define point_issue(at : Real, extent : Extent) : D.Option[Problem] !{} =
+    let finite <- C.finite(at)
+    if not finite then
+        return D.Some(InvalidTime)
+    else
+        case extent
+            Undeclared =>
+                return D.None
+            Declared(start, stop) =>
+                if start <= at && at < stop then
+                    return D.None
+                else
+                    return D.Some(OutsideExtent)
 
-define first_issue[A : Type, s : Support](entries : D.List[Timed[A](s)]) : D.Option[Problem] !{} =
+define entry_issue[P : Type, s : Support](entry : Timed[P](s), extent : Extent) : D.Option[Problem] !{} =
+    case entry
+        Event(at, _) =>
+            point_issue(at, extent)
+        Sample(at, _) =>
+            point_issue(at, extent)
+        Held(start, stop, _) =>
+            let issue <- interval_issue(start, stop)
+            case (issue, extent)
+                (D.Some(_), _) =>
+                    return issue
+                (D.None, Undeclared) =>
+                    return D.None
+                (D.None, Declared(a, b)) =>
+                    if a <= start && stop <= b then
+                        return D.None
+                    else
+                        return D.Some(OutsideExtent)
+
+define first_issue[P : Type, s : Support](entries : D.List[Timed[P](s)], extent : Extent) : D.Option[Problem] !{} =
     case entries
         D.Nil =>
             return D.None
-        D.Cons(first, rest) =>
-            let issue <- entry_issue[A, s](first)
+        D.Cons(head, rest) =>
+            let issue <- entry_issue[P, s](head, extent)
             case issue
                 D.Some(_) =>
                     return issue
                 D.None =>
-                    first_issue[A, s](rest)
+                    first_issue[P, s](rest, extent)
 
-define entry_issue[A : Type, s : Support](entry : Timed[A](s)) : D.Option[Problem] !{} =
-    case entry
-        Event(at, _) =>
-            time_issue(at)
-        Sample(at, _) =>
-            time_issue(at)
-        Held(start, stop, _) =>
-            let first <- finite(start)
-            let last <- finite(stop)
-            if first && last && start < stop then
-                return D.None
+define extent_issue(extent : Extent) : D.Option[Problem] !{} =
+    case extent
+        Undeclared =>
+            return D.None
+        Declared(start, stop) =>
+            interval_issue(start, stop)
+
+export define validate[P : Type, C0 : Type, s : Support](source : Stream[P, C0, s]) : D.Result[Problem, Stream[P, C0, s]] !{} =
+    case source
+        Stream(clock, extent, entries) =>
+            let seconds <- C.seconds_per_unit[C0](clock)
+            let positive <- C.finite(seconds)
+            let outer <- extent_issue(extent)
+            if not positive || seconds <= 0.0 then
+                return D.Err(TimeProblem(C.InvalidTime))
             else
-                return D.Some(InvalidInterval)
+                case outer
+                    D.Some(problem) =>
+                        return D.Err(problem)
+                    D.None =>
+                        let issue <- first_issue[P, s](entries, extent)
+                        case issue
+                            D.None =>
+                                return D.Ok(source)
+                            D.Some(problem) =>
+                                return D.Err(problem)
 
-define time_issue(at : Real) : D.Option[Problem] !{} =
-    let valid <- finite(at)
-    if valid then
-        return D.None
-    else
-        return D.Some(InvalidTime)
-```
-
-## Evidence cuts and values
-
-Two operations act on the marks of a stream and leave its times alone. The
-first is the evidence cut. For a stream $x$ and a prefix length $k$,
-$\mathrm{through}(x, k)$ keeps, in order, the entries whose marks were
-available by $k$:
-
-$$
-\mathrm{through}(x, k) = \bigl\langle e \in x : a(e) \le k \bigr\rangle, \tag{3}
-$$
-
-where $a(e)$ is the availability of the mark of $e$. A model of the response
-at the $k$th word that reads its predictors through this cut is conditioned
-only on reports that the parser could have produced by that word. Note that
-(3) compares availabilities and not times, since an entry's time says when
-its value takes effect and its availability says how much input the value
-depends on. Cuts compose by taking the smaller prefix, so that
-$\mathrm{through}(\mathrm{through}(x, k), k') = \mathrm{through}(x, \min(k, k'))$.
-
-The second operation, `map_values`, applies a function to the value of every
-mark and keeps each entry's time, occurrence, and availability. Since
-neither operation changes the other's fields, the two commute with each other
-and with the calibration defined below.
-
-```qvr
-# Restrict the reports visible at one evidence cut on the study's evidence clock.
-export define through[A : Type, s : Support](source : Stream[A, s], cut : Int) : Stream[A, s] !{} =
-    let entries <- D.filter[Timed[A](s)](visible, source.entries)
-    return {clock = source.clock, entries = entries}
+export define map_payload[P : Type, Q : Type, C0 : Type, s : Support](f : P -> Q !{}, source : Stream[P, C0, s]) : Stream[Q, C0, s] !{} =
+    case source
+        Stream(clock, extent, entries) =>
+            let changed <- D.List.map[Timed[P](s), Timed[Q](s)](change, entries)
+            return Stream(clock, extent, changed)
 where
-    define visible(entry : Timed[A](s)) : Bool !{} =
+    define change(entry : Timed[P](s)) : Timed[Q](s) !{} =
         case entry
-            Event(_, mark) =>
-                return mark.available <= cut
-            Held(_, _, mark) =>
-                return mark.available <= cut
-            Sample(_, mark) =>
-                return mark.available <= cut
-
-export define map_values[A : Type, B : Type, s : Support](
-    f : A -> B !{}, source : Stream[A, s],
-) : Stream[B, s] !{} =
-    let entries <- D.List.map[Timed[A](s), Timed[B](s)](change_mark, source.entries)
-    return {clock = source.clock, entries = entries}
-where
-    define mark(m : Mark[A]) : Mark[B] !{} =
-        let value <- f(m.value)
-        return {occurrence = m.occurrence, available = m.available, value = value}
-    define change_mark(entry : Timed[A](s)) : Timed[B](s) !{} =
-        case entry
-            Event(at, payload) =>
-                let changed <- mark(payload)
-                return Event(at, changed)
+            Event(time, payload) =>
+                let mapped <- f(payload)
+                return Event(time, mapped)
+            Sample(time, payload) =>
+                let mapped <- f(payload)
+                return Sample(time, mapped)
             Held(start, stop, payload) =>
-                let changed <- mark(payload)
-                return Held(start, stop, changed)
-            Sample(at, payload) =>
-                let changed <- mark(payload)
-                return Sample(at, changed)
-```
+                let mapped <- f(payload)
+                return Held(start, stop, mapped)
 
-## Calibration
-
-A calibration from a source clock $c$ to a target clock $c'$ is a pair of a
-scale $\alpha$ and an offset $\beta$, which together define the affine map
-
-$$
-\varphi(t) = \alpha t + \beta. \tag{4}
-$$
-
-For instance, the calibration from a presentation clock in milliseconds to a
-recording clock in seconds that started a quarter of a second earlier has
-$\alpha = 0.001$ and $\beta = 0.25$, and it sends 500 ms to 0.75 s.
-
-For a stream $x$ on the clock $c_x$, `convert` applies a calibration only
-when three conditions hold. It checks them in the order of (5) and returns
-the problem named beside the first that fails, which for (c) is the problem
-that `validate` reports.
-
-$$
-\begin{aligned}
-\text{(a)} \quad & c = c_x && \mathtt{WrongClock} \\
-\text{(b)} \quad & \rho(c) = \rho(c'), \quad |\alpha| < \infty, \quad |\beta| < \infty, \quad \alpha > 0 && \mathtt{InvalidClockMap} \\
-\text{(c)} \quad & x \text{ satisfies (2)}
-\end{aligned}
-\tag{5}
-$$
-
-Condition (a) is the check that a calibration names its source clock: a
-calibration estimated for one run, or for one device within a run, is
-refused for a stream from any other. Condition (b) confines a calibration to
-one run and requires it to preserve the order of time. When the conditions
-hold, `convert` applies (4) to every time and relabels the stream with the
-target clock:
-
-$$
-\mathrm{Event}(t, m) \mapsto \mathrm{Event}(\varphi(t), m), \quad
-\mathrm{Held}(t, t', m) \mapsto \mathrm{Held}(\varphi(t), \varphi(t'), m), \quad
-\mathrm{Sample}(t, m) \mapsto \mathrm{Sample}(\varphi(t), m). \tag{6}
-$$
-
-The result is validated again before it is returned, since a finite time can
-overflow under a large scale, and two distinct times can round to one.
-
-Three consequences of (6) bear on how a converted stream is used. First,
-marks are unchanged, and so the occurrence, the availability, and the value
-of every entry survive a change of clock. In terms of (1), a point stream is
-sent to its
-[pushforward](https://en.wikipedia.org/wiki/Pushforward_measure)
-$\sum_i v_i\, \delta_{\varphi(t_i)}$, which has the same total mass, while an
-interval stream keeps its amplitudes and has each duration multiplied by
-$\alpha$, since $\varphi(t') - \varphi(t) = \alpha\,(t' - t)$. Second,
-because $\alpha > 0$, $\varphi$ is strictly increasing in exact arithmetic,
-and so it preserves the order of entries and the orientation of intervals.
-Third, calibrations compose and invert within the same family:
-
-$$
-(\alpha_2, \beta_2) \circ (\alpha_1, \beta_1) = (\alpha_2 \alpha_1,\ \alpha_2 \beta_1 + \beta_2), \qquad
-(\alpha, \beta)^{-1} = (1 / \alpha,\ -\beta / \alpha). \tag{7}
-$$
-
-Converting through an intermediate clock thus agrees with converting once by
-the composite, up to floating-point rounding.
-
-A potential worry is that the check in (5a) compares names and not physical
-quantities: the unit of a clock is an uninterpreted string, and nothing
-relates the scale $0.001$ to the units `ms` and `s`. While (5) thus cannot
-show that a calibration is correct, it does ensure that a calibration is
-applied only to the stream it was stated for, which is the error that a
-pipeline with several runs and several devices tends to invite. Establishing
-$\alpha$ and $\beta$ themselves remains the task of whoever synchronizes the
-equipment.
-
-```qvr
-export record Affine {source : Clock, target : Clock, scale : Real, offset : Real}
-
-export define convert[A : Type, s : Support](
-    mapping : Affine, source : Stream[A, s],
-) : D.Result[Problem, Stream[A, s]] !{} =
-    let same <- same_clock(mapping.source, source.clock)
-    let valid_scale <- finite(mapping.scale)
-    let valid_offset <- finite(mapping.offset)
-    if not same then
-        return D.Err(WrongClock)
-    else
-        if mapping.source.run != mapping.target.run || not valid_scale || not valid_offset || mapping.scale <= 0.0 then
-            return D.Err(InvalidClockMap)
-        else
-            let original <- validate[A, s](source)
-            case original
-                D.Err(problem) =>
-                    return D.Err(problem)
-                D.Ok(_) =>
-                    let entries <- D.List.map[Timed[A](s), Timed[A](s)](transform, source.entries)
-                    validate[A, s]({clock = mapping.target, entries = entries})
+export define map_values[A : Type, B : Type, V : Type, C0 : Type, s : Support](f : A -> B !{}, source : Stream[Mark[A, V], C0, s]) : Stream[Mark[B, V], C0, s] !{} =
+    map_payload[Mark[A, V], Mark[B, V], C0, s](change, source)
 where
-    define transform(entry : Timed[A](s)) : Timed[A](s) !{} =
+    define change(payload : Mark[A, V]) : Mark[B, V] !{} =
+        let value <- f(payload.value)
+        return {occurrence = payload.occurrence, available = payload.available, value = value}
+
+export define convert[P : Type, C0 : Type, C1 : Type, s : Support](mapping : M.ClockMap[C0, C1], source : Stream[P, C0, s]) : D.Result[Problem, Stream[P, C1, s]] !{} =
+    case source
+        Stream(clock, extent, entries) =>
+            let source_clock <- M.source_of[C0, C1](mapping)
+            let same <- C.same_run[C0, C0, C.Metric, C.Metric](source_clock, clock)
+            let units <- C.same_metric[C0](source_clock, clock)
+            if not same then
+                return D.Err(TimeProblem(C.WrongRun))
+            else
+                if not units then
+                    return D.Err(TimeProblem(C.UnitMismatch))
+                else
+                    let valid <- validate[P, C0, s](source)
+                    let checked <- M.validate[C0, C1](mapping)
+                    case (valid, checked)
+                        (D.Err(problem), _) =>
+                            return D.Err(problem)
+                        (_, D.Err(problem)) =>
+                            return D.Err(TimeProblem(problem))
+                        (D.Ok(_), D.Ok(_)) =>
+                            let target <- M.target_of[C0, C1](mapping)
+                            let moved <- D.List.map[Timed[P](s), Timed[P](s)](entry_on_target, entries)
+                            let range <- extent_on_target(extent)
+                            validate[P, C1, s](Stream(target, range, moved))
+where
+    define entry_on_target(entry : Timed[P](s)) : Timed[P](s) !{} =
         case entry
-            Event(at, mark) =>
-                return Event(mapping.scale * at + mapping.offset, mark)
-            Held(start, stop, mark) =>
-                return Held(mapping.scale * start + mapping.offset, mapping.scale * stop + mapping.offset, mark)
-            Sample(at, mark) =>
-                return Sample(mapping.scale * at + mapping.offset, mark)
-```
+            Event(time, payload) =>
+                let mapped <- M.at[C0, C1](mapping, time)
+                return Event(mapped, payload)
+            Sample(time, payload) =>
+                let mapped <- M.at[C0, C1](mapping, time)
+                return Sample(mapped, payload)
+            Held(start, stop, payload) =>
+                let a <- M.at[C0, C1](mapping, start)
+                let b <- M.at[C0, C1](mapping, stop)
+                return Held(a, b, payload)
+    define extent_on_target(extent : Extent) : Extent !{} =
+        case extent
+            Undeclared =>
+                return Undeclared
+            Declared(start, stop) =>
+                let a <- M.at[C0, C1](mapping, start)
+                let b <- M.at[C0, C1](mapping, stop)
+                return Declared(a, b)
 
-## Holding samples
+export define onsets[P : Type, C0 : Type](source : Stream[P, C0, Interval]) : Stream[P, C0, Point] !{} =
+    case source
+        Stream(clock, extent, entries) =>
+            let points <- D.List.map[Timed[P](Interval), Timed[P](Point)](onset, entries)
+            return Stream(clock, extent, points)
+where
+    define onset(entry : Timed[P](Interval)) : Timed[P](Point) !{} =
+        case entry
+            Held(start, _, payload) =>
+                return Event(start, payload)
 
-A sampled stream says nothing about the time between its samples. To treat
-it as a function of time, we must state a reconstruction, and the one that
-this module provides is the
-[zero-order hold](https://en.wikipedia.org/wiki/Zero-order_hold): each value
-persists until the next sample. For samples at times $t_1, \ldots, t_n$ with
-marks $m_1, \ldots, m_n$ and a declared end $T$, we set $t_{n+1} = T$ and
-define
+export define offsets[P : Type, C0 : Type](source : Stream[P, C0, Interval]) : Stream[P, C0, Point] !{} =
+    case source
+        Stream(clock, extent, entries) =>
+            let points <- D.List.map[Timed[P](Interval), Timed[P](Point)](offset, entries)
+            let issue <- first_issue[P, Point](points, extent)
+            case issue
+                D.None =>
+                    return Stream(clock, extent, points)
+                D.Some(_) =>
+                    return Stream(clock, Undeclared, points)
+where
+    define offset(entry : Timed[P](Interval)) : Timed[P](Point) !{} =
+        case entry
+            Held(_, stop, payload) =>
+                return Event(stop, payload)
 
-$$
-\mathrm{hold}\bigl(\langle \mathrm{Sample}(t_i, m_i) \rangle_{i=1}^{n},\ T\bigr) = \bigl\langle \mathrm{Held}(t_i, t_{i+1}, m_i) \bigr\rangle_{i=1}^{n}, \tag{8}
-$$
+define combined_extent(left : Extent, right : Extent) : Extent !{} =
+    case (left, right)
+        (Declared(a, b), Declared(c, d)) =>
+            if a <= d && c <= b then
+                return Declared(min(a, c), max(b, d))
+            else
+                return Undeclared
+        _ =>
+            return Undeclared
 
-which is defined when $T$ and every $t_i$ are finite and
-$t_1 < t_2 < \cdots < t_n < T$. By (1), the result denotes the step function
-that equals $v_i$ on $[t_i, t_{i+1})$.
+export define merge[P : Type, C0 : Type, s : Support](a : Stream[P, C0, s], b : Stream[P, C0, s]) : D.Result[Problem, Stream[P, C0, s]] !{} =
+    let first <- validate[P, C0, s](a)
+    let second <- validate[P, C0, s](b)
+    case (first, second)
+        (D.Ok(Stream(clock, e, left)), D.Ok(Stream(other, f, right))) =>
+            let run <- C.same_run[C0, C0, C.Metric, C.Metric](clock, other)
+            let same <- C.same_metric[C0](clock, other)
+            if not run then
+                return D.Err(TimeProblem(C.WrongRun))
+            else
+                if not same then
+                    return D.Err(TimeProblem(C.UnitMismatch))
+                else
+                    let extent <- combined_extent(e, f)
+                    let both <- D.append[Timed[P](s)](left, right)
+                    return D.Ok(Stream(clock, extent, both))
+        (D.Err(problem), _) =>
+            return D.Err(problem)
+        (_, D.Err(problem)) =>
+            return D.Err(problem)
 
-The end $T$ is an argument because the samples do not determine how long the
-last value persists. `hold` reports `InvalidTime` when $T$ or a sample time
-is not finite and `NonIncreasingSamples` when a sample does not precede its
-successor, which includes the case in which the last sample does not precede
-$T$. The samples are checked from first to last, and the first failure is
-the one reported. A stream without samples yields a stream without
-intervals.
+export define through[A : Type, V : Type, C0 : Type, s : Support](source : Stream[Mark[A, V], C0, s], cut : C.Tick[V]) : Stream[Mark[A, V], C0, s] !{} =
+    case source
+        Stream(clock, extent, entries) =>
+            let visible <- D.filter[Timed[Mark[A, V]](s)](keep, entries)
+            return Stream(clock, extent, visible)
+where
+    define keep(entry : Timed[Mark[A, V]](s)) : Bool !{} =
+        let mark <- payload_of[Mark[A, V], s](entry)
+        let observed <- C.tick_index[V](mark.available)
+        let limit <- C.tick_index[V](cut)
+        return observed <= limit
 
-```qvr
-# A left-hold reconstruction on a declared support. The last sample needs an explicit end.
-export define hold[A : Type](
-    source : Stream[A, Sampled], end : Real,
-) : D.Result[Problem, Stream[A, Interval]] !{} =
-    let last_ok <- finite(end)
-    if last_ok then
-        intervals[A](source.entries, end, source.clock, D.Nil)
+export define admissible[A : Type, V : Type, C0 : Type, s : Support](source : Stream[Mark[A, V], C0, s], placement : G.Placement[V, C0], tolerance : Real) : D.Result[Problem, Stream[Mark[A, V], C0, s]] !{} =
+    let clock <- clock_of[Mark[A, V], C0, s](source)
+    let reference <- G.placement_clock[V, C0](placement)
+    let same <- C.same_run[C0, C0, C.Metric, C.Metric](clock, reference)
+    let matches <- C.same_metric[C0](clock, reference)
+    let finite <- C.finite(tolerance)
+    if not same then
+        return D.Err(TimeProblem(C.WrongRun))
     else
-        return D.Err(InvalidTime)
-
-define intervals[A : Type](
-    more : D.List[Timed[A](Sampled)], end : Real, clock : Clock,
-    reverse_order : D.List[Timed[A](Interval)],
-) : D.Result[Problem, Stream[A, Interval]] !{} =
-    case more
-        D.Nil =>
-            let entries <- D.reverse[Timed[A](Interval)](reverse_order)
-            return D.Ok({clock = clock, entries = entries})
-        D.Cons(Sample(at, mark), rest) =>
-            let stop <- next_time[A](rest, end)
-            let valid <- finite(at)
-            if not valid then
+        if not matches then
+            return D.Err(TimeProblem(C.UnitMismatch))
+        else
+            if not finite || tolerance < 0.0 then
                 return D.Err(InvalidTime)
             else
-                if at >= stop then
-                    return D.Err(NonIncreasingSamples)
-                else
-                    intervals[A](rest, end, clock, D.Cons(Held[A](at, stop, mark), reverse_order))
-
-define next_time[A : Type](more : D.List[Timed[A](Sampled)], end : Real) : Real !{} =
-    case more
-        D.Nil =>
-            return end
-        D.Cons(Sample(at, _), _) =>
-            return at
+                let valid <- validate[Mark[A, V], C0, s](source)
+                case valid
+                    D.Err(problem) =>
+                        return D.Err(problem)
+                    D.Ok(Stream(_, _, entries)) =>
+                        check(entries)
+where
+    define check(entries : D.List[Timed[Mark[A, V]](s)]) : D.Result[Problem, Stream[Mark[A, V], C0, s]] !{} =
+        case entries
+            D.Nil =>
+                return D.Ok(source)
+            D.Cons(entry, rest) =>
+                let mark <- payload_of[Mark[A, V], s](entry)
+                let time <- start_of[Mark[A, V], s](entry)
+                let available <- G.placed[V, C0](placement, mark.available)
+                case available
+                    D.Err(problem) =>
+                        return D.Err(TimeProblem(problem))
+                    D.Ok(when) =>
+                        if time + tolerance >= when then
+                            check(rest)
+                        else
+                            return D.Err(Anticipates(mark.occurrence))
 ```
 
-## Tests
-
-The first test checks (8). Two samples at 0.25 s and 0.5 s yield the adjacent
-intervals from 0.25 s to 0.5 s and from 0.5 s to 1 s once the end is set to
-one second. An end of 0.5 s coincides with the last sample and would give an
-interval of zero length, and so it is refused.
+Conversion maps the payloads' endpoints and the stream's extent. Merging retains the union of two declared extents when they meet or overlap. A single extent cannot express the gap between disjoint observations. A stream of interval offsets retains its extent when all offsets lie inside it, since an offset can occur at the closing bound.
 
 ```qvr
-define hold_checks() : Bool !{} =
-    let clock : Clock = {run = "run", name = "eeg", unit = "s"}
-    let mark : Mark[Real] = {occurrence = "onset", available = 1, value = 4.0}
-    let samples = D.Cons(Sample[Real](0.25, mark), D.Cons(Sample[Real](0.5, mark), D.Nil))
-    let good <- hold[Real]({clock = clock, entries = samples}, 1.0)
-    let bad <- hold[Real]({clock = clock, entries = samples}, 0.5)
-    case (good, bad)
-        (D.Ok(result), D.Err(NonIncreasingSamples)) =>
-            case result.entries
-                D.Cons(Held(first, second, _), D.Cons(Held(third, fourth, _), D.Nil)) =>
-                    return first == 0.25 && second == 0.5 && third == 0.5 && fourth == 1.0
+family Recording : Type
+    constructor Recording : Recording
+family Parsed : Type
+    constructor Parsed : Parsed
+
+define evidence_tests() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let recording = C.MetricClock(Recording, run, "recording", 1.0)
+    let ordinal = C.OrdinalClock(Parsed, run, "words")
+    let a : Mark[Int, Parsed] = {occurrence = "w1", available = C.Tick[Parsed](1), value = 1}
+    let b : Mark[Int, Parsed] = {occurrence = "w2", available = C.Tick[Parsed](2), value = 2}
+    let c : Mark[Int, Parsed] = {occurrence = "w3", available = C.Tick[Parsed](3), value = 3}
+    let source = Stream(recording, Declared(0.0, 1.0), D.Cons(Event(0.3, a), D.Cons(Event(0.5, b), D.Cons(Event(0.9, c), D.Nil))))
+    let outside = Stream(recording, Declared(0.0, 0.5), D.Cons(Event(0.5, b), D.Nil))
+    let visible <- through[Int, Parsed, Recording, Point](source, C.Tick[Parsed](2))
+    let first <- through[Int, Parsed, Recording, Point](visible, C.Tick[Parsed](1))
+    let plan <- G.placement[Parsed, Recording](ordinal, recording, D.Cons((1, 0.3), D.Cons((2, 0.6), D.Cons((3, 0.9), D.Nil))))
+    let validity <- validate[Mark[Int, Parsed], Recording, Point](outside)
+    case (visible, first, plan, validity)
+        (Stream(_, _, D.Cons(Event(_, m1), D.Cons(Event(_, m2), D.Nil))), Stream(_, _, D.Cons(Event(_, m3), D.Nil)), D.Ok(ticks), D.Err(OutsideExtent)) =>
+            let valid <- admissible[Int, Parsed, Recording, Point](visible, ticks, 0.0)
+            let accepted <- admissible[Int, Parsed, Recording, Point](first, ticks, 0.0)
+            case (valid, accepted)
+                (D.Err(Anticipates("w2")), D.Ok(_)) =>
+                    return m1.value == 1 && m2.value == 2 && m3.value == 1
                 _ =>
                     return false
         _ =>
             return false
 
-test "sampled amplitudes need an explicit reconstruction interval" [numbers=float64] =
-    expect hold_checks()
-```
-
-The second test checks (4) and (5a) on the example above. The calibration
-with scale 0.001 and offset 0.25 sends an event at 500 ms to 0.75 s and
-leaves its availability and value unchanged, and it refuses a stream whose
-clock has the same name and unit but belongs to another run.
-
-```qvr
-define clock_checks() : Bool !{} =
-    let stimulus : Clock = {run = "trial", name = "presentation", unit = "ms"}
-    let acquisition : Clock = {run = "trial", name = "recording", unit = "s"}
-    let other : Clock = {run = "other", name = "presentation", unit = "ms"}
-    let mark : Mark[Int] = {occurrence = "w", available = 2, value = 4}
-    let entries = D.Cons(Event[Int](500.0, mark), D.Nil)
-    let mapping : Affine = {source = stimulus, target = acquisition, scale = 0.001, offset = 0.25}
-    let converted <- convert[Int, Point](mapping, {clock = stimulus, entries = entries})
-    let mismatch <- convert[Int, Point](mapping, {clock = other, entries = entries})
-    case (converted, mismatch)
-        (D.Ok(output), D.Err(WrongClock)) =>
-            case output.entries
-                D.Cons(Event(at, payload), D.Nil) =>
-                    return at == 0.75 && payload.available == 2 && payload.value == 4
+define interval_tests() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let recording = C.MetricClock(Recording, run, "recording", 1.0)
+    let mapping <- M.piecewise[Recording, Recording](recording, recording, D.Cons((0.0, 0.0), D.Cons((1.0, 2.0), D.Cons((3.0, 3.0), D.Nil))), D.None)
+    let x = Stream(recording, Declared(0.0, 3.0), D.Cons(Held(0.5, 2.0, 4), D.Nil))
+    let starts <- onsets[Int, Recording](x)
+    let stops <- offsets[Int, Recording](x)
+    case (mapping, starts, stops)
+        (D.Ok(f), Stream(_, _, D.Cons(Event(a, _), D.Nil)), Stream(_, _, D.Cons(Event(b, _), D.Nil))) =>
+            let moved <- convert[Int, Recording, Recording, Interval](f, x)
+            case moved
+                D.Ok(Stream(_, Declared(lo, hi), D.Cons(Held(c, d, 4), D.Nil))) =>
+                    return a == 0.5 && b == 2.0 && c == 1.0 && d == 2.5 && lo == 0.0 && hi == 3.0
                 _ =>
                     return false
         _ =>
             return false
 
-test "clock conversion preserves evidence and rejects a different run" [numbers=float64] =
-    expect clock_checks()
+test "evidence cuts and admissibility use ordinal placements" [numbers=float64] =
+    expect evidence_tests()
+
+test "a piecewise clock map preserves held payloads" [numbers=float64] =
+    expect interval_tests()
 ```
-
-The third test checks (5b). A calibration is refused when its scale is zero,
-when its scale is negative, and when its target clock belongs to a run other
-than that of its source.
-
-```qvr
-define refuses(mapping : Affine, source : Stream[Int, Point]) : Bool !{} =
-    let result <- convert[Int, Point](mapping, source)
-    case result
-        D.Err(InvalidClockMap) =>
-            return true
-        _ =>
-            return false
-
-define map_checks() : Bool !{} =
-    let stimulus : Clock = {run = "trial", name = "presentation", unit = "ms"}
-    let acquisition : Clock = {run = "trial", name = "recording", unit = "s"}
-    let elsewhere : Clock = {run = "other", name = "recording", unit = "s"}
-    let mark : Mark[Int] = {occurrence = "w", available = 1, value = 4}
-    let source : Stream[Int, Point] = {clock = stimulus, entries = D.Cons(Event[Int](500.0, mark), D.Nil)}
-    let stopped <- refuses({source = stimulus, target = acquisition, scale = 0.0, offset = 0.25}, source)
-    let reversed <- refuses({source = stimulus, target = acquisition, scale = -0.001, offset = 0.25}, source)
-    let crossed <- refuses({source = stimulus, target = elsewhere, scale = 0.001, offset = 0.25}, source)
-    return stopped && reversed && crossed
-
-test "a calibration stays within a run and preserves the order of time" [numbers=float64] =
-    expect map_checks()
-```
-
-The fourth test checks (6) and (7) on values that binary floating point
-represents exactly. The calibration $(2, 1)$ sends the interval from 1 to 3
-to the interval from 3 to 7, whose length is twice the original. Following
-it with $(0.5, 0.25)$ gives the interval from 1.75 to 3.75, which is also the
-result of the composite $(1, 0.75)$ applied to the original interval.
-
-```qvr
-define composes() : Bool !{} =
-    let first : Clock = {run = "trial", name = "a", unit = "s"}
-    let second : Clock = {run = "trial", name = "b", unit = "s"}
-    let third : Clock = {run = "trial", name = "c", unit = "s"}
-    let mark : Mark[Real] = {occurrence = "w", available = 1, value = 4.0}
-    let source : Stream[Real, Interval] = {clock = first, entries = D.Cons(Held[Real](1.0, 3.0, mark), D.Nil)}
-    let stretched <- convert[Real, Interval]({source = first, target = second, scale = 2.0, offset = 1.0}, source)
-    let direct <- convert[Real, Interval]({source = first, target = third, scale = 1.0, offset = 0.75}, source)
-    case (stretched, direct)
-        (D.Ok(middle), D.Ok(once)) =>
-            let finished <- convert[Real, Interval]({source = second, target = third, scale = 0.5, offset = 0.25}, middle)
-            case (middle.entries, finished, once.entries)
-                (D.Cons(Held(a, b, _), D.Nil), D.Ok(twice), D.Cons(Held(e, f, _), D.Nil)) =>
-                    case twice.entries
-                        D.Cons(Held(c, d, payload), D.Nil) =>
-                            return a == 3.0 && b == 7.0 && c == 1.75 && d == 3.75 && c == e && d == f && payload.value == 4.0
-                        _ =>
-                            return false
-                _ =>
-                    return false
-        _ =>
-            return false
-
-test "two calibrations compose to one affine map" [numbers=float64] =
-    expect composes()
-```
-
-The last test checks (3). Of three events with availabilities 1, 2, and 3,
-the cut at 2 keeps the first two in order, and a further cut at 1 keeps only
-the first.
-
-```qvr
-define cut_checks() : Bool !{} =
-    let clock : Clock = {run = "trial", name = "recording", unit = "s"}
-    let early : Mark[Int] = {occurrence = "w1", available = 1, value = 10}
-    let middle : Mark[Int] = {occurrence = "w2", available = 2, value = 20}
-    let late : Mark[Int] = {occurrence = "w3", available = 3, value = 30}
-    let entries = D.Cons(Event[Int](0.1, early), D.Cons(Event[Int](0.2, middle), D.Cons(Event[Int](0.3, late), D.Nil)))
-    let source : Stream[Int, Point] = {clock = clock, entries = entries}
-    let visible <- through[Int, Point](source, 2)
-    let earlier <- through[Int, Point](visible, 1)
-    case (visible.entries, earlier.entries)
-        (D.Cons(Event(_, a), D.Cons(Event(_, b), D.Nil)), D.Cons(Event(_, c), D.Nil)) =>
-            return a.occurrence == "w1" && b.occurrence == "w2" && c.occurrence == "w1"
-        _ =>
-            return false
-
-test "an evidence cut keeps the entries available by that cut" [numbers=float64] =
-    expect cut_checks()
-```
-
-[Event allocation](timecourse/alignment.qvr.md) builds point streams from
-marks and the times of their occurrences, and
-[the Layers adapter](timecourse/layers.qvr.md) derives those times from a
-checked token correspondence.
