@@ -6,5 +6,6 @@ the retained sensor coordinates.
 
 ```qvr
 export import electrophysiology
+export import meg.coils
 export import meg.forward
 ```

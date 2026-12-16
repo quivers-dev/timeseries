@@ -11,6 +11,7 @@ the sensor map, the resulting predicted recording is $JFP$.
 
 ```qvr
 import electrophysiology.forward as F
+import meg.coils as C
 
 export define magnetic[Source : Nat, Sensor : Nat, Channel : Nat](
     field : Real[Fin Source, Fin Sensor],
@@ -103,4 +104,72 @@ define sphere_example() : Bool !{} =
 
 test "the sphere preserves the radial induction and screens a radial source" [numbers=float64] =
     expect sphere_example()
+```
+
+## Lead fields from coil geometry
+
+A conductor specifies the induction at a point for a given source moment.
+A coil then integrates the component of that induction along its normal.
+The `LeadField` functor assembles a row for each oriented source and a
+column for each coil. Give source and sensor positions and orientations in
+the same coordinate frame. With `Sphere`, a source radial to the declared
+center has zero response at every coil.
+
+```qvr
+export signature Conductor
+    family Params : Type
+    define induction(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Real[Fin 3] !{}
+
+export module InfiniteMedium : Conductor
+    export family Params : Type = {scale : Real}
+
+    export define induction(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Real[Fin 3] !{} =
+        infinite_dipole(origin, moment, point, params.scale)
+
+export module Sphere : Conductor
+    export family Params : Type = {center : Real[Fin 3], scale : Real}
+
+    export define induction(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Real[Fin 3] !{} =
+        sphere_dipole(origin - params.center, moment, point - params.center, params.scale)
+
+export module LeadField(Medium : Conductor)
+    define response[Point : Nat](
+        params : Medium.Params, origin : Real[Fin 3], moment : Real[Fin 3],
+        points : Real[Fin Point, Fin 3], normals : Real[Fin Point, Fin 3], weights : Real[Fin Point],
+    ) : Real !{} =
+        let indices = for k : Fin Point. int(k)
+        let field <- traverse(indices, k -> Medium.induction(params, origin, moment, points[k]))
+        C.respond[Point]({points = points, normals = normals, weights = weights}, field)
+
+    define sensor_row[Sensor : Nat, Point : Nat](
+        params : Medium.Params, origin : Real[Fin 3], moment : Real[Fin 3],
+        points : Real[Fin Sensor, Fin Point, Fin 3], normals : Real[Fin Sensor, Fin Point, Fin 3],
+        weights : Real[Fin Sensor, Fin Point],
+    ) : Real[Fin Sensor] !{} =
+        let indices = for j : Fin Sensor. int(j)
+        traverse(indices, j -> response(params, origin, moment, points[j], normals[j], weights[j]))
+
+    export define values[Source : Nat, Sensor : Nat, Point : Nat](
+        params : Medium.Params, origins : Real[Fin Source, Fin 3], moments : Real[Fin Source, Fin 3],
+        points : Real[Fin Sensor, Fin Point, Fin 3], normals : Real[Fin Sensor, Fin Point, Fin 3],
+        weights : Real[Fin Sensor, Fin Point],
+    ) : Real[Fin Source, Fin Sensor] !{} =
+        let indices = for s : Fin Source. int(s)
+        traverse(indices, s -> sensor_row(params, origins[s], moments[s], points, normals, weights))
+
+module SphericalField = LeadField(Sphere)
+
+define sensor_geometry_example() : Bool !{} =
+    let params : Sphere.Params = {center = [2.0, 3.0, 4.0], scale = 1.0}
+    let origins = [[3.0, 3.0, 4.0], [3.0, 3.0, 4.0]]
+    let moments = [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]
+    let pickups = [[[2.0, 3.0, 6.0]], [[2.0, 3.0, 6.0]]]
+    let normals = [[[0.0, 0.0, 1.0]], [[0.0, 0.0, -1.0]]]
+    let field <- SphericalField.values[2, 2, 1](params, origins, moments, pickups, normals, [[1.0], [1.0]])
+    let model <- magnetic[2, 2, 1](field, [[1.0], [-1.0]])
+    let recorded <- F.project[1, 2, 2, 1]([[1.0, 5.0]], model)
+    return abs(recorded[0, 0] - 2.0 / (5.0 * sqrt(5.0))) < 1e-12 && sum(abs(field[1])) == 0.0
+
+test "the same conductor evaluates signed pickups and screens the radial source" [numbers=float64] =
+    expect sensor_geometry_example()
 ```
