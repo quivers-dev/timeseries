@@ -147,7 +147,8 @@ export module LeadField(Medium : Conductor)
         weights : Real[Fin Sensor, Fin Point],
     ) : Real[Fin Sensor] !{} =
         let indices = for j : Fin Sensor. int(j)
-        traverse(indices, j -> response(params, origin, moment, points[j], normals[j], weights[j]))
+        let row <- traverse(indices, j -> response(params, origin, moment, points[j], normals[j], weights[j]))
+        return row
 
     export define values[Source : Nat, Sensor : Nat, Point : Nat](
         params : Medium.Params, origins : Real[Fin Source, Fin 3], moments : Real[Fin Source, Fin 3],
@@ -155,7 +156,8 @@ export module LeadField(Medium : Conductor)
         weights : Real[Fin Sensor, Fin Point],
     ) : Real[Fin Source, Fin Sensor] !{} =
         let indices = for s : Fin Source. int(s)
-        traverse(indices, s -> sensor_row(params, origins[s], moments[s], points, normals, weights))
+        let field <- traverse(indices, s -> sensor_row(params, origins[s], moments[s], points, normals, weights))
+        return field
 
 module SphericalField = LeadField(Sphere)
 
