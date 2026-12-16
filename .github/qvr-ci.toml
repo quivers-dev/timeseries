@@ -1,0 +1,14 @@
+[release]
+repository = "quivers-dev/timecourse-models"
+branch = "main"
+publisher = "did:plc:f5ikyd5ukm7tugfwrqb5mbpq"
+index = "did:plc:f5ikyd5ukm7tugfwrqb5mbpq"
+version = "0.1.0"
+workspace = "timecourse-models"
+exact_members = false
+display_name = "Timecourse models"
+description = "QVR packages for aligning, modeling, and scoring measurements through time."
+
+[checks]
+workflow = "check.yml"
+systems = ["ubuntu-latest", "macos-15"]
