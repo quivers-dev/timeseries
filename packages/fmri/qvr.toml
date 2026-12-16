@@ -8,6 +8,7 @@ modules = [
     "fmri.response",
     "fmri.design",
     "fmri.dcm",
+    "fmri.glm",
     "fmri.nuisance",
     "fmri.noise",
     "fmri.vascular",

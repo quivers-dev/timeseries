@@ -7,3 +7,4 @@
 - Construct task and nuisance designs and score independent and stationary autoregressive residuals.
 - Implement regional DCM connections, vascular parameters, and SPM12 matrix priors.
 - Compute continuous hemodynamic onset and dispersion columns and their integrals.
+- Compose linear, separable, and multi-echo means with conditional scores for held-out volumes.
