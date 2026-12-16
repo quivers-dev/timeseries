@@ -1,7 +1,7 @@
 # Conditioning predictions
 
 A prediction and the series it explains must undergo the same recorded conditioning. The causal finite impulse response filter at sample $i$ is $\sum_j b_j x_{i-j}$, where terms crossing a segment start contribute zero. The zero-phase version applies the causal filter forward and then backward within each segment.
-Each tap updates all samples and channels together. A sample stops accumulating taps after it reads its segment start.
+The segmented filter stops accumulating taps at each segment start. Applying its transpose to the causal result gives the backward pass.
 
 ```qvr
 import clocks as C
@@ -11,50 +11,14 @@ import std.data as D
 import std.math as Math
 import timecourse.series as S
 
-define taps_as_list[q : Nat](taps : Real[Fin q], index : Int) : D.List[Real] !{} =
-    if index < length(taps) then
-        let rest <- taps_as_list[q](taps, index + 1)
-        return D.Cons(taps[index], rest)
-    else
-        return D.Nil
-
-define filter_taps[n : Nat, k : Nat](taps : D.List[Real], x : Real[Fin n, Fin k], first : Bool[Fin n], positions : Int[Fin n], active : Bool[Fin n], total : Real[Fin n, Fin k]) : Real[Fin n, Fin k] !{} =
-    case taps
-        D.Nil =>
-            return total
-        D.Cons(tap, rest) =>
-            let included = for i : Fin n. for channel : Fin k. active[i]
-            let previous = for i : Fin n. for channel : Fin k. x[positions[i], channel]
-            let values = select(included, previous, 0.0)
-            let weights = select(included, tap, 0.0)
-            let updated = select(included, total + weights * values, total)
-            let earlier = select(positions > 0, positions - 1, 0)
-            let remaining = for i : Fin n. active[i] && positions[i] > 0 && not first[positions[i]]
-            filter_taps[n, k](rest, x, first, earlier, remaining, updated)
-
-define causal[n : Nat, k : Nat](taps : D.List[Real], x : Real[Fin n, Fin k], first : Bool[Fin n]) : Real[Fin n, Fin k] !{} =
-    let positions = for i : Fin n. i
-    let active = for i : Fin n. true
-    let initial = for i : Fin n. for channel : Fin k. 0.0
-    filter_taps[n, k](taps, x, first, positions, active, initial)
-
-define filter_list[n : Nat, k : Nat](taps : D.List[Real], phase : S.Phase, x : Real[Fin n, Fin k], first : Bool[Fin n]) : Real[Fin n, Fin k] !{} =
-    let forward <- causal[n, k](taps, x, first)
+export define filtered[n : Nat, q : Nat](taps : Real[Fin q], phase : S.Phase, x : Real[Fin n], first : Bool[Fin n]) : Real[Fin n] !{} =
     case phase
         S.Causal =>
-            return forward
+            return segmented_fir(x, taps, first)
         S.ZeroPhase =>
-            let count = length(first)
-            let backwards = for i : Fin n. for channel : Fin k. forward[count - 1 - i, channel]
-            let reversed_starts = for i : Fin n. i == 0 || first[min(count - 1, count - i)]
-            let backward <- causal[n, k](taps, backwards, reversed_starts)
-            return for i : Fin n. for channel : Fin k. backward[count - 1 - i, channel]
+            let forward = segmented_fir(x, taps, first)
+            return segmented_fir(forward, taps, first, transpose=true)
 
-export define filtered[n : Nat, q : Nat](taps : Real[Fin q], phase : S.Phase, x : Real[Fin n], first : Bool[Fin n]) : Real[Fin n] !{} =
-    let coefficients <- taps_as_list[q](taps, 0)
-    let column = for i : Fin n. [x[i]]
-    let result <- filter_list[n, 1](coefficients, phase, column, first)
-    return for i : Fin n. result[i, 0]
 ```
 
 ## Recorded operations
@@ -72,6 +36,29 @@ define valid_taps(taps : D.List[Real]) : Bool !{} =
                 valid_taps(tail)
             else
                 return false
+
+family TapVector[n : Nat] : Type = {values : Real[Fin n], count : Int}
+
+define tap_vector[n : Nat](taps : D.List[Real], values : Real[Fin n], count : Int) : TapVector[n] !{} =
+    if count == length(values) then
+        return {values = values, count = count}
+    else
+        case taps
+            D.Nil =>
+                return {values = values, count = count}
+            D.Cons(tap, tail) =>
+                let next = for i : Fin n. select(i == count, tap, values[i])
+                tap_vector[n](tail, next, count + 1)
+
+define filter_list[n : Nat, k : Nat](taps : D.List[Real], phase : S.Phase, x : Real[Fin n, Fin k], first : Bool[Fin n]) : Real[Fin n, Fin k] !{} =
+    let zeros = for i : Fin n. 0.0
+    let coefficients <- tap_vector[n](taps, zeros, 0)
+    case phase
+        S.Causal =>
+            return segmented_fir(x, coefficients.values, first, coefficients.count, axis=0)
+        S.ZeroPhase =>
+            let forward = segmented_fir(x, coefficients.values, first, coefficients.count, axis=0)
+            return segmented_fir(forward, coefficients.values, first, coefficients.count, axis=0, transpose=true)
 
 define apply_steps[n : Nat, k : Nat](steps : D.List[S.Step], x : Real[Fin n, Fin k], first : Bool[Fin n]) : D.Result[Cv.Problem, Real[Fin n, Fin k]] !{} =
     case steps
