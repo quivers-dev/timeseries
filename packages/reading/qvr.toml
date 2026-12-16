@@ -5,6 +5,7 @@ quivers = ">=0.90"
 modules = [
     "reading", "reading.paradigms", "reading.fixations",
     "reading.selfpaced", "reading.links", "reading.sequences", "reading.targeting",
+    "reading.swift",
 ]
 
 [dependencies]

@@ -10,3 +10,4 @@
   sensory and prior uncertainty.
 - Decompose first-pass and later regional measurements into increments for joint models.
 - Build segment-bound spillover predictors and average logistic predictions over reader intercepts.
+- Compute the SWIFT processing field, landing density, and conditional jump scores.

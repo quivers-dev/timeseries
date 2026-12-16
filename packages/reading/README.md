@@ -11,4 +11,7 @@ the available durations.
 Use [spillover and reader effects](reading/links.qvr.md) for segment-bound
 lag predictors and marginal predictions for a new reader.
 
+[SWIFT](reading/swift.qvr.md) gives the character processing field, target
+selection, landing densities, and conditional scores of timed latent jumps.
+
 Install with `qvr add reading`.
