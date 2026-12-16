@@ -10,4 +10,7 @@ score the winning response, its finish time, and trials that reach a deadline.
 [Law composition](chronometry/composition.qvr.md) provides delays, selection windows,
 and contaminant mixtures.
 
+Use [accumulator models](chronometry/accumulators.qvr.md) for Wiener
+first-passage scores and linear ballistic choices and deadlines.
+
 Install with `qvr add chronometry`.
