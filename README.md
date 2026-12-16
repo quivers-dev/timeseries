@@ -22,3 +22,5 @@ and acquisition clocks. Packages can be used together or installed separately.
 
 Each member contains literate QVR tests. The [release guide](RELEASING.md)
 describes the source checks and the publication process.
+
+[Migration guide](MIGRATION.md) for projects that used `timecourse` or `response_models` 0.1.
