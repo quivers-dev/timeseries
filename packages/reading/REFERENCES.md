@@ -8,3 +8,8 @@ parser-linking. [Original fixation score](https://github.com/aaronstevenwhite/pa
   eye-movement control during reading. *Journal of Mathematical Psychology*,
   95, 102313. [DOI](https://doi.org/10.1016/j.jmp.2019.102313) ·
   [Full text](https://arxiv.org/abs/1901.11110v3)
+
+- Reichle, E. D., Warren, T., & McConnell, K. (2009). Using E-Z Reader to
+  model the effects of higher level language processing on eye movements during
+  reading. *Psychonomic Bulletin & Review*, 16(1), 1–21.
+  [DOI](https://doi.org/10.3758/PBR.16.1.1)
