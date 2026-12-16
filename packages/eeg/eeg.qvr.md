@@ -7,4 +7,5 @@ the retained sensor coordinates.
 ```qvr
 export import electrophysiology
 export import eeg.forward
+export import eeg.montage
 ```
