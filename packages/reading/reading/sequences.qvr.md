@@ -38,7 +38,7 @@ export define lognormal_fixation(
 
 For equal logit positions, the location contributes $\log(1/2)$.
 A missing duration adds zero. An exact duration of 1 under a unit
-log-normal law additionally contributes $-\frac12\log(2\pi)$.
+log-normal law contributes $-\frac12\log(2\pi)$.
 
 ```qvr
 define fixation_example() : Bool !{} =

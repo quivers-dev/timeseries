@@ -29,7 +29,8 @@ The one-point rule gives a magnetometer at unit gain or an optical pickup at
 its calibrated gain. For the difference rule, use a unit separation
 direction and a positive separation in meters. The direction is the normal
 for an axial gradiometer and lies in the coil plane for a planar gradiometer.
-An independently supplied quadrature can describe extended coils.
+A quadrature chosen independently of these rules can describe an extended
+coil.
 
 In the field $B(x,y,z)=(2z,0,2x)$, a $z$-normal magnetometer at $x=0.3$ m
 registers 0.6 T. A planar gradiometer with the same normal and a baseline

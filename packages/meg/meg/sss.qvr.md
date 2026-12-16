@@ -7,13 +7,13 @@ recording. For each sample, the fitted coefficients are $S^+y$. Multiplying
 each block of coefficients by its own basis reconstructs that component.
 The residual is the original sample minus both fitted fields. The harmonic
 construction uses distinct internal and external expansions evaluated at the
-sensors. The operators here accept those responses or other supplied bases
-with the same separation model. [Taulu and Kajola (2005, §§III–V and Appendix B)](https://doi.org/10.1063/1.1935742)
+sensors. The same separation model applies to other bases passed to these
+operators. [Taulu and Kajola (2005, §§III–V and Appendix B)](https://doi.org/10.1063/1.1935742)
 
 ## Spatial fit and reconstruction
 
-Supply both bases in the same calibrated or scaled sensor coordinates as
-the data. All three spatial axes must be nonempty. The positive relative
+Express both bases and the data in the same calibrated or scaled sensor
+coordinates. All three spatial axes must be nonempty. The positive relative
 cutoff $r$ is less than one. A singular value at or below $r$ times the
 largest is discarded when determining numerical rank. If the joint basis
 cannot identify all its columns at that cutoff, the fit reports the observed
@@ -111,9 +111,8 @@ interference. The original tSSS method admits the external coefficients,
 the reconstructed external field, or the part left after reconstructing
 both spatial components as the reference. Each choice exposes a different
 set of waveforms to the comparison. Choose the reference appropriate to
-the interference you are modeling. This operation works on the supplied
-window values, so a caller who wants to exclude the window mean from the
-comparison can center its two inputs first.
+the interference you are modeling. To exclude the window mean from the
+comparison, center both inputs first.
 [Taulu and Simola (2006, §3.4)](https://doi.org/10.1088/0031-9155/51/7/008)
 
 The eigenvalues of $(Q_i^\top Q_r)^\top (Q_i^\top Q_r)$ are the squared
