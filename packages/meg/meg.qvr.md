@@ -8,4 +8,5 @@ the retained sensor coordinates.
 export import electrophysiology
 export import meg.coils
 export import meg.forward
+export import meg.sss
 ```

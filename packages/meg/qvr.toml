@@ -2,7 +2,7 @@
 name = "meg"
 version = "0.1.0"
 quivers = ">=0.90"
-modules = ["meg", "meg.coils", "meg.forward"]
+modules = ["meg", "meg.coils", "meg.forward", "meg.sss"]
 
 [dependencies]
 electrophysiology = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/electrophysiology" }
