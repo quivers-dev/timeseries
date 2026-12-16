@@ -9,4 +9,5 @@ describe which states are likely to have occurred.
 export import neurodynamics.dynamics
 export import neurodynamics.columns
 export import neurodynamics.states
+export import neurodynamics.transfer
 ```
