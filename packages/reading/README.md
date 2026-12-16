@@ -13,9 +13,10 @@ lag predictors and marginal predictions for a new reader.
 
 [SWIFT](reading/swift.qvr.md) gives the character processing field, target
 selection and landing densities. It samples timed jumps and scores a
-complete latent path through a terminal observation time. [E-Z Reader](reading/ez_reader.qvr.md)
-simulates one-line scanpaths with competing lexical, integration, and motor
-events. Its output gives fixation locations and times, with an explicit status
-for completion or an early stop.
+complete latent path through a terminal observation time.
+
+The [E-Z Reader example](reading/examples/ez_reader.qvr.md) keeps the competing
+lexical, integration, and motor events of one scanpath model together. Run its
+five fixtures to check how those events affect fixation locations and times.
 
 Install with `qvr add reading`.

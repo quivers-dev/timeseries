@@ -11,4 +11,3 @@
 - Decompose first-pass and later regional measurements into increments for joint models.
 - Build segment-bound spillover predictors and average logistic predictions over reader intercepts.
 - Compute the SWIFT processing field and landing density, sample jumps, and score complete paths with terminal censoring.
-- Simulate E-Z Reader scanpaths with timed lexical, integration, and motor events.

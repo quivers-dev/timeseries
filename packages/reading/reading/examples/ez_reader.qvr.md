@@ -9,6 +9,8 @@ survives later changes in lexical or integration state. A sufficiently
 fast L1 on the next word can thus cancel the command to fixate it.
 [Reichle, Warren, and McConnell (2009, pp. 3–9)](https://doi.org/10.3758/PBR.16.1.1)
 
+Run the five event fixtures from the workspace root with `qvr test --root packages/reading packages/reading/reading/examples/ez_reader.qvr.md`.
+
 ## Model and inputs
 
 Give the simulator the words of one line in reading order, including their
@@ -34,23 +36,23 @@ import std.math as M
 
 instance random : Random
 
-export record Word {center : Real, letters : D.List[Real], log_frequency : Real, predictability : Real, integration_mean : Real, rapid_failure : Real, return_to_source : Real}
+record Word {center : Real, letters : D.List[Real], log_frequency : Real, predictability : Real, integration_mean : Real, rapid_failure : Real, return_to_source : Real}
 
-export record Params {alpha1 : Real, alpha2 : Real, alpha3 : Real, acuity : Real, delta : Real, visual_delay : Real, attention_mean : Real, labile_mean : Real, committed_mean : Real, flight_time : Real, regression_delay : Real, preferred_length : Real, bias_intercept : Real, bias_divisor : Real, error_intercept : Real, error_slope : Real, refixation_slope : Real}
+record Params {alpha1 : Real, alpha2 : Real, alpha3 : Real, acuity : Real, delta : Real, visual_delay : Real, attention_mean : Real, labile_mean : Real, committed_mean : Real, flight_time : Real, regression_delay : Real, preferred_length : Real, bias_intercept : Real, bias_divisor : Real, error_intercept : Real, error_slope : Real, refixation_slope : Real}
 
-export define default_params() : Params !{} =
+define default_params() : Params !{} =
     return {alpha1 = 98.0, alpha2 = 2.0, alpha3 = 27.0, acuity = 1.15, delta = 0.25, visual_delay = 50.0, attention_mean = 50.0, labile_mean = 125.0, committed_mean = 25.0, flight_time = 25.0, regression_delay = 30.0, preferred_length = 7.0, bias_intercept = 7.3, bias_divisor = 3.0, error_intercept = 0.5, error_slope = 0.15, refixation_slope = 0.05}
 
-export record Fixation {word : Int, location : Real, onset : Real, duration : Real}
+record Fixation {word : Int, location : Real, onset : Real, duration : Real}
 
-export family Status : Type
+family Status : Type
     constructor Completed : Status
     constructor EventLimit : Status
     constructor InvalidInput : Status
 
-export record Scanpath {fixations : D.List[Fixation], end_time : Real, status : Status}
+record Scanpath {fixations : D.List[Fixation], end_time : Real, status : Status}
 
-export define gamma_shape() : Real !{} =
+define gamma_shape() : Real !{} =
     return 1.0 / (0.22 * 0.22)
 
 define lexical_mean(p : Params, frequency : Real, predicted : Real) : Real !{} =
@@ -64,17 +66,17 @@ define disparity(letters : D.List[Real], gaze : Real) : Real !{} =
             let tail <- disparity(rest, gaze)
             return abs(x - gaze) + tail
 
-export define familiarity_mean(p : Params, word : Word, gaze : Real, predicted : Real) : Real !{} =
+define familiarity_mean(p : Params, word : Word, gaze : Real, predicted : Real) : Real !{} =
     let count <- D.length[Real](word.letters)
     let distance <- disparity(word.letters, gaze)
     let mean <- lexical_mean(p, word.log_frequency, predicted)
     return mean * pow(p.acuity, distance / real(count))
 
-export define access_mean(p : Params, word : Word, predicted : Real) : Real !{} =
+define access_mean(p : Params, word : Word, predicted : Real) : Real !{} =
     let mean <- lexical_mean(p, word.log_frequency, predicted)
     return p.delta * mean
 
-export define landing(p : Params, launch : Real, center : Real, dwell : Real, noise : Real) : Real !{} =
+define landing(p : Params, launch : Real, center : Real, dwell : Real, noise : Real) : Real !{} =
     let signed_length = center - launch
     let size = abs(signed_length)
     let direction = select(signed_length < 0.0, -1.0, 1.0)
@@ -349,7 +351,7 @@ define advance(p : Params, words : D.List[Word], count : Int, s : State, events 
         let remaining = events - 1
         advance(p, words, count, next, remaining)
 
-export define simulate(p : Params, words : D.List[Word], initial_gaze : Real, events : Int) : Scanpath !{random} =
+define simulate(p : Params, words : D.List[Word], initial_gaze : Real, events : Int) : Scanpath !{random} =
     let count <- D.length[Word](words)
     let params_ok <- valid_params(p)
     let words_ok <- valid_words(p, words)
@@ -362,6 +364,26 @@ export define simulate(p : Params, words : D.List[Word], initial_gaze : Real, ev
         let s <- initial(p, initial_gaze, viewed)
         advance(p, words, count, s, events)
 ```
+
+## Reading and recording the scanpath
+
+Given a mapping from word ordinals to analysis regions, project each
+fixation to its region and duration and keep the list in order.
+[`reading.fixations`](../fixations.qvr.md) uses this projection for fixation
+measures and regressions. Annotation by consecutive region visits describes
+the observed path. The path gives landing positions but does not identify
+which command or cancellation produced them.
+
+To keep the gaze and timing data, put each positive dwell in a
+`timecourse.Timed.Held` interval from onset to onset plus duration, with the
+whole fixation as its payload. Its metric clock has 0.001 seconds per unit.
+Use a point event to retain a fixation whose recorded duration is zero, and
+keep `end_time` and `status` with the stream. A run stopped at its event limit
+may omit a dwell that was still in progress. When a recorded dwell ends at
+the run cutoff, a model of time to the next launch can treat its duration as
+a lower bound. The fixation list also leaves out the logits and latency law
+that [`reading.sequences`](../sequences.qvr.md) takes to score a choice and
+its duration.
 
 ## Closed-form event fixtures
 
