@@ -6,3 +6,4 @@
 - Evaluate continuous gamma response bases and linearize a composed vascular model around rest.
 - Construct task and nuisance designs and score independent and stationary autoregressive residuals.
 - Implement regional DCM connections, vascular parameters, and SPM12 matrix priors.
+- Compute continuous hemodynamic onset and dispersion columns and their integrals.

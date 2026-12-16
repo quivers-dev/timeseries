@@ -112,6 +112,61 @@ export define spm_canonical() : GammaDifference.Parameters !{} =
 ```
 
 
+## Canonical and perturbed responses
+
+The onset and dispersion columns use the same difference rule as SPM12.
+Each is the reference response minus the response at an increased
+parameter, divided by that increase. The default increments are one
+second for onset and 0.01 seconds for peak dispersion. The same
+differences of the kernel integrals give the columns for interval inputs.
+These operators evaluate continuous kernels. SPM12 normalizes each
+sampled response before taking the differences and orthogonalizes the
+sampled basis afterward. [SPM12 basis construction](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_get_bf.m)
+
+The finite-impulse, Fourier, spline, and tabulated constructions are
+available as lag bases in the shared `convolution` package.
+
+```qvr
+export module GammaPerturbations : ResponseBasis
+    export object Component : {response, onset, dispersion}
+    export family Parameters : Type = {reference : GammaDifference.Parameters, onset_step : Real, dispersion_step : Real}
+
+    define alternatives(p : Parameters) : GammaDifference.Parameters * GammaDifference.Parameters !{} =
+        let baseline = p.reference
+        let later = (baseline \ onset) ++ {onset = baseline.onset + p.onset_step}
+        let wider = (baseline \ peak_dispersion) ++ {peak_dispersion = baseline.peak_dispersion + p.dispersion_step}
+        return (later, wider)
+
+    export define valid(p : Parameters) : Bool !{} =
+        let (later, wider) <- alternatives(p)
+        let reference <- GammaDifference.valid(p.reference)
+        let valid_later <- GammaDifference.valid(later)
+        let valid_wider <- GammaDifference.valid(wider)
+        let onset <- positive_finite(p.onset_step)
+        let dispersion <- positive_finite(p.dispersion_step)
+        return reference && valid_later && valid_wider && onset && dispersion
+
+    export define values(p : Parameters, lag : Real) : Real[Component] !{} =
+        let (later, wider) <- alternatives(p)
+        let center <- GammaDifference.values(p.reference, lag)
+        let delayed <- GammaDifference.values(later, lag)
+        let dispersed <- GammaDifference.values(wider, lag)
+        let h = sum(center)
+        return [h, (h - sum(delayed)) / p.onset_step, (h - sum(dispersed)) / p.dispersion_step]
+
+    export define integrals(p : Parameters, lag : Real) : Real[Component] !{} =
+        let (later, wider) <- alternatives(p)
+        let center <- GammaDifference.integrals(p.reference, lag)
+        let delayed <- GammaDifference.integrals(later, lag)
+        let dispersed <- GammaDifference.integrals(wider, lag)
+        let h = sum(center)
+        return [h, (h - sum(delayed)) / p.onset_step, (h - sum(dispersed)) / p.dispersion_step]
+
+export define spm_continuous_perturbations() : GammaPerturbations.Parameters !{} =
+    let reference <- spm_canonical()
+    return {reference = reference, onset_step = 1.0, dispersion_step = 0.01}
+```
+
 ## First-order vascular responses
 
 A vascular linearization with state derivative $A$, drive derivative $b$,
@@ -193,4 +248,26 @@ define classic_response_example() : Bool !{} =
 
 test "the vascular impulse integral has the stated steady gain" [numbers=float64] =
     expect classic_response_example()
+```
+
+
+The onset column at lag five seconds compares the canonical responses at
+lags five and four seconds. The three integrals differentiate to their
+respective lag kernels on a smooth part of the response.
+
+```qvr
+define perturbation_example() : Bool !{} =
+    let p <- spm_continuous_perturbations()
+    let valid <- GammaPerturbations.valid(p)
+    let value <- GammaPerturbations.values(p, 5.0)
+    let before <- GammaPerturbations.integrals(p, 5.0 - 1e-4)
+    let after <- GammaPerturbations.integrals(p, 5.0 + 1e-4)
+    let h <- double_gamma(5.0)
+    let shifted <- double_gamma(4.0)
+    let at_onset : Real[GammaPerturbations.Component] = [0.0, 1.0, 0.0]
+    let onset_column = sum(value * at_onset)
+    return valid && abs(onset_column - (h - shifted)) < 1e-12 && sum(abs((after - before) / 0.0002 - value)) < 1e-8
+
+test "the continuous onset and dispersion columns integrate the lag kernels" [numbers=float64] =
+    expect perturbation_example()
 ```
