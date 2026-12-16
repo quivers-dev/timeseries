@@ -227,7 +227,7 @@ where
 
 ## Fourier, tabulated, and state-space bases
 
-The Fourier basis orders its components as the constant followed by sine and cosine pairs at positive integer frequencies. A tabulated kernel linearly interpolates consecutive values and integrates the resulting trapezoids, including the partial trapezoid up to the current lag.
+The Fourier basis orders its components as the constant followed by sine and cosine pairs at positive integer frequencies. A Hann taper multiplies each component by half of one minus the first cosine. The product formulas express each tapered harmonic as a sum of three ordinary harmonics, which gives its integral on arbitrary intervals. A tabulated kernel linearly interpolates consecutive values and integrates the resulting trapezoids, including the partial trapezoid up to the current lag.
 
 ```qvr
 define frequency(component : Int, duration : Real) : Real !{} =
@@ -269,6 +269,37 @@ where
     define integrals(lag : Real) : Real[Fin K] !{} =
         let indices = for k : Fin K. k
         traverse(indices, k -> harmonic_integral(k, duration, lag))
+
+define hann_integral(component : Int, duration : Real, lag : Real) : Real !{} =
+    let base <- harmonic_integral(component, duration, lag)
+    if component == 0 then
+        let cosine <- harmonic_integral(2, duration, lag)
+        return 0.5 * (base - cosine)
+    else
+        let upper <- harmonic_integral(component + 2, duration, lag)
+        if component == 1 then
+            return 0.5 * base - 0.25 * upper
+        else
+            let lower <- harmonic_integral(component - 2, duration, lag)
+            return 0.5 * base - 0.25 * (lower + upper)
+
+export define hann_fourier[K : Nat](duration : Real) : D.Result[Problem, Basis[K]] !{} =
+    let indices = for k : Fin K. k
+    let finite <- Math.finite(duration)
+    if finite && duration > 0.0 && length(indices) > 0 then
+        return D.Ok({values = values, integrals = integrals, low = 0.0, high = duration})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin K] !{} =
+        if lag >= 0.0 && lag < duration then
+            let row <- fourier_value[K](duration, lag)
+            return row * (0.5 - 0.5 * cos(6.283185307179586 * lag / duration))
+        else
+            return for k : Fin K. 0.0
+    define integrals(lag : Real) : Real[Fin K] !{} =
+        let indices = for k : Fin K. k
+        traverse(indices, k -> hann_integral(k, duration, lag))
 
 define finite_array[m : Nat](values : Real[Fin m]) : Bool !{} =
     let bound <- Math.inf()
@@ -576,4 +607,25 @@ test "the basis integrals differentiate to their kernels at five interior lags" 
 
 test "stacking retains scaled and delayed kernel components in order" [numbers=float64] =
     expect composed_example()
+```
+
+
+A full cycle integrates the taper to half the duration. Its product with
+the first cosine integrates to minus one quarter of the duration. The
+first sine and the higher harmonics have integral zero over the cycle.
+
+```qvr
+define hann_fixture() : Bool !{} =
+    let candidate <- hann_fourier[5](4.0)
+    case candidate
+        D.Ok(tapered) =>
+            let quarter <- tapered.values(1.0)
+            let area <- tapered.integrals(5.0)
+            let before <- tapered.integrals(-1.0)
+            return abs(quarter[0] - 0.5) < 1e-12 && abs(quarter[1] - 0.5) < 1e-12 && abs(quarter[2]) < 1e-12 && sum(abs(area - [2.0, 0.0, -1.0, 0.0, 0.0])) < 1e-12 && sum(abs(before)) == 0.0
+        D.Err(_) =>
+            return false
+
+test "Hann-tapered harmonics give the integrated first cosine and constant" [numbers=float64] =
+    expect hann_fixture()
 ```
