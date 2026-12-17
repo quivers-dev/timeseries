@@ -1,9 +1,12 @@
 # The vascular interfaces
 
-A coupling model converts a neural drive to normalized blood inflow. A
-balloon model converts inflow to venous volume and deoxyhemoglobin. A
-readout maps those quantities to a measured contrast. The models share
-the extraction fraction $E_0$ and resting venous fraction $V_0$.
+This module states what each part of a [vascular model](../vascular.qvr.md) must provide, so that one part can be replaced without changing the others.
+
+Every `Coupling`, `Balloon`, and `Readout` has a type of parameters and a check that they are valid. Couplings and balloons also have a set of state components, a resting state, the rates at which the state changes, and the derivatives of the rates at rest. The parts exchange only a few quantities: a coupling gives blood flow, and a balloon gives a `VenousState` of volume, deoxyhemoglobin, flow, and oxygen metabolism, all relative to rest, from which a readout computes the signal.
+
+Two physiological constants are shared. A `Baseline` holds the fraction $E_0$ of oxygen extracted at rest and the fraction $V_0$ of a voxel that venous blood occupies at rest, both between zero and one.
+
+`VascularModel` is the interface of the composed model. Its `linearization` assumes valid parameters, while `linearize` checks them first.
 
 ```qvr
 import std.data as D

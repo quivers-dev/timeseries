@@ -1,18 +1,27 @@
 # Venous volume and deoxyhemoglobin
 
-The venous compartment receives flow $f$ and drains flow $v^{1/\alpha}$,
-where volume $v$ is relative to rest. Oxygen extraction at inflow $f$ is
-$E(f)=1-(1-E_0)^{1/f}$. Normalized deoxyhemoglobin $q$ enters at rate
-$fE(f)/E_0$ and leaves with outflow at concentration $q/v$.
+In the balloon model of [Buxton et al. (1998)](https://doi.org/10.1002/mrm.1910390602), the veins that drain a region expand as blood flows in, and the signal depends on how much deoxyhemoglobin they contain. This explains the initial rise and later undershoot of the signal: flow brings in more oxygen than is extracted, while volume returns to baseline more slowly than flow.
+
+Let $v$ be venous volume, $q$ total deoxyhemoglobin, and $f$ inflow, each relative to its value at rest. Blood flows out at rate $v^{1/\alpha}$, where $\alpha$ is the stiffness exponent. The fraction of oxygen extracted depends on flow as
+
+$$E(f) = 1 - (1 - E_0)^{1/f},$$
+
+where $E_0$ is the fraction at rest. With mean transit time $\tau_0$, the state follows
 
 $$
-\tau_0\dot v=f-v^{1/\alpha},\qquad
-\tau_0\dot q=fE(f)/E_0-v^{1/\alpha}q/v.
+\tau_0\,\dot v = f - v^{1/\alpha},\qquad
+\tau_0\,\dot q = f\, \frac{E(f)}{E_0} - v^{1/\alpha}\, \frac{q}{v}.
 $$
 
-The metabolism derivative entering the readout at rest is
-$1+(1-E_0)\log(1-E_0)/E_0$. The two state derivatives of the outflow
-term use $v^{1/\alpha-1}q$, so both are evaluated at $v=q=1$.
+The first term of each equation is what enters, and the second what leaves. Deoxyhemoglobin leaves at the concentration $q/v$ of the venous blood.
+
+At rest, $v = q = f = 1$. The derivative there of the rate $m(f) = f E(f)/E_0$ at which deoxyhemoglobin enters is
+
+$$m'(1) = 1 + \frac{(1 - E_0) \log(1 - E_0)}{E_0},$$
+
+which lies between zero and one. Since $m'(1) < 1$, an increase in flow dilutes the deoxyhemoglobin in the veins. The derivatives of the rates with respect to $(v, q)$ are
+
+$$\frac{1}{\tau_0} \begin{pmatrix} -1/\alpha & 0\\ 1 - 1/\alpha & -1 \end{pmatrix}.$$
 
 ```qvr
 import std.math as Math
@@ -55,3 +64,7 @@ export module Windkessel : V.Balloon
         let dynamics : Real[Component, Component] = [[-inverse_stiffness / p.transit, 0.0], [(1.0 - inverse_stiffness) / p.transit, -1.0 / p.transit]]
         return {dynamics = dynamics, inflow = [1.0 / p.transit, extraction_slope / p.transit], volume = [1.0, 0.0], deoxy = [0.0, 1.0], metabolism = extraction_slope}
 ```
+
+## References
+
+- Buxton, R. B., Wong, E. C., & Frank, L. R. (1998). Dynamics of blood flow and oxygenation changes during brain activation: The balloon model. *Magnetic Resonance in Medicine*, 39(6), 855–864. [doi:10.1002/mrm.1910390602](https://doi.org/10.1002/mrm.1910390602)

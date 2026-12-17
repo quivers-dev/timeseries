@@ -1,18 +1,26 @@
 # Autoregressive noise with independent measurement error
 
-Let the observational error be $Y_t=A_t+W_t$, where
-$A_t=\rho A_{t-1}+U_t$, and $U_t$ and $W_t$ are independent Gaussian
-white noise. The covariance at lag $h$ is
-$\sigma_a^2\rho^{|h|}/(1-\rho^2)+\sigma_w^2\mathbb 1[h=0]$.
+Noise in fMRI has at least two sources. Slow drifts and physiological fluctuations are correlated from one volume to the next, while thermal noise in the scanner is not. A first-order autoregression alone cannot represent their sum, since it forces the correlation to decay geometrically from lag zero ([Purdon & Weisskoff, 1998](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)). This module scores a series under the sum.
 
-Applying $1-\rho L$ to $Y_t$ gives an MA(1) process. Its variance is
-$K=\sigma_a^2+\sigma_w^2(1+\rho^2)$, and its lag-one covariance is
-$q=-\rho\sigma_w^2$. The innovation variance
-$v=(K+\sqrt{K^2-4q^2})/2$ and MA coefficient $q/v$ identify the
-equivalent ARMA(1,1) process. The calculation forms $K-2|q|$ and
-$K+2|q|$ from squared sums to avoid subtraction near $|\rho|=1$.
-The equivalent process uses the same innovation likelihood for observed,
-missing, and run-start volumes.
+## The model and its equivalent ARMA process
+
+Let the residual be $Y_t = A_t + W_t$, where
+
+$$A_t = \rho A_{t-1} + U_t, \qquad U_t \sim \mathcal{N}(0, \sigma_a^2), \qquad W_t \sim \mathcal{N}(0, \sigma_w^2),$$
+
+with all $U_t$ and $W_t$ independent. The covariance at lag $h$ is
+
+$$\operatorname{Cov}(Y_t, Y_{t+h}) = \frac{\sigma_a^2\, \rho^{|h|}}{1 - \rho^2} + \sigma_w^2\, [h = 0].$$
+
+Subtracting $\rho Y_{t-1}$ from $Y_t$ gives $U_t + W_t - \rho W_{t-1}$, which has variance and lag-one covariance
+
+$$K = \sigma_a^2 + \sigma_w^2 (1 + \rho^2), \qquad q = -\rho\, \sigma_w^2,$$
+
+and is uncorrelated at longer lags. It is thus a first-order moving average, and $Y$ is an ARMA(1,1) process with the same $\rho$, innovation variance $v$, and moving-average coefficient $\theta$, where
+
+$$v = \frac{K + \sqrt{K^2 - 4q^2}}{2} = \frac{\big(\sqrt{K - 2|q|} + \sqrt{K + 2|q|}\big)^2}{4}, \qquad \theta = \frac{q}{v}.$$
+
+The implementation uses the second form with $K \mp 2|q| = \sigma_a^2 + \sigma_w^2(1 \mp |\rho|)^2$, which involves no subtraction of nearly equal numbers when $|\rho|$ is near one. `ArPlusWhite` then scores the series with [`Arma11`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series.qvr.md), including its treatment of missing volumes and run starts. When either variance is zero, the model is the remaining component alone.
 
 ```qvr
 import observation.series as S
@@ -54,9 +62,9 @@ export module ArPlusWhite : S.SeriesNoise
                 S.Arma11.log_density[n](arma, residual, observed, first)
 ```
 
-For positive definite covariance $V=LL^\top$, multiplying observations by
-$L^{-1}$ gives unit covariance. The triangular solve finds that transform
-without separately inverting (V).
+## Whitening
+
+An alternative to scoring one step at a time is to transform the whole series so that its noise is independent. If the noise has covariance $V = L L^{\mathsf T}$, with $L$ lower triangular, then $L^{-1} y$ has the identity as its covariance, and applying $L^{-1}$ to both the data and the design turns generalized into ordinary least squares. `whitening` returns $L^{-1}$. Its cost grows with the cube of the number of volumes, while the ARMA likelihood takes linear time.
 
 ```qvr
 export define whitening[n : Nat](covariance : Real[Fin n, Fin n]) : Real[Fin n, Fin n] !{} =
@@ -65,13 +73,9 @@ export define whitening[n : Nat](covariance : Real[Fin n, Fin n]) : Real[Fin n, 
     return triangular_solve(lower, identity, lower=true)
 ```
 
-## Tests
+## Examples
 
-With $\rho=1/2$, unit state innovation and half-unit measurement scale,
-the covariance at lags zero, one, and two is $19/12, 2/3, 1/3$. A
-three-volume covariance factor gives an independent score. With zero
-measurement noise, the first and third volumes have the same score as
-the base AR(1) process with the middle volume missing.
+With $\rho = 1/2$, $\sigma_a = 1$, and $\sigma_w = 1/2$, the covariances at lags zero, one, and two are $4/3 + 1/4 = 19/12$, $2/3$, and $1/3$. The first test compares the ARMA score of three volumes with the Gaussian density computed from this covariance matrix and the whitening transformation. The second sets $\sigma_w = 0$ and checks that the score with a missing volume is that of the AR(1) model.
 
 ```qvr
 define dense_example() : Bool !{} =
@@ -100,3 +104,7 @@ test "AR plus white noise matches a dense covariance and its zero-white limit" [
     expect dense_example()
     expect missing_example()
 ```
+
+## References
+
+- Purdon, P. L., & Weisskoff, R. M. (1998). Effect of temporal autocorrelation due to physiological noise and stimulus paradigm on voxel-level false-positive rates in fMRI. *Human Brain Mapping*, 6(4), 239–249. [doi:10.1002/(SICI)1097-0193(1998)6:4<239::AID-HBM4>3.0.CO;2-4](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)

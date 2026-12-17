@@ -1,13 +1,14 @@
 # Scan times
 
-An acquisition defines a first volume time $t_0$ and repetition time
-$T_R$, both in seconds. A series has volume times $t_j=t_0+jT_R$. A unit
-measured with offset $\delta_u$ has times $t_{j,u}=t_j+\delta_u$, so a
-model can evaluate its prediction at each unit's times.
+A scanner measures the brain one volume at a time, and within a volume, most sequences measure slices or groups of slices at different times. A prediction should be evaluated at the time of each measurement, since a response can change appreciably over a volume that takes two seconds.
 
-With $M$ microtime bins per volume, the grid contains $nM$ times at spacing
-$T_R/M$. Its first bin in each volume falls on that volume's time.
-Discarding $d$ volumes moves the first time to $t_0+dT_R$.
+An `Acquisition` has a start $t_0$ and a repetition time $T_R$, in seconds. `volume_times` gives the time of volume $j$, counted from zero, and `unit_times` that of a slice, or another unit $u$, measured at offset $\delta_u$ within the volume:
+
+$$t_j = t_0 + j\, T_R, \qquad t_{ju} = t_j + \delta_u.$$
+
+Evaluating the model at $t_{ju}$ takes the place of interpolating the data to a common time.
+
+`microtime_grid` divides each volume into $M$ bins and returns the resulting $nM$ times, at a spacing of $T_R/M$, for models that must be computed on a regular grid. `retained` gives the acquisition that remains after the first $d$ volumes are discarded, whose start is $t_0 + d\,T_R$. The times of the remaining volumes do not change, so stimulus onsets need no correction.
 
 ```qvr
 import std.data as D
@@ -45,12 +46,9 @@ export define retained(acquisition : Acquisition, dropped : Int) : D.Option[Acqu
         return D.None
 ```
 
-## Tests
+## Examples
 
-An acquisition with 362 volumes starting at 20 seconds and repeating
-every two seconds ends at 742 seconds. An offset of 0.5 seconds moves the
-last measurement to 742.5 seconds. The same volume is bin 5776 of a
-5792-bin microtime grid.
+A run of 362 volumes that starts at 20 seconds with a repetition time of 2 seconds has its last volume at $20 + 361 \times 2 = 742$ seconds. A slice measured half a second into that volume is at 742.5 seconds, and on a grid with 16 bins per volume, the volume is bin $361 \times 16 = 5776$.
 
 ```qvr
 define acquisition_example() : Bool !{} =

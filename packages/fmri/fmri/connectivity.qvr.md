@@ -1,15 +1,18 @@
 # Regional covariance and cross-spectra
 
-A structural model $y=By+\epsilon$ with innovation covariance $\Psi$
-has covariance $(I-B)^{-1}\Psi(I-B)^{-\mathsf{T}}$ when $I-B$ has full
-rank. The entry $B_{ji}$ is the effect of region $i$ on region $j$.
-The linear solve raises a singular-system error if the structural
-equations have no unique solution.
+Regions of the brain do not act independently, and models of their relations differ in what they take a relation to be: an effect of one region on another, a correlation between their responses, or a coupling between their dynamics. This module gives the covariance or spectrum that each of the three predicts or measures.
 
-For trial coefficients, a beta-series correlation compares the
-centered vectors of coefficients across trials. Each column holds the
-estimates for one region, with the same trial order across columns.
-A constant, empty, or nonfinite column has no defined correlation.
+## Structural equations
+
+In a structural equation model, activity in each region is a linear function of activity in the others, $y = By + \epsilon$, where $B_{ji}$ is the effect of region $i$ on region $j$ and $\epsilon$ has covariance $\Psi$. Solving for $y$ gives the covariance
+
+$$\operatorname{Cov}(y) = (I - B)^{-1}\, \Psi\, (I - B)^{-\mathsf T}.$$
+
+Different choices of $B$ can give the same covariance, so the direction of an effect is identified only by the restrictions placed on $B$ and $\Psi$. The model requires $I - B$ to be invertible, and `sem_covariance` raises an error otherwise.
+
+## Beta-series correlation
+
+If a [separate response](design.qvr.md#orthogonalization-single-trials-and-interactions) is estimated for each trial, the estimates for two regions can be correlated across the trials of a condition ([Rissman et al., 2004](https://doi.org/10.1016/j.neuroimage.2004.06.035)). `beta_series` takes a row for each trial and a column for each region and returns the matrix of correlations. It returns `None` if there are fewer than two trials or if a column is constant or not finite.
 
 ```qvr
 import neurodynamics.transfer as T
@@ -44,22 +47,15 @@ export define beta_series[Trial : Nat, Region : Nat](
             return D.None
 ```
 
-## Cross-spectra after a regional vascular response
+## Cross-spectra of recorded signals
 
-For linearized neural dynamics with transfer $H(\omega)$, let
-$g_i(\omega)$ be the complex gain of the vascular and acquisition
-response for region $i$. The recorded transfer is
-$\operatorname{diag}(g_1,\ldots,g_m)H$. The spectrum uses independent
-measurement noise $S_\epsilon$ at the recorded output, so it is
+A dynamical model predicts how regions covary at each frequency, but the vascular response alters both the amplitude and the phase of each region's signal before it is recorded. Let linearized neural dynamics have the transfer function $H(\omega)$ from inputs to regions, as in [`neurodynamics.transfer`](https://github.com/quivers-dev/timeseries/blob/main/packages/neurodynamics/neurodynamics/transfer.qvr.md), let the inputs have spectrum $S_u$, and let $g_i(\omega)$ be the complex gain of the vascular response of region $i$. With measurement noise of spectrum $S_\epsilon$, the recorded spectrum is
 
 $$
-\operatorname{diag}(g)\,H S_u H^\ast\operatorname{diag}(g)^\ast
-  + S_\epsilon.
+\operatorname{diag}(g)\, H\, S_u\, H^{*} \operatorname{diag}(g)^{*} + S_\epsilon.
 $$
 
-The gains can come from different response models for different
-regions. The input spectra and gains must use the stated angular
-frequency and a common choice of time and amplitude units.
+The phase of entry $(i, j)$ includes the difference between the phases of $g_i$ and $g_j$. If two regions differ in their vascular responses, then one can appear to precede the other without any difference in the timing of their neural activity. All quantities are evaluated at one angular frequency $\omega$, in units consistent with the rates in the dynamics.
 
 ```qvr
 export define regional_spectrum[State : Nat, Drive : Nat, Region : Nat](
@@ -73,14 +69,9 @@ export define regional_spectrum[State : Nat, Drive : Nat, Region : Nat](
     T.output_spectrum[Region, Drive](measured, drive, noise)
 ```
 
-## Tests
+## Examples
 
-A link of strength one half from region 1 to region 2 with independent
-unit innovations yields variances 1 and 1.25 and covariance one half.
-Trial coefficients in opposing order have correlation minus one. In
-the spectral case, a neural transfer of squared magnitude one half
-and a vascular gain of two give signal power two. Measurement noise
-raises that power to 2.25.
+An effect of $1/2$ from the first region to the second, with independent unit-variance innovations, gives variances $1$ and $1 + 1/4$ and covariance $1/2$. Trial estimates in opposite orders have correlation $-1$. In the spectral example, $\dot{x} = -x + u$ has $|H(1)|^2 = 1/2$, so a gain of 2 gives power $4 \times 1/2 = 2$, and noise raises it to $2.25$.
 
 ```qvr
 define connectivity_example() : Bool !{} =
@@ -106,3 +97,7 @@ test "a structural link and paired trial estimates give their regional covarianc
 test "regional vascular gain changes signal power before independent measurement noise" [numbers=float64] =
     expect spectral_example()
 ```
+
+## References
+
+- Rissman, J., Gazzaley, A., & D'Esposito, M. (2004). Measuring functional connectivity during distinct stages of a cognitive task. *NeuroImage*, 23(2), 752–763. [doi:10.1016/j.neuroimage.2004.06.035](https://doi.org/10.1016/j.neuroimage.2004.06.035)

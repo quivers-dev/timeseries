@@ -1,15 +1,18 @@
 # Flow-inducing coupling
 
-The signal $s$ increases with drive $u$, decays at rate $1/\tau_s$, and is
-inhibited by inflow above its resting value. The normalized flow $f$
-changes at rate $s$.
+Neural activity does not change blood flow instantly. In the model of [Friston et al. (2000)](https://doi.org/10.1006/nimg.2000.0630), it produces a vasodilatory signal $s$ that drives flow, decays, and is opposed by a feedback that restores flow to its resting level.
+
+With drive $u$ and normalized flow $f$,
 
 $$
-\dot s=\epsilon u-s/\tau_s-(f-1)/\tau_f,\qquad \dot f=s.
+\dot s=\epsilon u-\frac{s}{\tau_s}-\frac{f-1}{\tau_f},\qquad \dot f=s.
 $$
 
-At rest $(s,f)=(0,1)$. The derivatives of the vector field with respect
-to state and drive give the two rows of the coupling Jacobian.
+The parameters are the efficacy $\epsilon$, the decay time $\tau_s$ (`signal_decay`), and the feedback constant $\tau_f$ (`feedback`). The system is a damped oscillator in $f$, so flow can fall below its resting level after a brief input. Under a constant drive, it settles at $f = 1 + \epsilon \tau_f u$.
+
+The rates are linear in the state and the drive, so the derivatives at rest, where $(s, f) = (0, 1)$, are the coefficients themselves:
+
+$$A_C = \begin{pmatrix} -1/\tau_s & -1/\tau_f\\ 1 & 0 \end{pmatrix}, \qquad b_C = \begin{pmatrix} \epsilon\\ 0 \end{pmatrix}.$$
 
 ```qvr
 import std.math as Math
@@ -41,3 +44,7 @@ export module FlowInducing : V.Coupling
         let dynamics : Real[Component, Component] = [[-1.0 / p.signal_decay, -1.0 / p.feedback], [1.0, 0.0]]
         return {dynamics = dynamics, drive = [p.efficacy, 0.0], inflow = [0.0, 1.0]}
 ```
+
+## References
+
+- Friston, K. J., Mechelli, A., Turner, R., & Price, C. J. (2000). Nonlinear responses in fMRI: The balloon model, Volterra kernels, and other hemodynamics. *NeuroImage*, 12(4), 466–477. [doi:10.1006/nimg.2000.0630](https://doi.org/10.1006/nimg.2000.0630)

@@ -1,10 +1,12 @@
 # Design columns and contrast efficiency
 
-A design has one row per measurement and one column per regressor.
-Convolved basis columns can be scaled by their sum, largest absolute
-value, or integrated area. A polynomial modulator uses successive
-powers of a trial value. Second-order interactions use the products
-of two first-order columns at each measurement.
+A design matrix states what a regression assumes about a recording: each row is a volume, and each column the predicted time course of one effect. This module provides operations on columns that have already been convolved with a [response](response.qvr.md), and it computes how precisely a design estimates a contrast.
+
+## Scaling and products of columns
+
+A coefficient is interpretable only relative to the scale of its column. `normalize` divides a column by its sum, its largest absolute value, or an area that the caller supplies, and it reports a scale that is zero or not finite.
+
+`modulated` gives the powers $1, x, x^2, \ldots$ of a value that varies across trials, such as the surprisal of a word. `volterra` gives the products $X_{tj} X_{tl}$ of every pair of columns, which allow the response to one event to depend on another ([Friston et al., 2000](https://doi.org/10.1006/nimg.2000.0630)).
 
 ```qvr
 import std.data as D
@@ -49,15 +51,13 @@ export define volterra[n : Nat, k : Nat](design : Real[Fin n, Fin k]) : Real[Fin
     return for i : Fin n, j : Fin k, l : Fin k. design[i, j] * design[i, l]
 ```
 
-## Orthogonalization and single-trial columns
+## Orthogonalization, single trials, and interactions
 
-The QR decomposition $X=QR$ gives the Gram-Schmidt
-orthogonalization of the design in column order. Multiplying the $j$th
-column of $Q$ by $R_{jj}$ restores the residual column's scale.
+`orthogonalize` removes from each column its projection onto the columns before it. With the decomposition $X = QR$, column $j$ of the result is $R_{jj}$ times column $j$ of $Q$. The span of the columns is unchanged, as are the fitted values, but variance shared by two columns is now attributed to the earlier one, so the order of the columns is part of the model.
 
-For a separate single-trial fit, the first column is the trial's
-regressor and the second sums the other trials' regressors. The two
-columns thus sum to the row totals of the all-trial design.
+Estimating a response to every trial in one regression is unstable when trials are close together, since their columns are highly correlated. [Mumford et al. (2012)](https://doi.org/10.1016/j.neuroimage.2011.08.076) compare this with fitting a separate regression for each trial, in which one column is the trial and a second is the sum of all the others. `single_trial` gives these two columns.
+
+`ppi_columns` gives the columns of a psychophysiological interaction ([Friston et al., 1997](https://doi.org/10.1006/nimg.1997.0291)): the series of a seed region, a condition, and their product. The coefficient of the product measures how the relation between the seed and the modeled region differs with the condition. The product is taken between the two series as given.
 
 ```qvr
 export define orthogonalize[n : Nat, k : Nat](design : Real[Fin n, Fin k]) : D.Result[DesignProblem, Real[Fin n, Fin k]] !{} =
@@ -85,12 +85,13 @@ export define ppi_columns[n : Nat](seed : Real[Fin n], condition : Real[Fin n]) 
     return transpose([seed, condition, interaction])
 ```
 
-## Contrast efficiency
+## Efficiency
 
-For observation covariance $V$, the variance of a contrast $c$ under
-generalized least squares is $c^\top(X^\top V^{-1}X)^{-1}c$.
-Efficiency is the reciprocal of this variance. The calculation uses
-linear solves with the covariance and information matrix.
+Under generalized least squares with noise covariance $V$, the estimate of a contrast $c^{\mathsf T}\beta$ has variance $c^{\mathsf T}(X^{\mathsf T} V^{-1} X)^{-1} c$. The efficiency of a design for the contrast ([Friston et al., 1999](https://doi.org/10.1006/nimg.1999.0498)) is the reciprocal,
+
+$$\frac{1}{c^{\mathsf T} (X^{\mathsf T} V^{-1} X)^{-1} c}.$$
+
+It depends on the design and the noise but not on the data, so designs can be compared before an experiment is run. Efficiencies for different contrasts are comparable only if the contrasts are on the same scale.
 
 ```qvr
 export define efficiency[n : Nat, k : Nat](
@@ -105,10 +106,9 @@ export define efficiency[n : Nat, k : Nat](
         return D.Err(InvalidContrast)
 ```
 
-## Tests
+## Examples
 
-A contrast $(1,2)$ against an orthonormal design and identity covariance
-has variance five. The single-trial columns retain each row's total.
+For an orthonormal design with independent unit-variance noise, the contrast $(1, 2)$ has variance $1 + 4 = 5$ and efficiency $0.2$. The test also checks that the two single-trial columns sum to the total of the design in every row and that orthogonalized columns are orthogonal.
 
 ```qvr
 define design_example() : Bool !{} =
@@ -127,3 +127,10 @@ define design_example() : Bool !{} =
 test "an orthonormal design estimates a contrast with the stated efficiency" [numbers=float64] =
     expect design_example()
 ```
+
+## References
+
+- Friston, K. J., Buechel, C., Fink, G. R., Morris, J., Rolls, E., & Dolan, R. J. (1997). Psychophysiological and modulatory interactions in neuroimaging. *NeuroImage*, 6(3), 218–229. [doi:10.1006/nimg.1997.0291](https://doi.org/10.1006/nimg.1997.0291)
+- Friston, K. J., Mechelli, A., Turner, R., & Price, C. J. (2000). Nonlinear responses in fMRI: The balloon model, Volterra kernels, and other hemodynamics. *NeuroImage*, 12(4), 466–477. [doi:10.1006/nimg.2000.0630](https://doi.org/10.1006/nimg.2000.0630)
+- Friston, K. J., Zarahn, E., Josephs, O., Henson, R. N. A., & Dale, A. M. (1999). Stochastic designs in event-related fMRI. *NeuroImage*, 10(5), 607–619. [doi:10.1006/nimg.1999.0498](https://doi.org/10.1006/nimg.1999.0498)
+- Mumford, J. A., Turner, B. O., Ashby, F. G., & Poldrack, R. A. (2012). Deconvolving BOLD activation in event-related designs for multivoxel pattern classification analyses. *NeuroImage*, 59(3), 2636–2643. [doi:10.1016/j.neuroimage.2011.08.076](https://doi.org/10.1016/j.neuroimage.2011.08.076)

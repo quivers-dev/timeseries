@@ -1,10 +1,13 @@
 # Functional magnetic resonance imaging
 
-The model predicts a signal at the times when a scanner measures it.
-[`fmri.acquisition`](fmri/acquisition.qvr.md) defines those times, including
-offsets within a volume. [`fmri.response`](fmri/response.qvr.md) defines
-causal responses and their integrals for encoding both events and
-intervals. [`fmri.vascular`](fmri/vascular.qvr.md) composes the state equations and readout.
+Functional magnetic resonance imaging (fMRI) measures a change in blood oxygenation that follows neural activity by several seconds. A model of the measurements thus has two parts: a model of what the neurons do, and a model of how blood flow, the scanner, and noise turn that activity into a recorded series. This package provides the second part, along with the regressions commonly used in place of an explicit neural model.
+
+This module re-exports four of the package's modules.
+
+- [`fmri.acquisition`](fmri/acquisition.qvr.md) gives the times at which volumes and slices are measured.
+- [`fmri.response`](fmri/response.qvr.md) gives hemodynamic response functions and their integrals.
+- [`fmri.vascular`](fmri/vascular.qvr.md) gives differential equations for blood flow and oxygenation, with a linear response derived from them.
+- [`fmri.glm`](fmri/glm.qvr.md) gives regression means and scores recorded and held-out volumes.
 
 ```qvr
 export import fmri.acquisition
@@ -13,15 +16,10 @@ export import fmri.response
 export import fmri.vascular
 ```
 
-[`fmri.design`](fmri/design.qvr.md) provides design operations and contrast efficiency.
-[`fmri.nuisance`](fmri/nuisance.qvr.md) defines cosine, motion, and marked-volume columns.
+The others are imported separately.
 
-[`fmri.noise`](fmri/noise.qvr.md) scores autoregressive errors with independent measurement noise.
+- [`fmri.design`](fmri/design.qvr.md) and [`fmri.nuisance`](fmri/nuisance.qvr.md) construct the columns of a design matrix.
+- [`fmri.noise`](fmri/noise.qvr.md) gives autocorrelated noise with independent measurement error.
+- [`fmri.connectivity`](fmri/connectivity.qvr.md) relates activity in different regions, and [`fmri.resting`](fmri/resting.qvr.md) measures the amplitude of slow fluctuations.
 
-The [SPM12 example](fmri/examples/spm_dcm.qvr.md) couples regional neural and vascular rates and sets matrix priors.
-
-[`fmri.glm`](fmri/glm.qvr.md) composes regression means with a series likelihood and scores held-out volumes.
-
-[`fmri.resting`](fmri/resting.qvr.md) measures band amplitude and its fraction of the positive-frequency spectrum.
-
-[Connectivity](fmri/connectivity.qvr.md) relates regional models to trial correlations and recorded cross-spectra.
+Two examples use the vascular equations: a [classic balloon model](fmri/examples/classic_vascular.qvr.md) and the [regional equations and priors of SPM12](fmri/examples/spm_dcm.qvr.md).

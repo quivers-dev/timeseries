@@ -1,4 +1,10 @@
-# SPM12 response parameters
+# The SPM12 response
+
+The default hemodynamic response in SPM12 is a [double-gamma function](../response.qvr.md#the-double-gamma-response) with delays of 6 and 16 seconds, dispersions of 1 second, and a ratio of 6 ([`spm_hrf.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_hrf.m)):
+
+$$h(\ell) = \frac{\ell^5 e^{-\ell}}{5!} - \frac{1}{6} \cdot \frac{\ell^{15} e^{-\ell}}{15!}.$$
+
+This example gives these parameters and checks the general implementation against the formula. SPM12 divides its sampled response by its sum, so its values differ from $h$ by a constant factor.
 
 ```qvr
 import fmri.response as Response
@@ -28,10 +34,9 @@ define spm_continuous_perturbations() : Response.GammaPerturbations.Parameters !
     return {reference = reference, onset_step = 1.0, dispersion_step = 0.01}
 ```
 
-The canonical density at lag five is approximately $0.17544116219546388$.
-Its integral is approximately $0.3840278437932944$ at that lag and
-$0.8334433170882383$ at lag 32. The parameterized response at the same
-shape and scale agrees with both values.
+## Values
+
+At five seconds, $h$ is about $0.1754$ and its integral about $0.3840$. By 32 seconds, the integral is about $0.8334$, close to its limit of $1 - 1/6$. The response crosses zero between 12 and 12.1 seconds.
 
 ```qvr
 define canonical_values() : Bool !{} =
@@ -54,9 +59,9 @@ test "the double-gamma density and integral agree with the gamma basis" [numbers
 ```
 
 
-The onset column at lag five seconds compares the canonical responses at
-lags five and four seconds. The three integrals differentiate to their
-respective lag kernels on a smooth part of the response.
+## Onset and dispersion columns
+
+With an increment of one second, the onset column at lag $5$ is $h(5) - h(4)$. The test also checks numerically that each column of integrals has the corresponding column of values as its derivative.
 
 ```qvr
 define perturbation_example() : Bool !{} =

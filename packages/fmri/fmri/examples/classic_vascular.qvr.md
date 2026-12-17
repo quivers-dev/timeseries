@@ -1,8 +1,8 @@
 # A classic vascular response
 
-This example composes flow-inducing coupling, a venous balloon, and
-the classic signal readout. It uses signal, flow, volume, and
-deoxyhemoglobin order for the four coordinates.
+This example builds the hemodynamic model of [Friston et al. (2000)](https://doi.org/10.1006/nimg.2000.0630) from the parts in [`fmri.vascular`](../vascular.qvr.md): a vasodilatory signal, the balloon, and the classic BOLD readout. It then derives a response function from the model.
+
+`Compose` represents the state as a sum of the two parts' components. `Classic` renames them as signal, flow, volume, and deoxyhemoglobin, in that order, and otherwise passes every operation to the composed model. The parameters are $\epsilon = 1$, $\tau_s = 1.54$, $\tau_f = 2.46$, $\tau_0 = 0.98$, $\alpha = 0.33$, $E_0 = 0.34$, and $V_0 = 0.02$.
 
 ```qvr
 import std.data as D
@@ -76,13 +76,13 @@ define classic_parameters() : Classic.Parameters !{} =
 
 ```
 
-## Tests
+## Rest, steady state, and derivatives
 
-The classic model has zero derivatives and zero BOLD signal at rest.
-At a constant drive of $u=0.1$ its steady state has
-$f=1+\epsilon\tau_f u$, $v=f^\alpha$, and $q=vE(f)/E_0$. Both tests check
-the composed equations. A third example perturbs inflow and volume by
-$10^{-6}$ to check the corresponding columns of the Jacobian.
+At rest, the rates and the signal are zero. Under a constant drive $u$, setting the rates to zero gives
+
+$$s = 0, \qquad f = 1 + \epsilon \tau_f u, \qquad v = f^{\alpha}, \qquad q = v\, \frac{E(f)}{E_0},$$
+
+which the second test checks for $u = 0.1$. The third compares the derivatives with the change in the rates when flow or volume is displaced by $10^{-6}$.
 
 ```qvr
 define matches_rates(
@@ -148,10 +148,9 @@ test "the classic linearization agrees with the rate derivatives" [numbers=float
     expect jacobian_example()
 ```
 
-At the classic vascular parameters, the integral at 60 seconds agrees
-with the steady gain $-c^\top A^{-1}b$, approximately $0.12738170068792845$.
-The central difference of the integrated response at five seconds also
-agrees with its impulse response to within $10^{-8}$.
+## The derived response
+
+A linear system held at a unit input settles at $-c^{\mathsf T} A^{-1} b$, the integral of its response over all lags. For these parameters it is about $0.1274$. The test checks that the integral at 60 seconds has reached this value and that the derivative of the integral at 5 seconds is the response there.
 
 ```qvr
 module ClassicBasis = Response.Linearized(Classic)
@@ -171,3 +170,6 @@ test "the vascular impulse integral has the stated steady gain" [numbers=float64
     expect classic_response_example()
 ```
 
+## References
+
+- Friston, K. J., Mechelli, A., Turner, R., & Price, C. J. (2000). Nonlinear responses in fMRI: The balloon model, Volterra kernels, and other hemodynamics. *NeuroImage*, 12(4), 466–477. [doi:10.1006/nimg.2000.0630](https://doi.org/10.1006/nimg.2000.0630)

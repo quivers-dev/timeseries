@@ -1,19 +1,21 @@
 # Dynamic causal models for fMRI
 
-A regional dynamic causal model (DCM) couples a neural network to a
-vascular model at each region. The neural state $z$ and input $u$ determine
-a matrix of connection parameters
+Dynamic causal modeling (DCM; [Friston et al., 2003](https://doi.org/10.1016/S1053-8119(03)00202-7)) estimates how regions influence one another and how an experiment changes those influences. It couples a differential equation for neural activity to a vascular model in each region. This example states the equations and priors of the model with one neural state per region, as implemented in revision 7771 of SPM12.
+
+## Neural and vascular equations
+
+Let $z$ be the neural state, with one entry per region, and $u$ the inputs. The connections depend on both,
 
 $$
-L(z,u)=A + \sum_j u_j B_j + \sum_k z_k D_k .
+L(z,u)=A + \sum_j u_j B_j + \sum_k z_k D_k,
 $$
 
-The matrix parameterization of the SPM12 one-state model uses $L$ for
-connections between regions and $-\exp(L_{ii})/2$ for self-connections.
-The derivative is $\dot z=\widetilde L(z,u)z+Cu/16$. Source indices run
-along the columns, target indices along the rows. Input or state
-modulation can act on self-inhibition through the same log scale.
-[SPM12 state equations](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_fx_fmri.m)
+where $A$ gives the connections without input, $B_j$ the change that input $j$ produces, and $D_k$ the change that activity in region $k$ produces. Entry $(i, j)$ of each matrix is the effect of region $j$ on region $i$. The state then follows ([`spm_fx_fmri.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_fx_fmri.m))
+
+$$\dot z=\widetilde L(z,u)\,z+\tfrac{1}{16}\, C u, \qquad
+\widetilde{L}_{ij} = \begin{cases} -\tfrac12 \exp(L_{ii}) & i = j\\ L_{ij} & i \neq j.\end{cases}$$
+
+The exponential keeps each region's connection to itself negative, so that its activity decays. Modulation of a self-connection thus multiplies the rate of decay instead of adding to it.
 
 ```qvr
 import fmri.vascular as V
@@ -46,26 +48,21 @@ define vascular_parameters(log_decay : Real, log_transit : Real, log_signal_rati
     return {baseline = baseline, coupling = coupling, balloon = balloon, readout = readout}
 ```
 
-Use the neural state coordinate of each region as the drive to
-`RegionalVascular.rates`. Its flow, volume, and deoxyhemoglobin coordinates
-are positive, with resting value one. SPM12 integrates their logarithms.
-`RegionalVascular.readout` returns the signal change as a fraction, which
-is multiplied by 100 for SPM's percentage units.
-[SPM12 BOLD readout](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_gx_fmri.m)
+The state $z_i$ is the drive to `RegionalVascular.rates` for region $i$. Two conventions differ from SPM12's. SPM12 integrates the logarithms of flow, volume, and deoxyhemoglobin, while this model uses the quantities themselves. And [`spm_gx_fmri.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_gx_fmri.m) returns the signal change in percent, while `RegionalVascular.readout` returns a fraction.
 
-## SPM12 matrix priors
+## Priors
 
-In the one-state matrix convention, the intrinsic mean is $1/128$ for
-an included off-diagonal edge and zero elsewhere. The intrinsic variance
-is the inverse precision for included off-diagonal edges and each
-diagonal entry. Input gains, driving inputs, and state gains have mean
-zero and unit variance where included. A zero variance fixes a parameter
-at its mean. The log transit time (one per region), log signal decay,
-and log signal ratio have mean zero and variance $1/256$ each.
-`spm_matrix_priors` specifies this convention even at one region. To
-compare it directly to the SPM12 routine, use a square mask of order at
-least two, because SPM12 treats a scalar as a vector of mode parameters.
-[SPM12 prior equations](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_dcm_fmri_priors.m)
+The priors are independent normal distributions, with the following means and variances ([`spm_dcm_fmri_priors.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_dcm_fmri_priors.m)).
+
+| Parameter | Mean | Variance |
+|---|---|---|
+| $A_{ij}$, $i \neq j$, included | $1/128$ | $e^{-p}$ |
+| $A_{ii}$ | $0$ | $e^{-p}$ |
+| entries of $B$, $C$, and $D$, included | $0$ | $1$ |
+| log transit time of each region | $0$ | $1/256$ |
+| log signal decay and log signal ratio | $0$ | $1/256$ |
+
+The default log precision is $p = \log 64$. A connection that is not included has mean and variance zero, which fixes it at zero. For a single region, SPM12 interprets the connection mask differently, so a comparison with its output requires at least two regions.
 
 ```qvr
 family ConnectionMask[Region : Nat, Input : Nat] : Type = {intrinsic : Bool[Fin Region, Fin Region], input_gain : Bool[Fin Input, Fin Region, Fin Region], drive : Bool[Fin Region, Fin Input], state_gain : Bool[Fin Region, Fin Region, Fin Region]}
@@ -97,11 +94,9 @@ define spm_matrix_priors[Region : Nat, Input : Nat](
     return {mean = mean, variance = variance}
 ```
 
-## Checks
+## Examples
 
-In the two-region example, the input doubles the first self-inhibition
-and the second state doubles the second self-inhibition. With
-$z=(2,-1)$ and $u=2$, the regional derivatives are $-1.25$ and $-0.5$.
+In the first test, the input doubles the decay of the first region and the activity of the first region doubles that of the second. With $z = (2, -1)$ and $u = 2$, the rates are $(-1.25, -0.5)$. The second checks the prior moments for two regions with one connection between them.
 
 ```qvr
 define neural_example() : Bool !{} =
@@ -125,3 +120,7 @@ define prior_example() : Bool !{} =
 test "the SPM12 matrix priors match the included edges and mandatory self-connections" [numbers=float64] =
     expect prior_example()
 ```
+
+## References
+
+- Friston, K. J., Harrison, L., & Penny, W. (2003). Dynamic causal modelling. *NeuroImage*, 19(4), 1273–1302. [doi:10.1016/S1053-8119(03)00202-7](https://doi.org/10.1016/S1053-8119(03)00202-7)

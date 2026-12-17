@@ -1,9 +1,14 @@
 # Nuisance regressors
 
-For $n$ equally spaced measurements, the nonconstant cosine column $j$
-is $\sqrt{2/n}\cos(\pi(t+1/2)j/n)$ for $j=1,\ldots,k$. With a run of
-length $nT_R$ and a cutoff period $T_c$, the frequency rule includes
-$\lfloor 2nT_R/T_c\rfloor$ nonconstant columns, up to $n-1$.
+Some of the variance in an fMRI series has nothing to do with the experiment: the scanner drifts, the head moves, and the heart beats. A regression can account for such effects by including columns that represent them. This module constructs the usual ones.
+
+## Slow drift
+
+Drift is modeled by the lowest frequencies of a discrete cosine basis. For $n$ volumes, counted from $t = 0$, column $j = 1, \ldots, k$ is
+
+$$\sqrt{\frac{2}{n}}\, \cos\!\Big(\frac{\pi\,(t + \tfrac12)\, j}{n}\Big).$$
+
+The columns are orthonormal and orthogonal to a constant. Column $j$ completes $j/2$ cycles in the run, so its period is $2 n T_R / j$. Removing periods longer than a cutoff $T_c$ thus requires $k = \lfloor 2 n T_R / T_c \rfloor$ columns, which `cosine_count` computes, up to the $n - 1$ that exist. The cutoff should be well above the period of the experimental design, since the columns would otherwise absorb the effect of interest.
 
 ```qvr
 import std.data as D
@@ -32,12 +37,11 @@ export define cosine[n : Nat, k : Nat]() : D.Option[Real[Fin n, Fin k]] !{} =
         return D.None
 ```
 
-## Motion and marked volumes
+## Head motion and discarded volumes
 
-The motion expansion starts from six measured columns. The next six
-are first differences, using zero for the first volume, and the last
-twelve square the measured and differenced columns. Each marked volume
-also defines a nuisance column equal to one on that volume.
+Realignment estimates six parameters for each volume, three translations and three rotations. `motion_twelve` adds their first differences, with zero for the first volume, and `motion_twenty_four` adds the squares of all twelve, following the observation of [Friston et al. (1996)](https://doi.org/10.1002/mrm.1910350312) that the signal depends nonlinearly on the current and previous positions. The differences should be computed within a run, so a recording with several runs requires a separate call for each.
+
+`spikes` gives a column for each listed volume that is one there and zero elsewhere. Each such column fits its volume exactly, which removes that volume from the estimation of every other effect.
 
 ```qvr
 export define motion_twelve[n : Nat](motion : Real[Fin n, Fin 6]) : Real[Fin n, Fin 12] !{} =
@@ -60,8 +64,11 @@ export define spikes[n : Nat, k : Nat](frames : Int[Fin k]) : D.Option[Real[Fin 
 
 ## Cardiac phase
 
-Between successive R peaks $a$ and $b$, phase at time $t$ is
-$2\pi(t-a)/(b-a)$. Each peak is the start of the following cycle.
+Pulsation produces effects that depend on when in the cardiac cycle a slice is measured. For a time $t$ between successive R peaks at $a$ and $b$, the phase is ([Glover et al., 2000](https://doi.org/10.1002/1522-2594%28200007%2944:1%3C162::AID-MRM23%3E3.0.CO;2-E))
+
+$$\varphi(t) = 2\pi\, \frac{t - a}{b - a}, \qquad a \leq t < b.$$
+
+Sines and cosines of multiples of $\varphi$ can then serve as regressors. `cardiac_phase` returns `None` for a time outside the interval.
 
 ```qvr
 export define cardiac_phase(time : Real, last_peak : Real, next_peak : Real) : D.Option[Real] !{} =
@@ -74,11 +81,9 @@ export define cardiac_phase(time : Real, last_peak : Real, next_peak : Real) : D
         return D.None
 ```
 
-## Tests
+## Examples
 
-A run of 362 observations two seconds apart with a 128-second cutoff
-gives eleven nonconstant columns. Their Gram matrix is the identity,
-and each column is orthogonal to the constant.
+For 362 volumes at a repetition time of 2 seconds and a cutoff of 128 seconds, $2 \times 362 \times 2/128 = 11.3$, so there are 11 columns. The test checks that their Gram matrix is the identity and that each sums to zero. A head that does not move has zero differences.
 
 ```qvr
 define nuisance_example() : Bool !{} =
@@ -106,3 +111,8 @@ test "the high-pass cosines are orthogonal to one another and to the constant" [
 test "a constant motion estimate gives zero differences" [numbers=float64] =
     expect motion_example()
 ```
+
+## References
+
+- Friston, K. J., Williams, S., Howard, R., Frackowiak, R. S. J., & Turner, R. (1996). Movement-related effects in fMRI time-series. *Magnetic Resonance in Medicine*, 35(3), 346–355. [doi:10.1002/mrm.1910350312](https://doi.org/10.1002/mrm.1910350312)
+- Glover, G. H., Li, T.-Q., & Ress, D. (2000). Image-based method for retrospective correction of physiological motion effects in fMRI: RETROICOR. *Magnetic Resonance in Medicine*, 44(1), 162–167. [doi:10.1002/1522-2594(200007)44:1<162::AID-MRM23>3.0.CO;2-E](https://doi.org/10.1002/1522-2594%28200007%2944:1%3C162::AID-MRM23%3E3.0.CO;2-E)

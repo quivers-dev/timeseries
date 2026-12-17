@@ -1,25 +1,25 @@
 # Composing the vascular model
 
-The coupling, balloon, and readout have separate parameters. The
-composed state joins the coupling state to the venous state. It feeds
-inflow from the coupling into the balloon and passes the resulting
-observables to the readout. The state alphabet combines the coupling
-and balloon alphabets.
+Neural activity changes the fMRI signal through several physiological steps. It increases blood flow, the flow expands the veins and changes how much deoxygenated blood they hold, and that blood alters the magnetic resonance signal. Models of the steps have been proposed and revised separately, so this module lets each be chosen separately and composes them.
 
-The derivative at rest is block lower triangular. Let $A_C$ and $A_B$
-be the coupling and balloon state derivatives, $b_C$ the drive
-derivative, $a_B$ the balloon's inflow derivative, and $\varphi_C$ the
-coupling's inflow gradient. Then
+A vascular model has three parts, whose [interfaces](vascular/interfaces.qvr.md) are in a module of their own:
+
+- a [coupling](vascular/coupling.qvr.md), from neural drive $u$ to blood flow $f$,
+- a [balloon](vascular/balloon.qvr.md), from blood flow to venous volume $v$ and deoxyhemoglobin $q$,
+- and a [readout](vascular/readout.qvr.md), from these quantities to a signal $y$.
+
+`Compose` returns a model whose state consists of the states of the first two. Its `rates` and `readout` check the parameters and the state before they evaluate the equations.
+
+## Linearization
+
+For a weak input, the model behaves as a linear system, which [`fmri.response`](response.qvr.md#responses-derived-from-a-vascular-model) uses as a response function. Let $A_C$ and $b_C$ be the derivatives of the coupling's rates with respect to its state and the drive, $\varphi_C$ the gradient of flow with respect to the coupling's state, and $A_B$ and $a_B$ the derivatives of the balloon's rates with respect to its state and flow, all evaluated at rest. By the chain rule, the composed system has
 
 $$
-A=\begin{pmatrix} A_C &0\\ a_B\varphi_C^\top&A_B\end{pmatrix},\qquad
+A=\begin{pmatrix} A_C &0\\ a_B\varphi_C^{\mathsf T}&A_B\end{pmatrix},\qquad
 b=\begin{pmatrix} b_C\\0\end{pmatrix}.
 $$
 
-The readout gradient applies the chain rule to volume, deoxyhemoglobin,
-inflow, and metabolism. Inflow and metabolism enter the coupling part
-of the gradient through $\varphi_C$. Volume and deoxyhemoglobin enter
-the balloon part.
+The zero block reflects that the balloon does not affect the coupling. The gradient of the readout is computed in the same way. It reaches the coupling's state through flow and oxygen metabolism, and the balloon's state through $v$ and $q$.
 
 ```qvr
 import std.data as D

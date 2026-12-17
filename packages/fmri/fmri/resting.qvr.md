@@ -1,17 +1,18 @@
 # Band amplitude in a regularly sampled series
 
-For $N$ samples separated by $\Delta$, the positive-frequency bins have
-frequencies $f_k=k/(N\Delta)$ for $1\leq k\leq\lfloor N/2\rfloor$. We
-use the one-sided amplitude $2|X_k|/N$ for an interior bin and
-$|X_k|/N$ at the Nyquist bin, which has no separate negative-frequency
-counterpart. Here $X_k$ is the unnormalized discrete Fourier transform.
-A zero-mean unit cosine on an interior bin then has amplitude one.
+In recordings made at rest, there are no events to regress on, and one property of interest is the strength of slow fluctuations. This module measures the amplitude of a series in a frequency band, along with the fraction that the band contributes to the amplitude at all frequencies ([Zou et al., 2008](https://doi.org/10.1016/j.jneumeth.2008.04.012)).
 
-The band mean averages the selected bin amplitudes. The fractional
-amplitude divides their sum by the sum over all positive-frequency bins.
-A constant series has no positive-frequency reference amplitude.
-These quantities describe the input series after any detrending,
-nuisance regression, and other preprocessing chosen by the caller.
+Let a series have $N$ samples at spacing $\Delta$, and let $X_k$ be the discrete Fourier transform of the series minus its mean. The positive frequencies are $f_k = k/(N\Delta)$ for $1 \leq k \leq \lfloor N/2 \rfloor$, with amplitudes
+
+$$a_k = \begin{cases} |X_k|/N & k = N/2\\ 2|X_k|/N & \text{otherwise.}\end{cases}$$
+
+The factor of two accounts for the negative frequency paired with each positive one, which the Nyquist frequency $k = N/2$ lacks. A cosine of unit amplitude at any $f_k$ thus has $a_k = 1$.
+
+For a band $B$, `band_amplitude` returns the number of bins, the mean amplitude, and the fraction
+
+$$\frac{1}{|B|} \sum_{k \in B} a_k, \qquad \frac{\sum_{k \in B} a_k}{\sum_{k \geq 1} a_k}.$$
+
+The mean depends on the units of the signal, while the fraction does not. Both depend on the preprocessing: removing slow drift, for instance, lowers the denominator of the fraction. A constant series has no amplitude at any positive frequency, and its fraction is undefined.
 
 ```qvr
 import std.data as D
@@ -57,13 +58,9 @@ define included_bin(k : Int, samples : Int, spacing : Real, low : Real, high : R
     return k > 0 && 2 * k <= samples && low <= frequency && frequency <= high
 ```
 
-## Tests
+## Example
 
-With four samples and one-second spacing the positive frequencies are
-$1/4$ and $1/2$ Hz. The series $(3,0,1,0)$ contains a unit cosine at
-each frequency and has a nonzero mean. The quarter-hertz band contains
-one bin, with amplitude one and half of the total positive-frequency
-amplitude.
+Four samples at a spacing of one second have the positive frequencies $1/4$ and $1/2$. The series $(3, 0, 1, 0)$ is $1 + \cos(\pi t/2) + \cos(\pi t)$, a constant plus a unit cosine at each, so the band at $1/4$ has mean amplitude 1 and fraction $1/2$.
 
 ```qvr
 define single_bin() : Bool !{} =
@@ -80,3 +77,7 @@ define single_bin() : Bool !{} =
 test "interior and Nyquist cosines use their one-sided amplitudes" [numbers=float64] =
     expect single_bin()
 ```
+
+## References
+
+- Zou, Q.-H., Zhu, C.-Z., Yang, Y., Zuo, X.-N., Long, X.-Y., Cao, Q.-J., Wang, Y.-F., & Zang, Y.-F. (2008). An improved approach to detection of amplitude of low-frequency fluctuation (ALFF) for resting-state fMRI: Fractional ALFF. *Journal of Neuroscience Methods*, 172(1), 137–141. [doi:10.1016/j.jneumeth.2008.04.012](https://doi.org/10.1016/j.jneumeth.2008.04.012)

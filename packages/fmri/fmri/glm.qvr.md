@@ -1,15 +1,20 @@
 # Regression on recorded volumes
 
-A regression specifies a mean at each recorded volume. For a design
-$X_{ti}$ and coefficients $\beta_i$, this mean is
-$\mu_t=\sum_i X_{ti}\beta_i$. A design with a separate response-basis
-axis $X_{tij}$ can constrain the coefficient matrix to
-$\beta_i a_j$, where $a_j$ is shared across conditions. This model
-requires a scale constraint on one factor to identify the other.
+In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module gives the mean of such a model and scores recorded volumes under any [series noise model](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series.qvr.md).
 
-For multiple echoes, a shared signal $s_t$ and echo-specific gain and
-offset give $\mu_{te}=g_e s_t+b_e$. A model with residual correlations
-across echoes also needs a joint residual law.
+## Means
+
+Let $X$ be a design with a row for each volume $t$ and a column for each condition $i$. `linear` gives the mean
+
+$$\mu_t = \sum_i X_{ti}\, \beta_i.$$
+
+When each condition is convolved with several basis functions, the design has a third axis $j$. A separate coefficient for every pair $(i, j)$ allows the shape of the response to differ between conditions. `separable` instead assumes one shape, with a different amplitude for each condition,
+
+$$\mu_t = \sum_{i,j} X_{tij}\, \beta_i\, a_j.$$
+
+Multiplying $\beta$ by a constant and dividing $a$ by it leaves $\mu$ unchanged, so a model must fix the scale of one of them.
+
+A multi-echo acquisition measures each volume at several echo times. `echoes` gives each echo $e$ a gain and an offset on a shared signal, $\mu_{te} = g_e s_t + b_e$. The noise in different echoes is usually correlated, which the likelihood below, for a single series, does not represent.
 
 ```qvr
 import observation as O
@@ -34,21 +39,17 @@ export define echoes[n : Nat, e : Nat](
     return for t : Fin n, j : Fin e. gain[j] * signal[t] + offset[j]
 ```
 
-## Conditional scoring
+## Scoring recorded and held-out volumes
 
-The observation mask determines which residuals enter the density.
-The segment mask determines where the law restarts. For disjoint sets
-of conditioning volumes $C$ and scored volumes $H$, the mean score
-is
+`Series` combines a mean with a noise model. `log_density` scores the volumes marked by `observed`, and `first` marks those that begin a run, where the noise starts anew.
+
+A model can be evaluated by how well it predicts volumes that were not used to fit it. Because the noise is correlated, the volumes nearby are informative about them even when the mean is known. Let $C$ be the set of volumes that the prediction may use and $H$ the held-out set. `held_out_score` gives the mean log predictive density
 
 $$
-\frac{\log p(y_{C\cup H}\mid\mu)-\log p(y_C\mid\mu)}{|H|}.
+\frac{\log p(y_{C\cup H}\mid\mu)-\log p(y_C\mid\mu)}{|H|} = \frac{\log p(y_H \mid y_C, \mu)}{|H|}.
 $$
 
-This conditions on residuals at $C$ using the same mean and noise
-parameters in both terms. With an empty $C$, it gives a marginal
-held-out score. In a prospective experiment, set $C$ to the volumes
-available when the predictions are made.
+With $C$ empty, the held-out volumes are scored jointly from the mean alone. If the score is meant to evaluate prediction of the future, $C$ should contain only volumes that precede $H$.
 
 ```qvr
 export module Series(Noise : S.SeriesNoise)
@@ -103,14 +104,9 @@ export module Series(Noise : S.SeriesNoise)
             return D.Err(O.InvalidObservation)
 ```
 
-## Tests
+## Examples
 
-A one-column response basis gives the linear predictor when its
-coefficient is one. The two echoes scale that predictor independently.
-With an AR(1) coefficient of one half, the third residual conditional on
-the first has mean one quarter of the first residual and variance
-$1+(1/2)^2=1.25$ when the middle volume is missing and the innovation
-variance is one.
+The first test applies the three mean functions to a small design. In the second, the noise is AR(1) with coefficient $1/2$ and unit innovation variance, and the middle of three volumes is neither used nor scored. Given a first residual of $2$, the third has mean $2/4 = 1/2$ and variance $1 + 1/4$.
 
 ```qvr
 module Independent = Series(S.Iid)
