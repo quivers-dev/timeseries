@@ -1,10 +1,14 @@
 # Sampling grids and ordinal placements
 
-A *rate* $p/q$ counts samples per clock unit, with both integers positive. A *grid* with $n$ positions associates index $i$ with the time $t_i=t_0+iq/p$ for $0\leq i<n$. A grid is a finite sampling schedule and carries no observed values. A series may carry missing observations at positions that still belong to the grid.
+This module gives two ways of assigning times to integers. A *grid* assigns them at a constant rate, as an amplifier or a scanner does. A *placement* assigns them from a table, as when each word of a sentence has its own onset.
 
-A *subgrid* uses every $m$th position of another grid, starting at a witnessed integer offset $r$. The rate quotient determines $m$ in integer arithmetic. The real-valued origin is checked within a given tolerance. Channel delays add a separate offset to each channel's times.
+A grid with origin $t_0$, rate $p/q$ in samples per clock unit, and $n$ positions has the times
 
-A *placement* $\pi$ associates typed ordinal ticks with times on a metric clock. Both the ticks and their recorded times increase strictly. The cumulative placement for positive durations $d_i$ puts tick $i$ at $t_0+\sum_{j<i}d_j$.
+$$t_i = t_0 + \frac{q}{p}\,i, \qquad 0 \leq i < n.$$
+
+The rate is a pair of positive integers, so that relations between rates, such as whether one sampling rate divides another, can be decided exactly. A grid is only a schedule. The values sampled on it, including those that are missing, belong to a [series](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/timecourse/series.qvr.md).
+
+## Definitions
 
 ```qvr
 import clocks as C
@@ -24,7 +28,13 @@ export family Placement[V : Type, C0 : Type] : Type
 export define count[n : Nat]() : Int !{} =
     let ones = for i : Fin n. 1
     return sum(ones)
+```
 
+## Grids
+
+`grid` checks the origin, the unit, and the rate. `times` returns all of the sample times, and `channel_times` adds an offset to each channel's times, as when a multiplexer samples channels one after another.
+
+```qvr
 define gcd(a : Int, b : Int) : Int !{} =
     if b == 0 then
         return a
@@ -56,7 +66,13 @@ export define channel_times[C0 : Type, n : Nat, k : Nat](g : Grid[C0, n], offset
     case schedule
         Times(_, t) =>
             return for i : Fin n. for channel : Fin k. t[i] + offsets[channel]
+```
 
+## Nearest samples
+
+`nearest` returns the index $i$ of the sample closest to a time $t$, together with the signed residual $t - t_i$ in clock units. A caller can thus apply its own tolerance. A time whose nearest position falls outside the grid is refused.
+
+```qvr
 export define nearest[C0 : Type, n : Nat](g : Grid[C0, n], time : Real) : D.Result[C.Problem, Int * Real] !{} =
     case g
         Grid(clock, origin, rate) =>
@@ -77,7 +93,17 @@ export define nearest[C0 : Type, n : Nat](g : Grid[C0, n], time : Real) : D.Resu
                         else
                             let sample = origin + position * period
                             return D.Ok((int(position), time - sample))
+```
 
+## Subgrids
+
+Let a fine grid have rate $p/q$ and a coarse grid rate $p'/q'$. Every sample of the coarse grid is a sample of the fine one when, first, the ratio of the rates
+
+$$m = \frac{p/q}{p'/q'}$$
+
+is an integer; second, the coarse origin falls on a fine sample $r$, up to the given tolerance; and third, the last coarse sample, at fine index $r + (n' - 1)\,m$, lies inside the fine grid. `ratio` reduces $m$ to lowest terms in integer arithmetic, and `subgrid` returns the stride $m$ and the first index $r$.
+
+```qvr
 export define ratio(from_rate : Rate, to_rate : Rate) : Int * Int !{} =
     let p <- gcd(to_rate.numerator, from_rate.numerator)
     let q <- gcd(from_rate.denominator, to_rate.denominator)
@@ -116,7 +142,13 @@ export define subgrid[C0 : Type, n : Nat, m : Nat](fine : Grid[C0, n], coarse : 
                                 return D.Err(C.NotSubclock)
                     _ =>
                         return D.Err(C.OffGrid)
+```
 
+## Placements
+
+A placement $\pi$ maps the ticks of an ordinal clock to times on a metric clock in the same run. It is a finite table in which both the ticks and the times increase strictly, so $\pi$ preserves order. `placed` looks up a tick and reports `UnknownTick` for one that the table omits.
+
+```qvr
 define valid_table(table : D.List[Int * Real], previous : D.Option[Int * Real]) : Bool !{} =
     case table
         D.Nil =>
@@ -172,7 +204,13 @@ export define placed[V : Type, C0 : Type](p : Placement[V, C0], tick : C.Tick[V]
         Placement(_, _, table) =>
             let index <- C.tick_index[V](tick)
             lookup(table, index)
+```
 
+Durations determine a placement when the ticks follow one another without gaps. For a start time $t_0$ and positive durations $d_0, \ldots, d_{n-1}$, `cumulative` sets
+
+$$\pi(i) = t_0 + \sum_{j < i} d_j.$$
+
+```qvr
 define duration_table[n : Nat](durations : Real[Fin n], index : Int, size : Int, time : Real) : D.Result[C.Problem, D.List[Int * Real]] !{} =
     if index == size then
         return D.Ok(D.Nil)
@@ -203,7 +241,9 @@ export define cumulative[V : Type, C0 : Type, n : Nat](ticks : C.Clock[V](C.Ordi
                 return D.Err(problem)
 ```
 
-The ratio is defined for positive rates. The grid constructor checks this condition before storing a rate. A nearest-sample witness includes its signed rounding residual in clock units, so callers can apply their own alignment tolerance.
+## Examples
+
+The first test finds a 20 Hz grid inside a 500 Hz grid, with a stride of 25, and refuses to find a 300 Hz grid inside a 1000 Hz grid, since the ratio $10/3$ is not an integer. The second places three words by their durations and looks up a fourth, which has no time.
 
 ```qvr
 family Recording : Type

@@ -1,10 +1,8 @@
 # Clock synchronization
 
-A *synchronization pair* associates two readings of one event. The least-squares fit of the target readings $y_i$ to the source readings $x_i$ has slope $\sum_i(x_i-\bar x)(y_i-\bar y)/\sum_i(x_i-\bar x)^2$ and intercept $\bar y-a\bar x$. For the repeated median, each point first contributes the median of its slopes to the other points with distinct source readings. The median of these medians gives the slope, and the median of $y_i-a x_i$ gives the intercept. The `pairwise_slope_medians` kernel selects each row's median in a bounded workspace. An even row averages its two central slopes.
+Two clocks in one run are related by events that both of them record, such as a trigger pulse that the presentation computer sends and the amplifier receives. This module estimates a [clock map](maps.qvr.md) from such *synchronization pairs* $(x_i, y_i)$, where $x_i$ and $y_i$ are the source and target readings of event $i$, and constructs one from a recorded offset and drift.
 
-The fit reports the population standard deviation and the maximum absolute value of the residuals. A usable clock map also needs a positive slope and two clocks from one run. `fitted` applies those checks independently of the fitting method.
-
-An offset recorded for source reading $x_i$ provides the synchronization pair $(x_i,x_i+o_i)$. For a constant offset in nanoseconds $o$ and drift $d$ in parts per billion, seconds per unit $u_C$ and $u_E$ give $a=(1+10^{-9}d)u_C/u_E$ and $b=10^{-9}o/u_E$.
+Estimation has two steps. A fitting function returns a slope, an intercept, and a summary of the residuals $r_i = y_i - (a x_i + b)$, namely their standard deviation and their largest absolute value. `fitted` then turns the coefficients into a clock map, which requires a positive slope and two clocks from one run.
 
 ```qvr
 import clocks as C
@@ -32,7 +30,17 @@ define summarize[n : Nat](x : Real[Fin n], y : Real[Fin n], scale : Real, offset
             return D.Ok({scale = scale, offset = offset, residual_sd = 0.0, worst = worst})
         else
             return D.Ok({scale = scale, offset = offset, residual_sd = sqrt(variance), worst = worst})
+```
 
+## Least squares
+
+The least-squares coefficients are
+
+$$a = \frac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sum_i (x_i - \bar x)^2}, \qquad b = \bar y - a \bar x.$$
+
+They exist when at least two source readings differ. A single badly timed event can move them arbitrarily far.
+
+```qvr
 export define least_squares[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{} =
     let size <- G.count[n]()
     let valid_x <- finite_vector[n](x)
@@ -54,7 +62,17 @@ export define least_squares[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Resul
                 let scale = sum(centered_x * centered_y) / spread
                 let offset = mean_y - scale * mean_x
                 summarize[n](x, y, scale, offset)
+```
 
+## Repeated medians
+
+The repeated median of [Siegel (1982)](https://doi.org/10.1093/biomet/69.1.242) tolerates gross errors in up to about half of the pairs. It takes the median slope from each point to the others and then the median of those:
+
+$$a = \operatorname*{med}_i\ \operatorname*{med}_{j\,:\,x_j \neq x_i} \frac{y_j - y_i}{x_j - x_i}, \qquad b = \operatorname*{med}_i\,(y_i - a x_i).$$
+
+Pairs with equal source readings have no slope and are left out of the inner median. A median of an even number of values averages the two central ones.
+
+```qvr
 define sorted_median[n : Nat](entries : Real[Fin n], size : Int) : Real !{} =
     return 0.5 * entries[(size - 1) / 2] + 0.5 * entries[size / 2]
 
@@ -75,10 +93,26 @@ export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Res
                 let scale <- sorted_median[n](sort(medians), size)
                 let offset <- sorted_median[n](sort(y - scale * x), size)
                 summarize[n](x, y, scale, offset)
+```
 
+## From a fit to a clock map
+
+`fitted` builds the affine map with the fitted coefficients, checking them against an optional bound on drift.
+
+```qvr
 export define fitted[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), fit : Fit, drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
     M.affine[C0, C1](source, target, fit.scale, fit.offset, drift_bound)
+```
 
+## Recorded offsets and drift
+
+Some formats record the relation between two clocks as an offset. The [XDF specification](https://github.com/sccn/xdf/wiki/Specifications#clockoffset-chunk), for instance, gives offsets $o_i$ measured at source readings $x_i$, to be added to the stream's timestamps. Each offset yields the pair $(x_i, x_i + o_i)$, to which `from_offsets` fits a line. Both clocks must use the same unit for this sum to be a target reading.
+
+The [Layers acquisition lexicon](https://docs.layers.pub/lexicons/acquisition/#stream) instead gives one offset $o$ in nanoseconds and one drift $d$ in parts per billion. If the stream's unit is $u$ seconds and the session's $v$ seconds, the map has coefficients
+
+$$a = (1 + 10^{-9} d)\,\frac{u}{v}, \qquad b = \frac{10^{-9}\, o}{v}.$$
+
+```qvr
 export define from_offsets[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), collected : Real[Fin n], offsets : Real[Fin n], drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
     let fit <- least_squares[n](collected, collected + offsets)
     case fit
@@ -93,7 +127,13 @@ export define from_drift[C0 : Type, C1 : Type](stream : C.Clock[C0](C.Metric), s
     let scale = (1.0 + 1.0e-9 * real(drift_ppb)) * stream_seconds / session_seconds
     let offset = 1.0e-9 * real(offset_nanos) / session_seconds
     M.affine[C0, C1](stream, session, scale, offset, D.None)
+```
 
+## Fitting segments separately
+
+When a device is restarted or corrected during a run, one line does not describe the whole of it. `segmentwise` takes a mask that marks the first pair of each segment, fits each segment by least squares, and uses the fitted values at the segment's first and last readings as knots. The map between two segments interpolates from the end of one to the start of the next. If the fitted knots do not increase, including across a join, the map is refused.
+
+```qvr
 define next_start[n : Nat](starts : Bool[Fin n], position : Int, size : Int) : Int !{} =
     if position == size then
         return size
@@ -150,7 +190,9 @@ export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.
                     M.piecewise[C0, C1](source, target, values, drift_bound)
 ```
 
-The segment-wise fit uses each segment's fitted first and last pair as knots. The piecewise constructor checks order, including at the joins between segments.
+## Examples
+
+The first test fits four points on a line and one that lies far from it. Least squares gives a slope of $8.2$, while the repeated median recovers the slope of $1$ that the four points share. Later tests cover duplicate source readings, rows with an even number of slopes, and the ways in which a fit can be refused.
 
 ```qvr
 define fit_checks() : Bool !{} =
@@ -241,3 +283,7 @@ test "a perfect repeated-median fit preserves exact rational readings" [numbers=
 test "offset, drift, and segment fits yield checked clock maps" [numbers=float64] =
     expect offset_checks()
 ```
+
+## References
+
+- Siegel, A. F. (1982). Robust regression using repeated medians. *Biometrika*, 69(1), 242–244. [doi:10.1093/biomet/69.1.242](https://doi.org/10.1093/biomet/69.1.242)

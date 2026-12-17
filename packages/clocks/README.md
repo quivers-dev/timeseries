@@ -1,20 +1,29 @@
 # Clocks
 
-A clock domain identifies a time base, and a run identifies one use of that
-base. To compare a stimulus onset with a recording time, first give each
-reading its domain and run. A clock map then converts those readings within
-the run.
+A recording and the events that it responds to are usually timed by different devices, and analyses of the recording depend on knowing how the two are related. `clocks` represents such time bases in [QVR](https://quivers.dev/reference/qvr/) programs. Each clock has a type and a run, so that a time read from one clock cannot be used as a time on another until a checked map has converted it.
 
-| Module | Operations |
-|---|---|
-| [clocks](clocks.qvr.md) | Define metric and ordinal clocks, check units, and compare runs |
-| [clocks.maps](clocks/maps.qvr.md) | Evaluate, invert, and compose positive affine and piecewise affine calibrations |
-| [clocks.grids](clocks/grids.qvr.md) | Define rational-rate grids and place ordinal ticks on a metric clock |
-| [clocks.sync](clocks/sync.qvr.md) | Fit matched readings, recover a map from offsets and drift, and report residuals |
+Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose examples `qvr test` checks.
 
-Each literate module contains QVR examples and tests. From a QVR project,
-install the package using its publisher-qualified name. [QVR package guide](https://quivers.dev/reference/qvr/packages/)
+## Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
 
 ```sh
-qvr add @quivers.dev/clocks@0.1.0
+python -m pip install 'quivers[layers]>=0.90'
+qvr add clocks
 ```
+
+## What the package provides
+
+| Module | Provides | Mathematical content |
+|---|---|---|
+| [`clocks`](clocks.qvr.md) | `Clock`, `Tick`, `Run`, `metric`, `same_run` | metric clocks with a unit in seconds; ordinal clocks |
+| [`clocks.maps`](clocks/maps.qvr.md) | `affine`, `piecewise`, `at`, `invert`, `compose` | increasing affine and piecewise affine maps, closed under inversion and composition |
+| [`clocks.grids`](clocks/grids.qvr.md) | `grid`, `times`, `nearest`, `subgrid`, `placement`, `cumulative` | rational-rate grids $t_i = t_0 + iq/p$; order-preserving placements of ordinal ticks |
+| [`clocks.sync`](clocks/sync.qvr.md) | `least_squares`, `repeated_median`, `from_offsets`, `from_drift`, `segmentwise` | linear and repeated-median fits to matched readings |
+
+## Related packages
+
+[`timecourse`](https://github.com/quivers-dev/timeseries/tree/main/packages/timecourse) places events, intervals, and samples on these clocks.
+
+[MIT license](LICENSE) · [References](REFERENCES.md) · [Changelog](CHANGELOG.md)

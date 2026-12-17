@@ -1,10 +1,24 @@
 # Clock maps
 
-A *clock map* converts readings on two metric clocks within one run. An affine map sends $t$ to $a t+b$ with $a>0$. A piecewise affine map interpolates between knots $(x_i,y_i)$, with both coordinate sequences increasing strictly. It extends its first and last segments outside the knots.
+A *clock map* converts readings of one metric clock into readings of another within one run. All of the maps in this module are strictly increasing, so they preserve the order of events, and they can be inverted and composed.
 
-For source and target units $u$ and $v$, a unit-aware map requires each slope $a$ to satisfy $|av/u-1|\leq\epsilon$. A calibration that accounts for known rate drift provides a nonnegative tolerance $\epsilon$. A time warp can omit the tolerance while retaining the checks on finiteness and order.
+## Affine and piecewise affine maps
 
-Composition of affine maps sends $(a_2,b_2),(a_1,b_1)$ to $(a_2a_1,a_2b_1+b_2)$. In a piecewise composite, the first map's knots and the preimages of the second map's knots determine the output segments. Inversion swaps the two axes of each knot and replaces affine coefficients by $(1/a,-b/a)$.
+Two clocks that run at constant rates are related by an affine map
+
+$$f(t) = a\,t + b, \qquad a > 0.$$
+
+When the relative rate changes during a run, a piecewise affine map interpolates between knots $(x_0, y_0), \ldots, (x_n, y_n)$, with both coordinates strictly increasing:
+
+$$f(t) = y_i + \frac{y_{i+1} - y_i}{x_{i+1} - x_i}\,(t - x_i), \qquad x_i \leq t < x_{i+1}.$$
+
+Outside the knots, the map extends its first and last segments.
+
+The slope of a map is not free when both clocks keep physical time. If the source has a unit of $u$ seconds and the target a unit of $v$ seconds, then $a = u/v$ up to the relative drift of the two devices. The constructors thus take an optional tolerance $\epsilon \geq 0$ and require each slope to satisfy
+
+$$\left|\frac{a\,v}{u} - 1\right| \leq \epsilon.$$
+
+With the tolerance, a map in milliseconds cannot be mistaken for one in seconds. Without it, the slope need only be finite and positive, as suits a time warp whose target is not physical time.
 
 ```qvr
 import clocks as C
@@ -28,7 +42,13 @@ export define target_of[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : C.Clock[C1
             return target
         Piecewise(_, target, _) =>
             return target
+```
 
+## Checked construction
+
+`affine` and `piecewise` check that the clocks share a run, that all numbers are finite, that each slope is positive, and that each slope meets the tolerance if there is one. `validate` repeats every check except the tolerance on a map that already exists. The constructors `Affine` and `Piecewise` are exported so that a program can match on them, and a map built with them directly should be validated before use, since `at` and `invert` assume its conditions.
+
+```qvr
 define valid_units(source : Real, target : Real) : Bool !{} =
     let source_finite <- C.finite(source)
     let target_finite <- C.finite(target)
@@ -122,7 +142,13 @@ export define validate[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : D.Result[C.
             affine[C0, C1](source, target, scale, offset, D.None)
         Piecewise(source, target, knots) =>
             piecewise[C0, C1](source, target, knots, D.None)
+```
 
+## Evaluation and inversion
+
+`at` evaluates a map at a reading of its source clock. `invert` gives the map in the other direction. The inverse of $t \mapsto a t + b$ has slope $1/a$ and offset $-b/a$, and the inverse of a piecewise map exchanges the coordinates of each knot. `shift` translates a clock by a constant.
+
+```qvr
 define segment(knots : D.List[Real * Real], x : Real) : Real !{} =
     case knots
         D.Cons((x0, y0), D.Cons((x1, y1), D.Nil)) =>
@@ -160,7 +186,17 @@ export define invert[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : ClockMap[C1, 
 
 export define shift[C0 : Type](clock : C.Clock[C0](C.Metric), by : Real) : ClockMap[C0, C0] !{} =
     return Affine(clock, clock, 1.0, by)
+```
 
+## Composition
+
+For $f : C_0 \to C_1$ and $g : C_1 \to C_2$, `compose(g, f)` is $g \circ f$. When both are affine with coefficients $(a, b)$ and $(c, d)$, the composite has coefficients $(ca,\ cb + d)$. Otherwise the composite is piecewise affine, and its slope can change only at a knot of $f$ or at a point that $f$ sends to a knot of $g$. Its knots are thus
+
+$$\{x_i\} \cup \{f^{-1}(x'_j)\},$$
+
+where the $x_i$ are the source coordinates of $f$'s knots and the $x'_j$ those of $g$'s. The two maps must agree on the run and the unit of the intermediate clock.
+
+```qvr
 define knots_of[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : D.List[Real * Real] !{} =
     case m
         Affine(_, _, _, _) =>
@@ -243,7 +279,13 @@ export define compose[C0 : Type, C1 : Type, C2 : Type](g : ClockMap[C1, C2], f :
                             let ordered <- D.sort[Real](order_time, locations)
                             let knots <- composed_knots[C0, C1, C2](g, f, ordered)
                             piecewise[C0, C2](source, target, knots, D.None)
+```
 
+## Comparing maps
+
+`agree` checks whether two maps agree to within a tolerance at each of the given readings.
+
+```qvr
 define agree_over[C0 : Type, C1 : Type, n : Nat](f : ClockMap[C0, C1], g : ClockMap[C0, C1], times : Real[Fin n], position : Int, size : Int, tolerance : Real) : Bool !{} =
     if position == size then
         return true
@@ -261,7 +303,9 @@ export define agree[C0 : Type, C1 : Type, n : Nat](f : ClockMap[C0, C1], g : Clo
 
 ```
 
-The checked constructors and `validate` enforce the domain assumptions used by `at`, `invert`, and `shift`. The constructors also permit matching on the representation. A caller who accepts a map built directly should validate it before applying it to a recording.
+## Examples
+
+The first test checks that a millisecond clock maps to a seconds clock with a slope of $0.001$, and that each kind of invalid map is refused with the corresponding problem. The second composes two affine maps and inverts a map with three knots, checking that $f \circ f^{-1}$ is the identity at points inside and outside the knots.
 
 ```qvr
 family Presentation : Type
@@ -318,3 +362,5 @@ test "a metric calibration validates units, range, and knots" [numbers=float64] 
 test "affine and piecewise maps compose and invert" [numbers=float64] =
     expect composed_tests()
 ```
+
+[`clocks.sync`](sync.qvr.md) estimates maps from matched readings of two clocks.
