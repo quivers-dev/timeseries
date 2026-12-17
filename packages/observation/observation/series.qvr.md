@@ -18,7 +18,7 @@ The process is stationary, with variance $\sigma^2/(1 - \rho^2)$, when its first
 
 $$r_i \sim \begin{cases} \mathcal{N}\big(0,\ \sigma^2/(1 - \rho^2)\big) & i \text{ starts a segment}\\ \mathcal{N}(\rho\, r_{i-1},\ \sigma^2) & \text{otherwise.}\end{cases}$$
 
-`gaussian_ar1_log_scores` returns the log of each factor as a vector. The argument `predecessor` gives the row that precedes each row, as a vector of reals. It follows the convention of [`layout`](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/timecourse/series.qvr.md#segments-and-predecessors), whose integer rows must be converted to reals, and every sample must be observed.
+`gaussian_ar1_log_scores` returns the log of each factor as a vector. The argument `predecessor` gives the row that precedes each row, as computed by [`layout`](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/timecourse/series.qvr.md#segments-and-predecessors), and every sample must be observed.
 
 ```qvr
 import observation as O
@@ -38,11 +38,11 @@ define positive_sd(sd : Real) : Bool !{} =
 # and a coefficient strictly within (-1, 1).
 export define gaussian_ar1_log_scores[n : Nat](
     response : Real[Fin n], mean : Real[Fin n],
-    predecessor : Real[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real,
+    predecessor : Int[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real,
 ) : Real[Fin n] !{} =
     let residual = response - mean
     let initial = sqrt(1.0 - rho * rho)
-    let delta = residual - rho * residual[int(predecessor)]
+    let delta = residual - rho * residual[predecessor]
     let innovation = select(first, initial * residual, delta)
     let z = innovation / innovation_sd
     return -0.9189385332046727 - log(innovation_sd) - 0.5 * z * z + select(first, log(initial), 0.0)
@@ -380,7 +380,7 @@ define ar_mask() : Bool !{} =
             return false
 
 define vector_ar_example() : Bool !{} =
-    let values <- gaussian_ar1_log_scores[3]([0.0, 1.0, 1.0], [0.0, 0.0, 0.0], [0.0, 0.0, 2.0], [true, false, true], 1.0, 0.5)
+    let values <- gaussian_ar1_log_scores[3]([0.0, 1.0, 1.0], [0.0, 0.0, 0.0], [0, 0, 2], [true, false, true], 1.0, 0.5)
     return abs(values[0] + 1.062779569430563) < 1e-12 && abs(values[1] + 1.4189385332046727) < 1e-12 && abs(values[2] + 1.437779569430563) < 1e-12
 
 test "vector AR scores reset their stationary term at each segment" [numbers=float64] =

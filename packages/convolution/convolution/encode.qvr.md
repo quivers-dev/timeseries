@@ -117,6 +117,14 @@ define window_row[K : Nat](basis : Cv.Basis[K], tree : SupportTree, at : Real, s
                 let before <- window_row[K](basis, first, at, seconds, total, add)
                 window_row[K](basis, second, at, seconds, before, add)
 
+# Why two clocks that are not interchangeable differ.
+define clock_mismatch[C0 : Type](a : C.Clock[C0](C.Metric), b : C.Clock[C0](C.Metric)) : Cv.Problem !{} =
+    let run <- C.same_run[C0, C0, C.Metric, C.Metric](a, b)
+    if run then
+        return Cv.TimeProblem(T.TimeProblem(C.UnitMismatch))
+    else
+        return Cv.TimeProblem(T.TimeProblem(C.WrongRun))
+
 export define encode_points[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x : T.Stream[Real, C0, T.Point], at : G.Times[C0, n]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
     let checked <- T.validate[Real, C0, T.Point](x)
     case (checked, at)
@@ -127,7 +135,8 @@ export define encode_points[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x 
             let times_ok <- finite_values[n](times)
             let values_ok <- finite_entries[T.Point](entries)
             if not same then
-                return D.Err(Cv.TimeProblem(T.TimeProblem(C.WrongRun)))
+                let mismatch <- clock_mismatch[C0](clock, target)
+                return D.Err(mismatch)
             else
                 if not times_ok then
                     return D.Err(Cv.TimeProblem(T.InvalidTime))
@@ -172,7 +181,8 @@ export define encode_intervals[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K],
             let times_ok <- finite_values[n](times)
             let values_ok <- finite_entries[T.Interval](entries)
             if not same then
-                return D.Err(Cv.TimeProblem(T.TimeProblem(C.WrongRun)))
+                let mismatch <- clock_mismatch[C0](clock, target)
+                return D.Err(mismatch)
             else
                 if not times_ok then
                     return D.Err(Cv.TimeProblem(T.InvalidTime))
@@ -285,7 +295,8 @@ define table_rows[C0 : Type, e : Nat, n : Nat, K : Nat](basis : Cv.Basis[K], clo
                 let times_ok <- finite_table_values[n](queries)
                 let values_ok <- finite_table_values[e](amplitudes)
                 if not same then
-                    return D.Err(Cv.TimeProblem(T.TimeProblem(C.WrongRun)))
+                    let mismatch <- clock_mismatch[C0](clock, target)
+                    return D.Err(mismatch)
                 else
                     if not times_ok then
                         return D.Err(Cv.TimeProblem(T.InvalidTime))
@@ -445,7 +456,8 @@ export define history_points[P : Type, C0 : Type, n : Nat, K : Nat](x : T.Stream
             let same <- C.same_metric[C0](clock, target)
             let times_ok <- finite_values[n](times)
             if not same then
-                return D.Err(Cv.TimeProblem(T.TimeProblem(C.WrongRun)))
+                let mismatch <- clock_mismatch[C0](clock, target)
+                return D.Err(mismatch)
             else
                 if not times_ok then
                     return D.Err(Cv.TimeProblem(T.InvalidTime))
@@ -521,6 +533,41 @@ test "impulse and held inputs use kernel values and differences of integrals" [n
 
 test "FIR design superposes two events and refuses another run" [numbers=float64] =
     expect direct_design()
+
+define unit_mismatch[n : Nat, K : Nat](result : D.Result[Cv.Problem, Real[Fin n, Fin K]]) : Bool !{} =
+    case result
+        D.Err(Cv.TimeProblem(T.TimeProblem(C.UnitMismatch))) =>
+            return true
+        _ =>
+            return false
+
+define refuses_other_units() : Bool !{} =
+    let base <- clock("first", 1.0)
+    let milliseconds <- clock("first", 0.001)
+    let points : T.Stream[Real, Acquisition, T.Point] = T.Stream(base, T.Undeclared, D.Cons(T.Event(0.0, 1.0), D.Nil))
+    let spans : T.Stream[Real, Acquisition, T.Interval] = T.Stream(base, T.Undeclared, D.Cons(T.Held(0.0, 1.0, 1.0), D.Nil))
+    let rows : EventTable[Acquisition, 1] = PointRows(base, T.Undeclared, [0.0], [1.0])
+    let at : G.Times[Acquisition, 1] = G.Times(milliseconds, [500.0])
+    let basis <- Cv.box(0.0, 1.0)
+    case basis
+        D.Ok(b) =>
+            let a <- encode_points[Acquisition, 1, 1](b, points, at)
+            let c <- encode_intervals[Acquisition, 1, 1](b, spans, at)
+            let d <- encode_table[Acquisition, 1, 1, 1](b, rows, at)
+            let e <- history_points[Real, Acquisition, 1, 1](points, at, constant)
+            let first <- unit_mismatch[1, 1](a)
+            let second <- unit_mismatch[1, 1](c)
+            let third <- unit_mismatch[1, 1](d)
+            let fourth <- unit_mismatch[1, 1](e)
+            return first && second && third && fourth
+        D.Err(_) =>
+            return false
+where
+    define constant(past : History[Real]) : Real[Fin 1] !{} =
+        return [1.0]
+
+test "each encoder distinguishes a mismatch of units from another run" [numbers=float64] =
+    expect refuses_other_units()
 
 define ordered_event_table() : Bool !{} =
     let base <- clock("first", 1.0)
