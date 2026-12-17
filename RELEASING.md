@@ -51,3 +51,26 @@ environment using a dedicated app password for `quivers.dev`. Configure the
 environment to require a maintainer's review and permit only version tags.
 Only the publishing step receives the password. The Quivers reference explains
 [package publication and grants](https://quivers.dev/reference/qvr/packages/#publish-and-grant-a-name).
+
+## How do I record where the packages come from?
+
+[Provenance claims](https://quivers.dev/reference/qvr/packages/#splits-and-merges) record which published packages the members come from. They name published releases, so write them after the release is verified. `derive` drafts a claim and lists the symbols that it cannot pair, and those must be paired or dropped by hand before the claim is published.
+
+```sh
+qvr provenance derive --from @aaronstevenwhite.io/response_models@0.1.0 \
+  --to @quivers.dev/convolution@0.1.0 --to @quivers.dev/observation@0.1.0 \
+  --to @quivers.dev/chronometry@0.1.0 --to @quivers.dev/reading@0.1.0 \
+  --to @quivers.dev/electrophysiology@0.1.0 --to @quivers.dev/eeg@0.1.0 \
+  --to @quivers.dev/meg@0.1.0 --to @quivers.dev/fmri@0.1.0 --draft response-models.json
+qvr provenance derive --from @aaronstevenwhite.io/timecourse@0.1.0 \
+  --to @quivers.dev/clocks@0.1.0 --draft clocks.json
+```
+
+Publish each completed draft with `qvr provenance publish FILE`. The account that published the sources then runs the `qvr provenance endorse` command that `publish` prints.
+
+The workspace claim rests on these two claims and on the succession of `timecourse`. Pass the URI of each with `--witness`, and name each member that has no source with `--new`. Check the result with `--dry-run` before writing it.
+
+```sh
+qvr provenance workspace --kind factored --from @aaronstevenwhite.io/parser_linking@0.1.0 \
+  --to @quivers.dev/timeseries@0.1.0 --witness URI --new REL --dry-run
+```
