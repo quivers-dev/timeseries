@@ -19,4 +19,4 @@
 
 ## Software
 
-- The joint score of a location and a duration in `reading.sequences` follows the [fixation likelihood](https://github.com/aaronstevenwhite/parser-linking/blob/0bd7cb77621116ded5a517a7471ad67082e7e4b9/packages/response_models/response_models/likelihood.qvr.md#fixations) in Parser Linking.
+- The joint score of a location and a duration in `reading.sequences` follows the [fixation likelihood](https://github.com/aaronstevenwhite/parser-linking/blob/v0.1.0/packages/response_models/response_models/likelihood.qvr.md#fixation-choices) in Parser Linking.

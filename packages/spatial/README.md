@@ -18,7 +18,7 @@ qvr add spatial
 | Module | Provides | Mathematical content |
 |---|---|---|
 | [`spatial`](spatial.qvr.md) | re-exports the two modules below | |
-| [`spatial.support`](spatial/support.qvr.md) | `SpatialSupport`, `valid_edges`, `aggregate` | weighted graphs of locations; regional means |
+| [`spatial.support`](spatial/support.qvr.md) | `Support`, `Edges`, `valid_edges`, `aggregate` | weighted graphs of locations; regional means |
 | [`spatial.priors`](spatial/priors.qvr.md) | `icar_precision`, `proper_car_precision`, `spde_precision` | $\tau L$, $\tau(D - \rho A)$, and $\tau^2(\kappa^2 C + L)C^{-1}(\kappa^2 C + L)$ |
 
 ## Related packages

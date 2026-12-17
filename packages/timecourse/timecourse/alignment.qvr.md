@@ -1,7 +1,7 @@
 # Allocating events to times
 
-A parser reports a measure at an occurrence, but an occurrence need not have
-exactly one time on the recording clock. A word that the parser treats as one
+A parser reports a measure at an occurrence, such as a token of a word, but an
+occurrence need not have exactly one time on the recording clock. A word that the parser treats as one
 token may be presented as two, each with its own onset, and a word whose
 onset was never recorded has no time at all. In the first case we must decide
 how much of the measure each onset receives, and in the second we must not

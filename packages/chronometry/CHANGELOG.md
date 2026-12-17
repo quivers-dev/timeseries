@@ -6,4 +6,5 @@
 - Include log-normal, ex-Gaussian, Wald, gamma, and Weibull laws.
 - Score binary and multi-alternative choices with logit predictors.
 - Compose latency laws with delays, observation windows, and contaminant mixtures.
+- Score independent races of latency laws, from the winner and its finishing time or from a deadline that none reached.
 - Score first passage under Wiener diffusion and linear ballistic accumulation.

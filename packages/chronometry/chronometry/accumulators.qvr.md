@@ -223,7 +223,9 @@ define score_ballistic(
 
 With $b = 1$, $A = 0.5$, $v = 1$, and $s = 1$, the density at $t = 0.5$ is
 $0.99663$ and the cumulative probability is $0.31563$. In a race between two such
-accumulators, the joint density of either response is the first number times one
+accumulators with a nondecision time of $0.25$, the joint density of either
+response at $0.75$ is the first number times one minus the second, and the
+probability that neither has finished by a deadline of $0.75$ is the square of one
 minus the second. The remaining tests check that an unbiased diffusion without
 drift reaches its two boundaries with equal density and that $F(t)$ approaches
 $\bar\Phi(-1) \approx 0.8413$ at long times.

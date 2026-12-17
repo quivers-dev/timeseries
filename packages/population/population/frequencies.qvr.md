@@ -8,7 +8,7 @@ $$\log p(y \mid r) = \sum_s \log \sum_m r_m\, e^{\ell_{sm}}.$$
 
 `marginal` gives the term for one participant, and `score` the total. With a prior on $r$, the score defines a posterior distribution over the frequencies. If $r$ puts all its mass on one model, then the score is the sum of that model's log evidences.
 
-The argument `log_frequency` gives the logarithms of the frequencies up to a constant, since the functions normalize them. A value of $-\infty$ excludes a model, and it is an error to exclude all of them. The functions use [`observation.mixture`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation.qvr.md) and return its errors.
+The argument `log_frequency` gives the logarithms of the frequencies up to a constant, since the functions normalize them. A value of $-\infty$ excludes a model, and it is an error to exclude all of them. The functions use `mixture` from [`observation`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation.qvr.md) and return its errors.
 
 ```qvr
 import std.data as D

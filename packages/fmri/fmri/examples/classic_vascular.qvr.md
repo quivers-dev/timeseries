@@ -82,7 +82,7 @@ At rest, the rates and the signal are zero. Under a constant drive $u$, setting 
 
 $$s = 0, \qquad f = 1 + \epsilon \tau_f u, \qquad v = f^{\alpha}, \qquad q = v\, \frac{E(f)}{E_0},$$
 
-which the second test checks for $u = 0.1$. The third compares the derivatives with the change in the rates when flow or volume is displaced by $10^{-6}$.
+which the first test also checks, for $u = 0.1$. The second compares the derivatives with the change in the rates when flow or volume is displaced by $10^{-6}$.
 
 ```qvr
 define matches_rates(

@@ -4,7 +4,7 @@ The locations at which a quantity is measured or estimated may be voxels in a vo
 
 ## Locations and neighbors
 
-A `SpatialSupport` gives three coordinates for each of $n$ locations and a list of $m$ edges. An edge $e$ joins two different locations and has a finite weight $w_e \geq 0$, which states how strongly the two should resemble each other. If a pair is listed more than once, the weights add. The type records whether the support is a volume, a surface, or a set of parcels.
+A `Support`, constructed by `SpatialSupport`, gives three coordinates for each of $n$ locations and a list of $m$ edges. An edge $e$ joins two different locations and has a finite weight $w_e \geq 0$, which states how strongly the two should resemble each other. If a pair is listed more than once, the weights add. The type records whether the support is a volume, a surface, or a set of parcels.
 
 `valid_edges` checks that every edge satisfies these conditions.
 
