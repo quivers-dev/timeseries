@@ -1,11 +1,32 @@
 # Scores of recorded durations
 
-An exact time contributes $\log f(y)$ in the units of the response.
-A lower threshold contributes $\log S(y)$, an upper threshold contributes
-$\log F(y)$, and an interval contributes the log mass between its
-endpoints. Missing observations contribute zero. For a log-normal
-duration, $\log f(y)$ includes $-\log y$ from the change of variables.
-Threshold and interval scores use probabilities and require no Jacobian.
+This module gives the log likelihood of a [recorded
+duration](../chronometry.qvr.md#recorded-durations) under a latency law. Let
+the law have density $f$ and cumulative distribution function $F$. The
+contribution of a record is
+
+$$
+\begin{array}{ll}
+\texttt{Time}(t) & \log f(t)\\
+\texttt{AtLeast}(t) & \log\,[1 - F(t)]\\
+\texttt{AtMost}(t) & \log F(t)\\
+\texttt{Between}(t, t') & \log\,[F(t') - F(t)]\\
+\texttt{Missing} & 0.
+\end{array}
+$$
+
+An exact time contributes a density, whose value depends on the unit of time,
+while a censored one contributes a probability, whose value does not. For a
+log-normal law, for instance, $\log f(t)$ includes the term $-\log t$ for the
+change of variables from $\log t$ to $t$. Omitting it gives a constant error
+when one data set is fit in one unit, but an incorrect comparison between the
+log-normal and a law stated for $t$ itself.
+
+Discarding censored trials instead of scoring them would bias a model toward
+short latencies, since the trials that reach a deadline are the slow ones.
+
+`score` takes any law, `lognormal` is the case for that law, and
+`observed_lognormal` returns the scores of an array of exact log-normal times.
 
 ```qvr
 import chronometry as C
@@ -67,10 +88,12 @@ export define observed_lognormal[n : Nat](
     return -0.9189385332046727 - log(scale) - 0.5 * z * z - log_time
 ```
 
-The log-normal probability of either side of its median is $1/2$.
-With log center $\log 2$ and unit scale, observing 2 gives the standard
-normal density at zero times the Jacobian $1/2$. A unit-scale Weibull
-has survival $e^{-1}$ at 1.
+## Example
+
+A log-normal law with $\mu = 0$ has median 1, so either side of 1 has
+probability $1/2$. With $\mu = \log 2$ and $\sigma = 1$, the density at 2 is the
+standard normal density at zero times $1/2$, the change of variables. A Weibull
+law with $\lambda = 1$ has survival probability $e^{-1}$ at 1.
 
 ```qvr
 define score_example() : Bool !{} =

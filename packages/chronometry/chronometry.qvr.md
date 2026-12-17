@@ -1,14 +1,31 @@
 # Durations and latency laws
 
-A recording can specify one time, a lower or upper threshold, an interval,
-or no duration. The corresponding `Duration` values tell a likelihood which
-event was observed. A `LatencyLaw` defines a construction and a parameter
-check, so the same event score can act on every sampling law that matches
-the signature.
+An experiment does not always record when a response happened. A trial may end
+at a deadline before the participant responds, in which case we know only that
+the latency exceeds the deadline. This module represents what was recorded
+about a duration, and it defines the interface that a distribution of latencies
+must meet to score such a record.
 
-The censoring status is $0$ for an exact time, $1$ for a lower bound, $-1$
-for an upper bound, and $2$ for an interval. A missing duration has no
-censoring status.
+## Recorded durations
+
+A `Duration` says what is known about a latency $T$. Its censoring status is
+the integer code that many analysis packages use.
+
+| Record | What is known | Status |
+|---|---|---|
+| `Time(t)` | $T = t$ | $0$ |
+| `AtLeast(t)` | $T > t$ (right-censored) | $1$ |
+| `AtMost(t)` | $T \leq t$ (left-censored) | $-1$ |
+| `Between(t, t')` | $t < T \leq t'$ (interval-censored) | $2$ |
+| `Missing` | nothing | none |
+
+## Latency laws
+
+A `LatencyLaw` is a module with a type of parameters, a function from
+parameters to a distribution on the real line, and a check that the parameters
+are valid. [`chronometry.laws`](chronometry/laws.qvr.md) gives five of them, and
+[`chronometry.events`](chronometry/events.qvr.md) scores any duration under any
+law.
 
 ```qvr
 import std.data as D

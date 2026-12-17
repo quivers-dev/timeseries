@@ -1,41 +1,70 @@
-# First passage in choice and latency models
+# Accumulator models of choice and latency
 
-The Wiener model uses a single diffusion between two boundaries.
-A response records the boundary reached and the elapsed time, including
-the nondecision delay. The registered Wiener law scores the two sides
-on opposite signs of the time axis. `wiener_score` takes the boundary and
-time separately and evaluates the corresponding joint density.
+Accumulator models explain a choice and its latency by one process: evidence
+accumulates until it reaches a boundary, which determines the response, and the
+time of arrival determines the latency. This module scores two such models. In
+the diffusion model, one process moves between two boundaries. In the linear
+ballistic accumulator, each response has its own process, and the first to reach
+its threshold wins.
 
-In a linear ballistic accumulator (LBA), each response has an independent
-clock. The start location is uniform on $[0,A]$, the threshold is $b>0$
-with $b\geq A$, and the rate is normal with mean $v$ and standard deviation
-$s>0$. For a positive rate $d$, the decision time is $(b-K)/d$, with $K$
-the sampled start. A nonpositive rate leaves the clock unfinished.
-An exact finish has the winning clock's density times the other clocks'
-survival probabilities. A deadline records that every clock remains
-unfinished. The survival law includes the event of drawing nonpositive
-rates for every clock. [Brown and Heathcote (2008), §3 and Appendix A](https://doi.org/10.1016/j.cogpsych.2007.12.002)
+## Diffusion
 
-For decision time $t>0$, let $z_- = ((b-A)/t-v)/s$ and
-$z_+ = (b/t-v)/s$. With $\phi$ the standard normal density and $\bar\Phi$
-its survival function, the passage density and cumulative probability are
+In the model of [Ratcliff (1978)](https://doi.org/10.1037/0033-295X.85.2.59),
+evidence starts between the boundaries $0$ and $a$ and follows
+
+$$X_0 = w\,a, \qquad \mathrm{d}X_t = v\,\mathrm{d}t + \mathrm{d}B_t,$$
+
+where $v$ is the drift, $0 < w < 1$ the relative starting point, or bias, and $B$
+a standard Brownian motion. The decision time is the first $t$ at which $X_t$
+reaches $0$ or $a$, and the observed latency adds a nondecision delay.
+`wiener_score` returns the log joint density of the boundary and the latency.
+The densities for the two boundaries each integrate to the probability of that
+response, so that they sum to one over both. The variance of the increments is
+fixed at one, which sets the scale of $a$ and $v$. Parameters estimated with
+another convention, such as a standard deviation of $0.1$, must be rescaled.
+
+## Linear ballistic accumulation
+
+In the linear ballistic accumulator (LBA) of [Brown and Heathcote
+(2008)](https://doi.org/10.1016/j.cogpsych.2007.12.002), an accumulator starts at
+a point $k$ drawn uniformly from $[0, A]$ and rises at a constant rate $d$ drawn
+from $\mathcal{N}(v, s^2)$, so that it reaches the threshold $b \geq A$ at time
+
+$$T = \frac{b - k}{d} \quad\text{if } d > 0.$$
+
+An accumulator whose rate is not positive never finishes. The noise thus lies
+between trials and not within them.
+
+For $t > 0$, let $z_- = ((b - A)/t - v)/s$ and $z_+ = (b/t - v)/s$. With $\phi$
+the standard normal density and $\bar\Phi$ its survival function, the density
+and cumulative probability of $T$ are (Brown & Heathcote, 2008, §3 and
+Appendix A)
 
 $$
 \begin{aligned}
 f(t) &= \frac{v[\bar\Phi(z_-)-\bar\Phi(z_+)]+s[\phi(z_-)-\phi(z_+)]}{A},\qquad
+\\
 F(t) &= \frac{st}{A}\left[z_+\bar\Phi(z_+)-z_-\bar\Phi(z_-)
                            +\phi(z_-)-\phi(z_+)\right].
 \end{aligned}
 $$
 
-For a fixed start ($A=0$) the cumulative probability is
-$\bar\Phi((b/t-v)/s)$ and the density follows by the change of variable
-$d=b/t$. The response probability at an infinite horizon is
-$\bar\Phi(-v/s)$. A study that drops unfinished trials conditions on at
-least one clock eventually crossing. For a narrow standardized start
-interval the evaluator averages over the starts by three-point
-Gauss–Legendre quadrature, since the two normal terms in the closed
-form can round to the same value.
+When $A = 0$, the starting point is fixed, and the cumulative probability is
+$\bar\Phi((b/t - v)/s)$.
+
+The responses form an [independent race](races.qvr.md). The joint density of a
+response and its time is the density of the winner times the survival
+probabilities $1 - F_j(t)$ of the others, and a deadline contributes the product
+of all of the survival probabilities. As $t$ grows, $F(t)$ approaches
+$\bar\Phi(-v/s) < 1$, the probability of a positive rate. With probability
+$\prod_j \Phi(-v_j/s_j)$, then, no accumulator ever finishes. A study that
+discards trials without a response should divide by the probability that at least
+one does.
+
+When $A/(st)$ is small, the differences in the formulas lose precision, since
+they subtract nearly equal numbers. The implementation then averages the
+fixed-start law over $k$ by three-point [Gauss–Legendre
+quadrature](https://en.wikipedia.org/wiki/Gauss%E2%80%93Legendre_quadrature).
 
 ```qvr
 import chronometry as C
@@ -190,11 +219,14 @@ define score_ballistic(
                 return D.Err(O.InvalidParameters)
 ```
 
-A threshold of one, a start range of one half, and a standard normal
-scale with drift one yield passage density $0.9966326039016646$ at half a
-second. The cumulative probability is $0.31562680981374647$. With
-two identical independent clocks, either winning response at that time
-has the same joint density, whereas a deadline has their product survival.
+## Examples
+
+With $b = 1$, $A = 0.5$, $v = 1$, and $s = 1$, the density at $t = 0.5$ is
+$0.99663$ and the cumulative probability is $0.31563$. In a race between two such
+accumulators, the joint density of either response is the first number times one
+minus the second. The remaining tests check that an unbiased diffusion without
+drift reaches its two boundaries with equal density and that $F(t)$ approaches
+$\bar\Phi(-1) \approx 0.8413$ at long times.
 
 ```qvr
 define ballot_fixture() : Bool !{} =
@@ -243,3 +275,8 @@ define long_horizon() : Bool !{} =
 test "a very long finite horizon approaches the probability of positive drift" [numbers=float64] =
     expect long_horizon()
 ```
+
+## References
+
+- Brown, S. D., & Heathcote, A. (2008). The simplest complete model of choice response time: Linear ballistic accumulation. *Cognitive Psychology*, 57(3), 153–178. [doi:10.1016/j.cogpsych.2007.12.002](https://doi.org/10.1016/j.cogpsych.2007.12.002)
+- Ratcliff, R. (1978). A theory of memory retrieval. *Psychological Review*, 85(2), 59–108. [doi:10.1037/0033-295X.85.2.59](https://doi.org/10.1037/0033-295X.85.2.59)

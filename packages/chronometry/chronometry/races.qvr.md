@@ -1,19 +1,25 @@
 # Independent latency races
 
-Independent continuous clocks with finish times $T_0,\ldots,T_{k-1}$
-give the joint density of a winning clock $i$ and its finish time $t$.
-The density is $f_i(t)\prod_{j\ne i}S_j(t)$, where $S_j$ is the
-survival probability of clock $j$. If the recording gives only a
-deadline $d$ at which no clock has finished, its probability is
-$\prod_j S_j(d)$. These formulas assume the clocks are continuous,
-so ties have probability zero. The sampling laws can differ across
-clocks. For instance, a race can pair an accumulator governed by a
-first-passage law with an independent lapse clock.
+In a race model, each possible response has its own clock, and the first clock
+to finish determines both the response and its latency. The model thus gives a
+joint law of choice and time. This module scores it for independent clocks with
+any latency laws.
 
-`Finish` uses the zero-based position of the winning clock.
-`Deadline` records that every clock was still running at the stated
-time. An empty race has no alternatives, and a nonpositive time or
-an index outside the race is an invalid observation.
+Let clock $j$ have density $f_j$ and survival function $S_j(t) = P(T_j > t)$.
+If clock $i$ finishes first at time $t$, then every other clock is still running
+at $t$, and the joint density is
+
+$$p(i, t) = f_i(t) \prod_{j \neq i} S_j(t).$$
+
+If no clock has finished by a deadline $d$, the probability is
+$\prod_j S_j(d)$. Integrating $p(i, t)$ over $t \leq d$, summing over $i$, and
+adding this probability gives one. The formulas assume that the $T_j$ are
+continuous, so that ties have probability zero.
+
+`Finish(i, t)` records the winning clock, counted from zero, and its time, and
+`Deadline(d)` records that no clock had finished. The laws of a race need not
+belong to one family. An accumulator can race against an exponential clock
+that represents lapses of attention, for instance.
 
 ```qvr
 import chronometry as C
@@ -69,9 +75,12 @@ define score_clocks(
                 score_clocks(rest, time, upper, D.Some(index - 1), total + weight_value(survival))
 ```
 
-Two clocks with exponential rates $2$ and $3$ have joint log densities
-$\log 2-5t$ and $\log 3-5t$ for the two winners. A deadline at the same
-time contributes $-5t$.
+## Example
+
+For exponential clocks with rates $2$ and $3$, the joint density is
+$2 e^{-5t}$ when the first wins and $3 e^{-5t}$ when the second does, and a
+deadline at $t$ has probability $e^{-5t}$. The winner is thus independent of the
+time, a special property of exponential races.
 
 ```qvr
 define exponential_scores() : Bool !{} =

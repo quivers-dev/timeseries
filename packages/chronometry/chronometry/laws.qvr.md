@@ -1,16 +1,25 @@
 # Latency laws
 
-The log-normal law draws a normal log duration with center $\mu$ and
-standard deviation $\sigma$. The ex-Gaussian adds an independent
-exponential component with mean $\tau$ to a normal component. The Wald
-law is the first-passage time to threshold $a>0$ for Brownian motion with
-positive drift $v$ and unit diffusion variance. It has inverse Gaussian
-parameters $(a/v,a^2)$. The gamma instance uses shape and rate. The
-Weibull instance uses shape and scale.
+Distributions of response times are skewed to the right, and several families
+describe them well. This module gives five as instances of the [`LatencyLaw`
+interface](../chronometry.qvr.md#latency-laws).
 
-The instances compose with [event scoring](events.qvr.md). The ex-Gaussian
-law is defined on the real line, so a model that conditions on a positive
-time must normalize by the corresponding interval mass.
+| Module | Parameters | Law of $T$ | Mean |
+|---|---|---|---|
+| `LogNormalLaw` | $\mu$, $\sigma$ | $\log T \sim \mathcal{N}(\mu, \sigma^2)$ | $e^{\mu + \sigma^2/2}$ |
+| `ExGaussianLaw` | $\mu$, $\sigma$, $\tau$ | $T = X + Y$ with $X \sim \mathcal{N}(\mu, \sigma^2)$ and $Y$ exponential with mean $\tau$ | $\mu + \tau$ |
+| `Wald` | $v$, $a$ | first time at which $v t + B_t = a$, for Brownian motion $B$ | $a/v$ |
+| `GammaLaw` | $k$, $\beta$ | density proportional to $t^{k-1} e^{-\beta t}$ | $k/\beta$ |
+| `WeibullLaw` | $k$, $\lambda$ | $P(T > t) = e^{-(t/\lambda)^k}$ | $\lambda\,\Gamma(1 + 1/k)$ |
+
+The Wald law describes a process that accumulates evidence at rate $v$ until it
+reaches a threshold $a$. It is inverse Gaussian with mean $a/v$ and shape
+$a^2$. [`chronometry.accumulators`](accumulators.qvr.md) treats processes with
+more than one possible response.
+
+The ex-Gaussian gives some probability to negative times. When that probability
+is not negligible, a model of positive latencies should condition on $T > 0$,
+which [`Selected`](composition.qvr.md) does.
 
 ```qvr
 import chronometry as C

@@ -1,13 +1,24 @@
 # Choice scores
 
-For a trial with offered logits $\eta_1,\ldots,\eta_K$, selecting $k$
-contributes $\eta_k-\log\sum_j\exp\eta_j$. A logit of $-\infty$ has
-zero mass. An empty support, a selection outside the offered positions,
-or a normalizer that assigns no mass receives a diagnostic.
+This module scores a choice among the alternatives offered on a trial. If the
+alternatives have logits $\eta_1, \ldots, \eta_K$, then the log probability of
+choosing $k$ is
 
-For a binary outcome let $m=\eta$ when false and $m=-\eta$ when true.
-Its score $-\log(1+\exp m)$ is evaluated with exponent $-|m|$ so a
-confident prediction cannot overflow.
+$$\log P(k) = \eta_k - \log \sum_{j=1}^{K} e^{\eta_j}.$$
+
+The alternatives are a list, so their number may differ from trial to trial,
+as when a reader chooses the next word to fixate. An alternative with a logit
+of $-\infty$ is never chosen. `choice` reports a problem if the selected position
+was not offered or if no alternative has positive probability.
+
+For two alternatives, `bernoulli_logit` scores an array of Boolean outcomes
+$y_i$ given the logit $\eta_i$ of *true*. With $m = -\eta$ for a true outcome
+and $m = \eta$ for a false one, the score is
+
+$$-\log(1 + e^m) = -\max(m, 0) - \log(1 + e^{-|m|}).$$
+
+The right side never exponentiates a positive number, so a confident but wrong
+prediction gives a large finite loss.
 
 ```qvr
 import observation as O
@@ -49,8 +60,11 @@ export define choice(logits : D.List[Real], selected : Int) : D.Result[O.Problem
                     return D.Ok(value - total)
 ```
 
-With two logits $(0,1.2)$, the second alternative is chosen with probability
-$\sigma(1.2)$. At a wrong logit of 800, the binary log score is −800.
+## Example
+
+With logits $(0, 1.2)$, the second alternative has probability
+$1/(1 + e^{-1.2})$, and the two functions agree. A false outcome with a logit
+of 800 scores $-800$.
 
 ```qvr
 define odds_example() : Bool !{} =

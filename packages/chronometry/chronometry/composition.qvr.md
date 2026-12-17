@@ -1,12 +1,28 @@
 # Composing latency laws
 
-A response model can add a nondecision delay, condition on a recording window,
-or admit a second process that produces some of the durations. These operations
-apply to any `LatencyLaw` and return a law that the same event scorer can use.
-A delay translates the density and both tail probabilities. Conditioning
-intersects each recorded event with the allowed interval and divides its mass by
-the probability of that interval. A contaminant model averages component
-probabilities with weights set before observing the duration.
+Models of response times usually add to a decision process some account of
+everything else: the time to perceive and to move, the experimenter's cutoffs,
+and trials on which the participant was not doing the task. This module gives
+three functors, each of which takes a [latency
+law](../chronometry.qvr.md#latency-laws) and returns another. The results can be
+scored by [`chronometry.events`](events.qvr.md) and composed further.
+
+Let the base law have density $f$ and cumulative distribution function $F$.
+
+- `Shifted` adds a nondecision delay $\delta \geq 0$, so that the density at $t$
+  is $f(t - \delta)$.
+- `Selected` conditions on a window $[a, b]$, so that the density is
+
+  $$\frac{f(t)\,[a \leq t \leq b]}{F(b) - F(a)}.$$
+
+  This is the law of the latencies that remain when those outside the window
+  have been discarded.
+- `Contaminated` mixes the base with a second law $g$ in proportion
+  $\lambda$, so that the density is $(1 - \lambda) f(t) + \lambda\, g(t)$.
+
+`Selected` differs from censoring. A trial known to have exceeded a deadline is
+scored as `AtLeast`, while a trial that was removed from the data because it
+exceeded the deadline is accounted for by conditioning the trials that remain.
 
 ```qvr
 import chronometry as C
@@ -59,11 +75,10 @@ export module Contaminated(Base : C.LatencyLaw, Lapse : C.LatencyLaw) : C.Latenc
 
 ## Tests
 
-A log-normal duration with log center zero and unit log-scale has median one.
-Conditioning on a duration of at least one doubles its density at two. Adding
-half a second places the median at 1.5 seconds. In the last example, the two
-components contribute their Gaussian densities at standardized log durations
-zero and $-\log 2$, each with the same Jacobian at time one.
+A log-normal law with $\mu = 0$ and $\sigma = 1$ has median 1. Delaying it by
+0.5 moves the median to 1.5, and conditioning on latencies of at least 1
+doubles the density at 2. The mixture puts weight 0.8 on this law and 0.2 on one
+with $\mu = \log 2$.
 
 ```qvr
 module Later = Shifted(L.LogNormalLaw)
