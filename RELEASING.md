@@ -35,9 +35,10 @@ names the released Quivers version.
    gh release create v0.1.0 --verify-tag --title "timeseries 0.1.0" --notes-file release-notes.md
    ```
 
-4. Inspect the publication plan from the verified-tag job, then approve
-   the `package-index` deployment. The publisher writes the member
-   records before the workspace record.
+4. The verified-tag job writes a publication plan, and the publisher then
+   writes the member records before the workspace record. Publication starts
+   without an approval step, so publish the GitHub release only when the
+   members are ready.
 5. The public verification job installs the published workspace and its
    members in a fresh consumer.
 
@@ -48,7 +49,7 @@ match the plan's source and versions.
 
 Set `QVR_ATPROTO_APP_PASSWORD` as a secret in the `package-index`
 environment using a dedicated app password for `quivers.dev`. Configure the
-environment to require a maintainer's review and permit only version tags.
+environment to permit only version tags.
 Only the publishing step receives the password. The Quivers reference explains
 [package publication and grants](https://quivers.dev/reference/qvr/packages/#publish-and-grant-a-name).
 

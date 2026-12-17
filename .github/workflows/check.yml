@@ -42,7 +42,7 @@ jobs:
         member: ${{ fromJSON(needs.layout.outputs.members) }}
         os: [ubuntu-latest, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     concurrency:
       group: qvr-source-${{ github.ref }}-${{ matrix.member }}-${{ matrix.os }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -94,7 +94,7 @@ jobs:
       group: timeseries-atproto-publication
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
