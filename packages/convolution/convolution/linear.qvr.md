@@ -19,7 +19,7 @@ $$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right)
 
 and so does not require $A$ to be invertible. The module is parameterized by
 the set of components. A model supplies its own, as
-[`fmri.vascular`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/fmri/vascular.qvr.md) does.
+[`fmri.response`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/fmri/response.qvr.md) does.
 
 ```qvr
 export signature StateAxis

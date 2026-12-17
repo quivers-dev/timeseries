@@ -1,14 +1,16 @@
 # Observation likelihoods
 
-A response can be explained by several alternatives, each of which assigns a likelihood to the complete response. The `observation` module defines (i) the problems these likelihoods report and (ii) the normalized mixture over whole responses. The [series module](observation/series.qvr.md) provides likelihoods for successive residuals.
+A response sometimes depends on a discrete variable that the experiment does not observe, such as which of several parses a reader assigned to a sentence. The likelihood of the response is then a mixture over the values of that variable. This module computes such a mixture for a whole response at once and defines the problems that the likelihoods in this workspace report. [`observation.series`](observation/series.qvr.md) gives likelihoods for series of residuals.
 
-## Problems and mixtures
+## Mixtures
 
-Let $\omega_a$ be the log weight of alternative $a$ and $\ell_a$ its log likelihood. The mixture normalizes weights once, yielding
+Let alternative $a$ have log weight $\omega_a$ and assign the response $y$ the log likelihood $\ell_a = \log p(y \mid a)$. The weights need not be normalized, and the mixture has
 
-$$\log p(y) = \log \sum_a \exp(\omega_a + \ell_a) - \log \sum_a \exp(\omega_a).$$
+$$\log p(y) = \log \sum_a e^{\omega_a + \ell_a} - \log \sum_a e^{\omega_a}.$$
 
-An alternative with log weight $-\infty$ carries zero mass. A log likelihood of $-\infty$ contributes zero to the numerator. `InvalidParameters` reports a NaN or positive infinity in either field, `InvalidObservation` identifies a datum outside the scoring model's domain, and `NoAlternatives` identifies zero total weight.
+Both sums are accumulated in log space, so that likelihoods of long responses do not underflow. An alternative with log weight $-\infty$ has no mass, and one with log likelihood $-\infty$ assigns the response probability zero.
+
+`mixture` returns a problem in two cases. `InvalidParameters` reports a log weight or log likelihood that is $+\infty$ or not a number, and `NoAlternatives` reports a total weight of zero. `InvalidObservation`, the third constructor, is for likelihoods whose datum lies outside their domain.
 
 ```qvr
 import std.data as D
@@ -59,9 +61,15 @@ define mixture_terms(
                 return D.Err(InvalidParameters)
 ```
 
-## Complete responses
+## Mixing over a response or over its samples
 
-For conditionally independent samples, a single alternative explains all samples, giving $p(y)=\sum_a p(a)\prod_t p(y_t\mid a)$. A product of samplewise mixtures describes a different experiment, wherein a fresh alternative is drawn at each sample. For two equally weighted alternatives that give samplewise likelihoods $(0.9,0.1)$ and $(0.1,0.9)$, a single draw has likelihood $0.09$, while separate draws yield $0.25$.
+Suppose that a response consists of samples $y_1, \ldots, y_n$ that are independent given the alternative. If one alternative underlies the whole response, then
+
+$$p(y) = \sum_a p(a) \prod_t p(y_t \mid a),$$
+
+and the samples are dependent once $a$ is summed out. The product $\prod_t \sum_a p(a)\,p(y_t \mid a)$ is the likelihood of a different process, wherein a new alternative is drawn for each sample.
+
+The two can differ considerably. Take two equally weighted alternatives that give two samples the likelihoods $(0.9, 0.1)$ and $(0.1, 0.9)$. With one draw, the response has likelihood $\tfrac12(0.09) + \tfrac12(0.09) = 0.09$. With a draw for each sample, it has likelihood $0.5 \times 0.5 = 0.25$, as though the samples did not disagree about the alternative.
 
 ```qvr
 define pooled() : Bool !{} =

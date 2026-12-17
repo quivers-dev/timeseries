@@ -1,10 +1,24 @@
 # Series noise
 
-A series model scores residuals $r_i=y_i-\mu_i$. We first define the vector score for fully observed Gaussian residuals, then extend it to account for missing samples by propagating the conditional mean and variance.
+Successive samples of a recording are correlated, and a model that treats its residuals as independent overstates how much evidence they carry. This module scores the residuals $r_i = y_i - \mu_i$ of a series under noise models with such correlations. It allows for samples that were not observed and for breaks at which the noise starts anew.
 
-## Gaussian scores
+All of the models factor the density of a segment into one-step predictions,
 
-For a stationary first-order autoregression with innovation variance $\sigma^2$ and $|\rho|<1$, an initial residual has variance $\sigma^2/(1-\rho^2)$, and each later residual is normal with mean $\rho r_{i-1}$ and variance $\sigma^2$. `gaussian_ar1_log_scores` restarts the stationary term wherever `first` is true.
+$$p(r_1, \ldots, r_n) = \prod_i p(r_i \mid r_1, \ldots, r_{i-1}).$$
+
+We begin with the first-order autoregression, for which the factors are simple, and then treat higher orders and other innovations through a common interface.
+
+## First-order autoregression
+
+In a first-order autoregression, or AR(1) process, each residual is a multiple of the last plus an independent innovation,
+
+$$r_i = \rho\, r_{i-1} + \varepsilon_i, \qquad \varepsilon_i \sim \mathcal{N}(0, \sigma^2), \quad |\rho| < 1.$$
+
+The process is stationary, with variance $\sigma^2/(1 - \rho^2)$, when its first residual has that variance. The factors are thus
+
+$$r_i \sim \begin{cases} \mathcal{N}\big(0,\ \sigma^2/(1 - \rho^2)\big) & i \text{ starts a segment}\\ \mathcal{N}(\rho\, r_{i-1},\ \sigma^2) & \text{otherwise.}\end{cases}$$
+
+`gaussian_ar1_log_scores` returns the log of each factor as a vector. The argument `predecessor` gives the row that precedes each row, as computed by [`layout`](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/timecourse/series.qvr.md#segments-and-predecessors), and every sample must be observed.
 
 ```qvr
 import observation as O
@@ -34,7 +48,17 @@ export define gaussian_ar1_log_scores[n : Nat](
     return -0.9189385332046727 - log(innovation_sd) - 0.5 * z * z + select(first, log(initial), 0.0)
 ```
 
-At a missing sample, the predictive state $(m,V)$ becomes $(\rho m,\sigma^2+\rho^2V)$ and contributes zero to the total. At an observed residual $r_i$, the model scores $\log\mathcal{N}(r_i;m,V)$ and advances the state to $(\rho r_i,\sigma^2)$.
+## Missing samples
+
+Dropping a missing sample and treating its neighbors as adjacent would misstate the correlation between them. The missing residual should instead be integrated out. Let the prediction for sample $i$ be $\mathcal{N}(m_i, V_i)$. After an observed residual, the next prediction is
+
+$$m_{i+1} = \rho\, r_i, \qquad V_{i+1} = \sigma^2,$$
+
+and after a missing one it is
+
+$$m_{i+1} = \rho\, m_i, \qquad V_{i+1} = \sigma^2 + \rho^2 V_i.$$
+
+Only observed samples contribute a factor. As a gap grows, the prediction approaches the stationary law, and the samples on its two sides become nearly independent.
 
 ```qvr
 export record GaussianRow {mean : Real, value : D.Option[Real]}
@@ -83,7 +107,9 @@ export define gaussian_iid(rows : D.List[GaussianRow], sd : Real) : D.Result[O.P
 
 ## The series noise interface
 
-`SeriesNoise` separates the model's parameters from the observed residuals and the segment layout. `first[i]` starts a new stationary realization and `observed[i]` determines whether sample $i$ contributes a density. Callers use `valid` before scoring, and `Iid` can ignore segment starts because the residuals are independent.
+A regression model can be fit with any of these noise models, so it is useful to state what they have in common. A `SeriesNoise` module has a type of parameters, a check that the parameters are valid, and a log density for residuals given two masks: `observed[i]` says whether sample $i$ was recorded, and `first[i]` whether it starts a segment. A caller should check `valid` before computing a density.
+
+`Innovations` is a finer interface. It exposes the prediction error $r_i - m_i$ and its standard deviation $\sqrt{V_i}$ to a density that the caller supplies, which the Student model below uses.
 
 ```qvr
 export signature SeriesNoise
@@ -150,9 +176,23 @@ export module Ar1
 
 ## Higher-order and moving-average noise
 
-An autoregression of order $p$ carries the latest $p$ residuals as a state. Its companion transition $A$ has the autoregression coefficients in its first row and shifts the remaining coordinates by one position. The stationary state covariance $P$ solves $P=APA^\mathsf{T}+Q$, with $Q_{11}=\sigma^2$ and other entries zero. The scorer starts each segment at this covariance, observes the first state coordinate when a residual is present, and advances the full state even when a residual is absent.
+In an autoregression of order $p$, the residual depends on the last $p$ residuals,
 
-For ARMA(1,1), the two state coordinates are the latest residual and innovation. The AR and MA coefficients occupy the first row of the transition, and the same new innovation enters both coordinates. This gives stationary residual variance $\sigma^2(1+2\phi\theta+\theta^2)/(1-\phi^2)$ and covariance $\sigma^2$ between the residual and the latest innovation.
+$$r_i = \phi_1 r_{i-1} + \cdots + \phi_p r_{i-p} + \varepsilon_i.$$
+
+With missing samples, a prediction needs the joint uncertainty about all $p$ of them. Following [Jones (1980)](https://doi.org/10.1080/00401706.1980.10486171), we write the process as a linear state space model and score it with the [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter). The state $x_i = (r_i, \ldots, r_{i-p+1})$ evolves as $x_i = A x_{i-1} + \eta_i$, where
+
+$$A = \begin{pmatrix} \phi_1 & \phi_2 & \cdots & \phi_p\\ 1 & & & 0\\ & \ddots & & \vdots\\ & & 1 & 0 \end{pmatrix}$$
+
+and $\eta_i$ has covariance $Q$ with $Q_{11} = \sigma^2$ and zeros elsewhere. Each segment starts from the stationary covariance $P$, the solution of $P = A P A^{\mathsf T} + Q$. When sample $i$ is observed, the filter conditions on the first coordinate of the state. Otherwise it only advances.
+
+The coefficients must define a stationary process. `Ar.parameters` checks this with the recursion of [Barndorff-Nielsen and Schou (1973)](https://doi.org/10.1016/0047-259X(73)90030-4), which converts the coefficients to partial autocorrelations. The process is stationary exactly when all of them lie in $(-1, 1)$.
+
+The ARMA(1,1) process adds a multiple of the previous innovation,
+
+$$r_i = \phi\, r_{i-1} + \varepsilon_i + \theta\, \varepsilon_{i-1}.$$
+
+Here the state is $(r_i, \varepsilon_i)$. The stationary variance of the residual is $\sigma^2(1 + 2\phi\theta + \theta^2)/(1 - \phi^2)$, and its covariance with the current innovation is $\sigma^2$. An AR(1) process observed with independent measurement noise has the autocovariance of an ARMA(1,1) process, so this model suits slow fluctuations recorded by a noisy instrument.
 
 ```qvr
 family Filter : Type
@@ -288,7 +328,13 @@ export module Arma11
 
 ## Student innovations
 
-`Student(E)` uses the prediction errors and scales of its base model `E` and scores the standardized errors with independent Student densities. This defines the Student score for each given observation mask through the base model's triangular innovation transform. A sufficiently large degrees-of-freedom parameter approaches the base Gaussian score.
+Artifacts give recordings more extreme values than a normal law allows. `Student(E)` takes the prediction errors $e_i = r_i - m_i$ and scales $s_i = \sqrt{V_i}$ of a base model `E` and gives each standardized error a Student law with $\nu$ degrees of freedom,
+
+$$\log p(r) = \sum_{i\ \text{observed}} \big[\log t_\nu(e_i / s_i) - \log s_i\big].$$
+
+As $\nu$ grows, the score approaches that of the base model. For any fixed pattern of missing samples, the prediction errors are a triangular transformation of the residuals, so the score is a normalized density. For a fully observed AR(1) series, it is the density of the process with Student innovations, started from a Student law with the stationary scale. With missing samples, the predictions are still those of the Gaussian base model. Since sums of Student variables are not Student, the score of an incomplete series is then not the marginal of the score for a complete one.
+
+The scale $s_i$ is a scale parameter and not a standard deviation, which is $s_i \sqrt{\nu/(\nu - 2)}$ for $\nu > 2$.
 
 ```qvr
 define student_constant(df : Real) : Real !{} =
@@ -316,7 +362,7 @@ export module Student(E : Innovations)
 
 ## Tests
 
-For $\rho=1/2$ and $\sigma=1$, residuals $2$ and $1/2$ separated by a missing row have conditional means $0$ and $1/2$, and variances $4/3$ and $5/4$. The score is the sum of the two corresponding log densities.
+For $\rho = 1/2$ and $\sigma = 1$, take residuals $2$ and $1/2$ separated by a missing sample. The first has mean $0$ and the stationary variance $4/3$. The second is predicted from two steps before, with mean $\rho^2 \cdot 2 = 1/2$ and variance $1 + \rho^2 = 5/4$. Later tests check that the filter reproduces these scores for $p = 1$ and that AR(2) and ARMA(1,1) start from their stationary covariances.
 
 ```qvr
 define ar_mask() : Bool !{} =
@@ -408,3 +454,8 @@ define stationary_examples() : Bool !{} =
 test "AR two and ARMA one-one start from their stationary autocovariances" [numbers=float64] =
     expect stationary_examples()
 ```
+
+## References
+
+- Barndorff-Nielsen, O., & Schou, G. (1973). On the parametrization of autoregressive models by partial autocorrelations. *Journal of Multivariate Analysis*, 3(4), 408–419. [doi:10.1016/0047-259X(73)90030-4](https://doi.org/10.1016/0047-259X(73)90030-4)
+- Jones, R. H. (1980). Maximum likelihood fitting of ARMA models to time series with missing observations. *Technometrics*, 22(3), 389–395. [doi:10.1080/00401706.1980.10486171](https://doi.org/10.1080/00401706.1980.10486171)

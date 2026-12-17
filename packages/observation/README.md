@@ -1,8 +1,27 @@
 # Observation
 
-`observation` provides normalized mixtures over complete responses and a typed interface for scoring series residuals. It can be used with arrays from any recording, since observations and segment starts enter the series interface as Boolean masks.
+A model of a recording says how the data vary around its predictions as well as what the predictions are. `observation` provides likelihoods for this part of a model in [QVR](https://quivers.dev/reference/qvr/) programs. It scores series of correlated residuals, with missing samples and breaks in the recording, and it combines the likelihoods of alternative explanations of a whole response.
 
-- [Mixtures and problem types](observation.qvr.md)
-- [Series noise models](observation/series.qvr.md)
+Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose examples `qvr test` checks.
 
-Run the closed-form tests with `qvr test packages/observation` from the workspace root.
+## Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
+
+```sh
+python -m pip install 'quivers[layers]>=0.90'
+qvr add observation
+```
+
+## What the package provides
+
+| Module | Provides | Mathematical content |
+|---|---|---|
+| [`observation`](observation.qvr.md) | `mixture`, `Alternative`, `Problem` | normalized mixtures of whole responses, $\log p(y) = \log \sum_a e^{\omega_a + \ell_a} - \log \sum_a e^{\omega_a}$ |
+| [`observation.series`](observation/series.qvr.md) | `gaussian_ar1`, `Iid`, `Ar1`, `Ar`, `Arma11`, `Student`, `SeriesNoise` | stationary autoregressive and moving-average noise scored by one-step prediction; Student innovations |
+
+## Related packages
+
+[`convolution`](https://github.com/quivers-dev/timeseries/tree/main/packages/convolution) computes predicted responses, [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri) and [`electrophysiology`](https://github.com/quivers-dev/timeseries/tree/main/packages/electrophysiology) provide noise models for particular recordings, and [`chronometry`](https://github.com/quivers-dev/timeseries/tree/main/packages/chronometry) scores choices and durations.
+
+[MIT license](LICENSE) · [References](REFERENCES.md) · [Changelog](CHANGELOG.md)

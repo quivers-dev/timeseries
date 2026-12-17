@@ -1,3 +1,6 @@
 # References
 
-The mixture and Gaussian scoring implementations derive from `response_models` 0.1.0. The literate tests use normal densities and finite mixtures evaluated directly from the equations in the modules. [Released implementation](https://github.com/aaronstevenwhite/parser-linking/blob/0bd7cb77621116ded5a517a7471ad67082e7e4b9/packages/response_models/response_models/likelihood.qvr.md)
+- Barndorff-Nielsen, O., & Schou, G. (1973). On the parametrization of autoregressive models by partial autocorrelations. *Journal of Multivariate Analysis*, 3(4), 408–419. [doi:10.1016/0047-259X(73)90030-4](https://doi.org/10.1016/0047-259X(73)90030-4)
+  Cited in [`observation.series`](observation/series.qvr.md).
+- Jones, R. H. (1980). Maximum likelihood fitting of ARMA models to time series with missing observations. *Technometrics*, 22(3), 389–395. [doi:10.1080/00401706.1980.10486171](https://doi.org/10.1080/00401706.1980.10486171)
+  Cited in [`observation.series`](observation/series.qvr.md).
