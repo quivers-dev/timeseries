@@ -1,10 +1,14 @@
 # Rigid coordinate frames
 
-A location can be recorded in device, head, or anatomical coordinates.
-The type of a `Rigid` map names both frames, which determines which two
-maps can compose. Computationally the map acts on a column coordinate
-as $x\mapsto Rx+t$. For an orthogonal $R$, its inverse has rotation
-$R^\top$ and offset $-R^\top t$.
+The positions needed for a forward model are measured in different coordinate systems. Sensors are located relative to the recording device, electrodes and landmarks relative to the head, and sources relative to an anatomical image. Combining positions from two systems without converting them produces a lead field that is wrong but looks plausible. This module gives each transformation a type that names the systems it relates.
+
+A `Rigid(a, b)` consists of a rotation $R$ and an offset $t$ and takes a point in frame $a$ to frame $b$ by
+
+$$x \mapsto R x + t.$$
+
+The inverse of $(R, t)$ is $(R^{\mathsf T}, -R^{\mathsf T} t)$, and applying $(R_1, t_1)$ and then $(R_2, t_2)$ is applying $(R_2 R_1, R_2 t_1 + t_2)$. `compose` is defined only when the target of the first transformation is the source of the second, so a device position cannot be treated as an anatomical one without the transformation between them. The functions assume that $R$ is orthogonal, which the type does not check.
+
+A point itself is an array of three numbers without a frame. The orientation of a coil or a dipole is a direction, and it should be multiplied by $R$ without adding $t$.
 
 ```qvr
 export index Frame = Device | Head | MRI
@@ -34,6 +38,10 @@ export define compose[source : Frame, middle : Frame, target : Frame](
         (Rigid(r1, t1), Rigid(r2, t2)) =>
             return Rigid(matmul(r2, r1), matmul(r2, t1) + t2)
 ```
+
+## Example
+
+The test rotates by a quarter turn about the third axis and translates. Composing the transformation with its inverse gives a map from the device frame to itself, and that map returns a point to its position.
 
 ```qvr
 define inverse_fixture() : Bool !{} =

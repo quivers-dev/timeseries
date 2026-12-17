@@ -1,16 +1,14 @@
 # Noise in retained sensor coordinates
 
-A reference or projector can remove sensor directions. Let the columns of
-$U\in\mathbb R^{C\times K}$ form an orthonormal basis of the surviving range.
-The residual in that range is $Z=(Y-\widehat Y)U$. Under isotropic Gaussian
-noise of standard deviation $\sigma>0$, the log density with respect to
-Lebesgue measure on the retained coordinates is
-$-\lVert Z\rVert_F^2/(2\sigma^2)-TK\log(\sigma\sqrt{2\pi})$.
+Referencing a recording to the average of its channels, or projecting an artifact out of it, removes one or more directions from the space of sensor values. The noise in the processed recording then has a singular covariance matrix, and a Gaussian density over all of the channels does not exist. This module defines the density on the directions that remain.
 
-The input basis fixes the measure of the density. Callers construct $U$ from
-the same acquisition map that determines the observation, and provide the
-observation and prediction in that map's range. The coordinates can themselves
-be passed to a multivariate, autoregressive, or robust noise law.
+Let the columns of $U \in \mathbb{R}^{C \times K}$ be an orthonormal basis of those directions. The coordinates of the residual are $Z = (Y - \widehat{Y})\,U$, a matrix with $K < C$ columns. If the noise before processing is independent across channels with standard deviation $\sigma$, and the processing is an orthogonal projection, then the entries of $Z$ are also independent with standard deviation $\sigma$, and
+
+$$\log p(Z) = -\frac{\lVert Z \rVert_F^2}{2\sigma^2} - T K \log\!\big(\sigma \sqrt{2\pi}\big).$$
+
+Scoring the $C$ processed channels as though they were independent would instead count $TC$ observations where there are $TK$, and the estimate of $\sigma$ would be too small.
+
+Another orthonormal basis for the same directions gives the same density. The basis must span the range of the processing that was applied to the data, and the prediction must have been processed in the same way. [`eeg.reference`](https://github.com/quivers-dev/timeseries/blob/main/packages/eeg/eeg/reference.qvr.md) constructs $U$ for the average reference. `coordinates` returns the projected values for use with another noise law, such as one of the models in [`observation.series`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series.qvr.md).
 
 ```qvr
 export define coordinates[Time : Nat, Channel : Nat, Rank : Nat](
@@ -31,9 +29,9 @@ export define referenced_gaussian[Time : Nat, Channel : Nat, Rank : Nat](
     return sum(per_time)
 ```
 
-The two-channel average-reference range has the single unit basis vector
-$(1,-1)/\sqrt 2$. With a zero prediction and unit scale, observation $(1,-1)$
-has squared residual $2$ and log density $-1.9189385332046727$.
+## Example
+
+The average reference over two channels leaves the single direction $(1, -1)/\sqrt{2}$. The observation $(1, -1)$ has the coordinate $\sqrt{2}$, so with a zero prediction and $\sigma = 1$ its log density is $-1 - \log\sqrt{2\pi} \approx -1.9189$.
 
 ```qvr
 define reference_score() : Real !{} =

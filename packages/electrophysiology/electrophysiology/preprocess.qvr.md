@@ -1,17 +1,20 @@
 # Shared preprocessing of sensor models
 
-A linear preprocessing step must act on the observations, lead field, and
-noise together. A map $P$ that converts $C$ sensor coordinates to $K$
-reported coordinates sends a recording $Y$, a lead field $G$, and a
-sensor covariance $\Sigma$ to $YP$, $GP$, and $P^\top\Sigma P$.
-The same calculation serves a reference, a linear artifact projection, or
-a whitening map.
+A recording is rarely modeled as it was acquired. It is referenced, projected, or whitened first, and the model of the recording has to change in the same way. Comparing an average-referenced recording with predictions for unreferenced electrodes, for instance, introduces an error that no choice of source currents removes.
 
-A preprocessing history lists the stages in reverse application order.
-Each stage identifies the map by its name and its provenance digest.
-`pair` checks those identities when observations and geometry arrive
-separately. `apply` transports all three arrays and attaches the same
-stage to each history.
+## Transforming a measurement model
+
+Let a linear step map $C$ channels to $K$ channels by $P \in \mathbb{R}^{C \times K}$. If $Y = JG + E$, where the rows of $E$ have covariance $\Sigma$, then $YP = J(GP) + EP$, and the rows of $EP$ have covariance $P^{\mathsf T} \Sigma P$. The step thus acts on all three arrays,
+
+$$(Y,\ G,\ \Sigma) \mapsto (YP,\ GP,\ P^{\mathsf T} \Sigma P).$$
+
+`apply` computes this for any $P$, including a reference, a projection that removes an artifact, and a whitening map.
+
+## Recording what was done
+
+The recording and the geometry often come from different files, so a program cannot assume that the same steps were applied to both. Each thus carries a history of its steps, with the latest first. A `Stage` identifies a step by a name and by a digest of the map that was used. Two steps called "average" that were computed from different sets of electrodes have different digests.
+
+`pair` returns the recording and geometry together if their histories agree and `MismatchedHistory` otherwise, and `apply` makes the same check before it transforms them. `MissingStageIdentity` reports a step without a name or a digest.
 
 ```qvr
 import std.data as D
@@ -67,11 +70,9 @@ export define apply[Time : Nat, Source : Nat, Raw : Nat, Channel : Nat](
                 return D.Ok((samples, system))
 ```
 
-The difference of two channels with values $(3,5)$ gives $-2$.
-The same difference changes a lead-field row $(1,2)$ to $-1$ and a
-covariance with diagonal $(2,5)$ and off-diagonals $1$ to variance $5$.
-A matching stage name with a different digest does not establish a
-shared preprocessing map.
+## Example
+
+The difference of two channels takes the recording $(3, 5)$ to $-2$ and the lead field $(1, 2)$ to $-1$. With noise variances 2 and 5 and covariance 1, the variance of the difference is $2 + 5 - 2 = 5$. The test also checks that a step with the same name and another digest is refused.
 
 ```qvr
 define together() : Bool !{} =

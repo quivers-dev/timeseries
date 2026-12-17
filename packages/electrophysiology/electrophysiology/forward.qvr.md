@@ -1,13 +1,14 @@
 # Forward operators
 
-Let $J$ have one row per time point and one column per source, and let $F$ have
-one row per source and one column per raw sensor. A sensor map $R$ mixes the raw
-sensor values into the output channels. The prediction is $\widehat Y = JFR$.
-Two successive maps $R_1$ and $R_2$ compose by matrix multiplication in that order.
+The forward problem is to predict a recording from the currents that cause it. Maxwell's equations are linear in the currents, and at the frequencies of brain activity the field follows them without delay. The prediction at each time is thus a matrix product.
 
-The field stores the raw sensor axis separately from the output channel axis.
-This lets the same calculation express a square average reference, a bipolar
-montage with fewer output channels, or a magnetic sensor map.
+Let $J \in \mathbb{R}^{T \times S}$ give the current at each of $S$ sources over time, and let the lead field $F \in \mathbb{R}^{S \times N}$ give the response of each of $N$ raw sensors to a unit current at each source. The instrument or the analyst then combines the sensors into $C$ channels by a map $R \in \mathbb{R}^{N \times C}$. The predicted recording is
+
+$$\widehat{Y} = J F R.$$
+
+Time indexes rows throughout, so maps on sensors act on the right and compose from left to right: applying $R_1$ and then $R_2$ is applying $R_1 R_2$, which `compose` computes.
+
+A `Field` stores $F$ and $R$ separately, since the number of channels can differ from the number of sensors. A bipolar montage has fewer channels than electrodes, and a gradiometer combines several coils into one channel. `project` computes $JFR$, and `raw_project` computes $JF$.
 
 ```qvr
 export family Field[Source : Nat, Raw : Nat, Channel : Nat] : Type
@@ -32,10 +33,9 @@ export define raw_project[Time : Nat, Source : Nat, Channel : Nat](
     return matmul(currents, field)
 ```
 
-With an identity lead field, the current pair $(3,5)$ gives raw sensor values
-$(3,5)$. Applying the two-channel average reference gives $(-1,1)$. A pair of
-successive maps with different intermediate and output dimensions composes to
-the same result as applying each map to the raw signal.
+## Examples
+
+With the identity as the lead field, currents $(3, 5)$ give raw values $(3, 5)$, and the average reference over the two channels gives $(-1, 1)$. The second test composes a map from two sensors to three values with a map from three values to one, and compares the result with the value computed by hand, $-6$.
 
 ```qvr
 define reference_example() : Bool !{} =

@@ -1,12 +1,22 @@
 # Gaussian source reconstruction
 
-Let $F$ have a row per source and a column per channel. A source vector
-has zero prior mean and covariance $Q$. The measurement covariance is
-$V=F^\top QF+R$, with $R$ the noise covariance. The posterior mean of a
-source given measurement $y$ is $QFV^{-1}y$, and the posterior covariance
-is $Q-QFV^{-1}F^\top Q$. An isotropic $Q$ gives the Gaussian
-minimum-norm solution. Structured prior covariances can weight depth,
-orientations, or connected parts of the source space.
+The inverse problem is to estimate source currents from a recording. There are typically many more sources than channels, so infinitely many currents predict the same recording exactly, and an estimate must rest on further assumptions about the sources. This module computes the estimate under a Gaussian prior.
+
+Let a vector of currents $j$ have prior mean zero and covariance $Q$, and let the channels be $y = F^{\mathsf T} j + e$, where the noise $e$ has covariance $R$ and $F$ has a row for each source. The covariance of the recording and the posterior of the currents are
+
+$$
+\begin{aligned}
+V &= F^{\mathsf T} Q F + R,\\
+\mathbb{E}[j \mid y] &= Q F V^{-1} y,\\
+\operatorname{Cov}[j \mid y] &= Q - Q F V^{-1} F^{\mathsf T} Q.
+\end{aligned}
+$$
+
+These expressions require solving a system with as many equations as channels, not sources. When $Q$ is a multiple of the identity, the posterior mean is the regularized minimum-norm estimate ([Hämäläinen & Ilmoniemi, 1994](https://doi.org/10.1007/BF02512476)), the currents that minimize
+
+$$(y - F^{\mathsf T} j)^{\mathsf T} R^{-1} (y - F^{\mathsf T} j) + j^{\mathsf T} Q^{-1} j.$$
+
+Other choices of $Q$ can compensate for the weaker response of the sensors to deep sources or encode the expectation that neighboring sources are active together. The posterior covariance does not depend on $y$, so the precision of the estimate can be computed before any data are collected.
 
 ```qvr
 export define posterior_mean[Source : Nat, Channel : Nat](
@@ -26,8 +36,9 @@ export define posterior_covariance[Source : Nat, Channel : Nat](
     return source_prior - matmul(cross, solve(covariance, transpose(cross)))
 ```
 
-For one source and one channel, let $F=2$, $Q=R=1$ and $y=3$.
-The posterior mean is $6/5$ and the posterior variance is $1/5$.
+## Example
+
+For one source and one channel with $F = 2$ and $Q = R = 1$, we have $V = 5$. The observation $y = 3$ then gives posterior mean $2 \cdot 3/5 = 6/5$ and variance $1 - 4/5 = 1/5$.
 
 ```qvr
 define source_fixture() : Bool !{} =
@@ -38,3 +49,7 @@ define source_fixture() : Bool !{} =
 test "source reconstruction matches the scalar Gaussian posterior" [numbers=float64] =
     expect source_fixture()
 ```
+
+## References
+
+- Hämäläinen, M. S., & Ilmoniemi, R. J. (1994). Interpreting magnetic fields of the brain: Minimum norm estimates. *Medical & Biological Engineering & Computing*, 32(1), 35–42. [doi:10.1007/BF02512476](https://doi.org/10.1007/BF02512476)

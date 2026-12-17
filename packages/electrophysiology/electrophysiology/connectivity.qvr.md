@@ -1,13 +1,28 @@
 # Phase consistency
 
-Let $u_j=\exp(i\theta_j)$ be the phase-difference unit vectors across
-epochs. The phase locking value is $|\mathbb E_j[u_j]|$. Pairwise phase
-consistency averages the real inner product of each pair of distinct
-vectors. The identity
-$\sum_{j\ne k}u_j\overline{u_k}=|\sum_j u_j|^2-\sum_j|u_j|^2$
-computes the latter without storing the pairwise matrix. The phase lag
-index uses the signs of the imaginary cross-spectrum components. The
-weighted phase lag index uses their magnitudes as weights.
+Two brain signals are said to be phase-synchronized if the difference between their phases is consistent across repetitions of an event. This module computes four measures of that consistency. They differ in how they treat the number of epochs and in how they treat signals that share a source.
+
+Let $\theta_j$ be the phase difference in epoch $j$, for $j = 1, \ldots, n$, and let $u_j = e^{i\theta_j}$.
+
+## Consistency of phase differences
+
+The phase locking value ([Lachaux et al., 1999](https://doi.org/10.1002/%28SICI%291097-0193%281999%298:4%3C194::AID-HBM4%3E3.0.CO;2-C)) is the length of the mean of these unit vectors,
+
+$$\mathrm{PLV} = \Big| \frac{1}{n} \sum_j u_j \Big|.$$
+
+It is one when every difference is the same, but it is biased upward for small $n$. With a single epoch it is always one. The pairwise phase consistency ([Vinck et al., 2010](https://doi.org/10.1016/j.neuroimage.2010.01.073)) removes the bias by averaging the cosine of the angle between the vectors of each pair of distinct epochs,
+
+$$\mathrm{PPC} = \frac{1}{n(n-1)} \sum_{j \neq k} \operatorname{Re}\, u_j \overline{u_k} = \frac{n\,\mathrm{PLV}^2 - 1}{n - 1}.$$
+
+The second form follows from $\sum_{j \neq k} u_j \overline{u_k} = |\sum_j u_j|^2 - n$ and takes time linear in $n$. The expectation of PPC is the square of the PLV in the population, and its value in a sample can be negative. It requires at least two epochs.
+
+## Lagged synchronization
+
+Two sensors that record the same source have a phase difference of zero or $\pi$, since an electric or magnetic field reaches both at once. Measures that ignore such differences are thus less sensitive to the mixing of sources. Let $y_j$ be the imaginary part of the cross-spectrum in epoch $j$, which is zero when the phase difference is zero or $\pi$. The phase lag index ([Stam et al., 2007](https://doi.org/10.1002/hbm.20346)) uses its sign, and the weighted phase lag index ([Vinck et al., 2011](https://doi.org/10.1016/j.neuroimage.2011.01.055)) also uses its magnitude,
+
+$$\mathrm{PLI} = \Big| \frac{1}{n} \sum_j \operatorname{sign} y_j \Big|, \qquad \mathrm{wPLI} = \frac{\big| \sum_j y_j \big|}{\sum_j |y_j|}.$$
+
+With the weights, an epoch whose phase difference is near zero, and whose sign is thus easily changed by noise, contributes little. The wPLI is undefined when every $y_j$ is zero.
 
 ```qvr
 export define plv[Epoch : Nat](phase : Real[Fin Epoch]) : Real !{} =
@@ -28,10 +43,9 @@ export define wpli[Epoch : Nat](imaginary : Real[Fin Epoch]) : Real !{} =
     return abs(sum(imaginary)) / sum(abs(imaginary))
 ```
 
-Two phase differences, zero and $\pi/2$, have phase locking value
-$\sqrt{2}/2$ and mean off-diagonal phase consistency zero. Imaginary
-parts $(1,-1,2)$ give phase lag index $1/3$ and weighted phase lag
-index $1/2$.
+## Example
+
+The phase differences $0$ and $\pi/2$ have PLV $\sqrt{2}/2$ and PPC $0$, since the two vectors are orthogonal. Imaginary parts $(1, -1, 2)$ have PLI $1/3$ and wPLI $2/4$.
 
 ```qvr
 define phase_fixture() : Bool !{} =
@@ -44,3 +58,10 @@ define phase_fixture() : Bool !{} =
 test "phase and weighted lag measures have the closed-form values" [numbers=float64] =
     expect phase_fixture()
 ```
+
+## References
+
+- Lachaux, J.-P., Rodriguez, E., Martinerie, J., & Varela, F. J. (1999). Measuring phase synchrony in brain signals. *Human Brain Mapping*, 8(4), 194–208. [doi:10.1002/(SICI)1097-0193(1999)8:4<194::AID-HBM4>3.0.CO;2-C](https://doi.org/10.1002/%28SICI%291097-0193%281999%298:4%3C194::AID-HBM4%3E3.0.CO;2-C)
+- Stam, C. J., Nolte, G., & Daffertshofer, A. (2007). Phase lag index: Assessment of functional connectivity from multi channel EEG and MEG with diminished bias from common sources. *Human Brain Mapping*, 28(11), 1178–1193. [doi:10.1002/hbm.20346](https://doi.org/10.1002/hbm.20346)
+- Vinck, M., Oostenveld, R., van Wingerden, M., Battaglia, F., & Pennartz, C. M. A. (2011). An improved index of phase-synchronization for electrophysiological data in the presence of volume-conduction, noise and sample-size bias. *NeuroImage*, 55(4), 1548–1565. [doi:10.1016/j.neuroimage.2011.01.055](https://doi.org/10.1016/j.neuroimage.2011.01.055)
+- Vinck, M., van Wingerden, M., Womelsdorf, T., Fries, P., & Pennartz, C. M. A. (2010). The pairwise phase consistency: A bias-free measure of rhythmic neuronal synchronization. *NeuroImage*, 51(1), 112–122. [doi:10.1016/j.neuroimage.2010.01.073](https://doi.org/10.1016/j.neuroimage.2010.01.073)
