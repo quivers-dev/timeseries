@@ -1,4 +1,7 @@
-# The vascular interfaces
+---
+title: "The vascular interfaces"
+description: "Signatures for interchangeable coupling, balloon, and readout parts, the shared baseline constants, and the composed vascular model."
+---
 
 This module states what each part of a [vascular model](../vascular.qvr.md) must provide, so that one part can be replaced without changing the others.
 

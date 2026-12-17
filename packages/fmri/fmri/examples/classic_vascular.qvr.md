@@ -1,4 +1,7 @@
-# A classic vascular response
+---
+title: "A classic vascular response"
+description: "Assembles the Friston balloon model from vascular parts, checks its resting and steady states, and derives its linear response function."
+---
 
 This example builds the hemodynamic model of [Friston et al. (2000)](https://doi.org/10.1006/nimg.2000.0630) from the parts in [`fmri.vascular`](../vascular.qvr.md): a vasodilatory signal, the balloon, and the classic BOLD readout. It then derives a response function from the model.
 

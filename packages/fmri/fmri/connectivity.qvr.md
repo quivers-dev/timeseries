@@ -1,4 +1,7 @@
-# Regional covariance and cross-spectra
+---
+title: "Regional covariance and cross-spectra"
+description: "Covariance implied by a structural equation model, beta-series correlations across trials, and recorded cross-spectra that include regional vascular gains."
+---
 
 Regions of the brain do not act independently, and models of their relations differ in what they take a relation to be: an effect of one region on another, a correlation between their responses, or a coupling between their dynamics. This module gives the covariance or spectrum that each of the three predicts or measures.
 

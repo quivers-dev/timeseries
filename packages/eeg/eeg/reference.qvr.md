@@ -1,4 +1,7 @@
-# Electrode references
+---
+title: "Electrode references"
+description: "Average, common, and bipolar reference matrices for EEG channels, with an orthonormal Helmert basis for average-referenced data."
+---
 
 Only differences of electric potential can be measured, so every EEG channel is defined relative to a reference. A change of reference is a linear map. If $v$ is a row of electrode potentials, the channels are $vR$, and each column of $R$ sums to zero, so that a potential common to all electrodes has no effect.
 

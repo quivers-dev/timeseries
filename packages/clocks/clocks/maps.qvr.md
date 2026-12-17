@@ -1,4 +1,7 @@
-# Clock maps
+---
+title: "Clock maps"
+description: "Checked affine and piecewise affine maps between metric clocks in one run, which can be evaluated, inverted, and composed."
+---
 
 A *clock map* converts readings of one metric clock into readings of another within one run. All of the maps in this module are strictly increasing, so they preserve the order of events, and they can be inverted and composed.
 

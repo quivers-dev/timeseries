@@ -1,4 +1,7 @@
-# The SPM12 response
+---
+title: "The SPM12 response"
+description: "Sets the SPM12 double-gamma parameters and checks the response, its integral, and its onset and dispersion columns."
+---
 
 The default hemodynamic response in SPM12 is a [double-gamma function](../response.qvr.md#the-double-gamma-response) with delays of 6 and 16 seconds, dispersions of 1 second, and a ratio of 6 ([`spm_hrf.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_hrf.m)):
 

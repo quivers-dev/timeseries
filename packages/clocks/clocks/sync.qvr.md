@@ -1,4 +1,7 @@
-# Clock synchronization
+---
+title: "Clock synchronization"
+description: "Estimates a clock map from shared events by least squares or repeated medians, or from recorded offsets and drift."
+---
 
 Two clocks in one run are related by events that both of them record, such as a trigger pulse that the presentation computer sends and the amplifier receives. This module estimates a [clock map](maps.qvr.md) from such *synchronization pairs* $(x_i, y_i)$, where $x_i$ and $y_i$ are the source and target readings of event $i$, and constructs one from a recorded offset and drift.
 

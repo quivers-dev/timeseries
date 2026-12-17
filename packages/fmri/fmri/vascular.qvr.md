@@ -1,4 +1,7 @@
-# Composing the vascular model
+---
+title: "Composing the vascular model"
+description: "Combines a chosen coupling, balloon, and readout into one vascular model with checked rates and a linearization at rest."
+---
 
 Neural activity changes the fMRI signal through several physiological steps. It increases blood flow, the flow expands the veins and changes how much deoxygenated blood they hold, and that blood alters the magnetic resonance signal. Models of the steps have been proposed and revised separately, so this module lets each be chosen separately and composes them.
 

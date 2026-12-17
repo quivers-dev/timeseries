@@ -1,4 +1,7 @@
-# Scores of recorded durations
+---
+title: "Scores of recorded durations"
+description: "The log likelihood of an exact, censored, or missing duration under any latency law, with shortcuts for log-normal times."
+---
 
 This module gives the log likelihood of a [recorded
 duration](../chronometry.qvr.md#recorded-durations) under a latency law. Let

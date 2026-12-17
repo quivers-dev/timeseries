@@ -1,4 +1,7 @@
-# Flow-inducing coupling
+---
+title: "Flow-inducing coupling"
+description: "Neural drive sets blood flow through a decaying vasodilatory signal opposed by feedback, with the system's derivatives at rest."
+---
 
 Neural activity does not change blood flow instantly. In the model of [Friston et al. (2000)](https://doi.org/10.1006/nimg.2000.0630), it produces a vasodilatory signal $s$ that drives flow, decays, and is opposed by a feedback that restores flow to its resting level.
 

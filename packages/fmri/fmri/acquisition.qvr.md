@@ -1,4 +1,7 @@
-# Scan times
+---
+title: "Scan times"
+description: "Times of volumes, slices, and microtime bins from a start and repetition time, including the acquisition left after dropping volumes."
+---
 
 A scanner measures the brain one volume at a time, and within a volume, most sequences measure slices or groups of slices at different times. A prediction should be evaluated at the time of each measurement, since a response can change appreciably over a volume that takes two seconds.
 

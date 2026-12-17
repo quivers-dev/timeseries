@@ -1,4 +1,7 @@
-# Choice scores
+---
+title: "Choice scores"
+description: "Log probabilities of a choice among a varying number of logit-weighted alternatives, with numerically stable Bernoulli-logit scores for binary outcomes."
+---
 
 This module scores a choice among the alternatives offered on a trial. If the
 alternatives have logits $\eta_1, \ldots, \eta_K$, then the log probability of

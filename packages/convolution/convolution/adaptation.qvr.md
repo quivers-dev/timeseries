@@ -1,4 +1,7 @@
-# History-dependent amplitude
+---
+title: "History-dependent amplitude"
+description: "Divides each event's amplitude by the weighted drive of earlier events, so that responses can adapt before they are encoded."
+---
 
 The response to a stimulus is often smaller when similar stimuli came shortly before it. A linear model with fixed amplitudes cannot represent this, since in such a model the response to an event does not depend on other events. This module reduces each event's amplitude according to the events before it, after which the reduced amplitudes can be [encoded](encode.qvr.md) as usual.
 

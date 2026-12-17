@@ -1,4 +1,7 @@
-# Phase consistency
+---
+title: "Phase consistency"
+description: "Phase locking value, pairwise phase consistency, and the phase lag index with its weighted form, computed across epochs."
+---
 
 Two brain signals are said to be phase-synchronized if the difference between their phases is consistent across repetitions of an event. This module computes four measures of that consistency. They differ in how they treat the number of epochs and in how they treat signals that share a source.
 

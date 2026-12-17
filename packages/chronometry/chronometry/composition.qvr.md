@@ -1,4 +1,7 @@
-# Composing latency laws
+---
+title: "Composing latency laws"
+description: "Functors that delay any latency law, condition it on a selection window, or mix it with a lapse law."
+---
 
 Models of response times usually add to a decision process some account of
 everything else: the time to perceive and to move, the experimenter's cutoffs,

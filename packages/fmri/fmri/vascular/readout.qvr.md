@@ -1,4 +1,7 @@
-# Signal readouts
+---
+title: "Signal readouts"
+description: "Classic and echo-time-dependent BOLD readouts of venous volume and deoxyhemoglobin, plus a perfusion signal for arterial spin labeling."
+---
 
 The last step of a vascular model predicts the measured signal from the state of the veins. This module gives two versions of the blood oxygenation level dependent (BOLD) signal and a signal for perfusion imaging.
 

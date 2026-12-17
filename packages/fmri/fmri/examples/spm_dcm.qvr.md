@@ -1,4 +1,7 @@
-# Dynamic causal models for fMRI
+---
+title: "Dynamic causal models for fMRI"
+description: "States the SPM12 neural equations and connection priors for one-state DCM, pairing modulated regional dynamics with a revised vascular model."
+---
 
 Dynamic causal modeling (DCM; [Friston et al., 2003](https://doi.org/10.1016/S1053-8119(03)00202-7)) estimates how regions influence one another and how an experiment changes those influences. It couples a differential equation for neural activity to a vascular model in each region. This example states the equations and priors of the model with one neural state per region, as implemented in revision 7771 of SPM12.
 

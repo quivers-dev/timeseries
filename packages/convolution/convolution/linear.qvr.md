@@ -1,4 +1,7 @@
-# Linear-system responses
+---
+title: "Linear-system responses"
+description: "Impulse responses and their integrals for linear dynamics over a set of named state components, without inverting the dynamics matrix."
+---
 
 Models of physiology tend to have states with names, such as blood flow and
 volume, and a program is easier to check when its arrays are indexed by those

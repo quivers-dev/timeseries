@@ -1,4 +1,7 @@
-# Design columns and contrast efficiency
+---
+title: "Design columns and contrast efficiency"
+description: "Normalizes, modulates, and orthogonalizes convolved regressors, builds single-trial and PPI columns, and computes a design's efficiency for a contrast."
+---
 
 A design matrix states what a regression assumes about a recording: each row is a volume, and each column the predicted time course of one effect. This module provides operations on columns that have already been convolved with a [response](response.qvr.md), and it computes how precisely a design estimates a contrast.
 

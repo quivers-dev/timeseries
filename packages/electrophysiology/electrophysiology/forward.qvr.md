@@ -1,4 +1,7 @@
-# Forward operators
+---
+title: "Forward operators"
+description: "Predicts a recording from source currents through a lead field and a sensor-to-channel map, and composes successive sensor maps."
+---
 
 The forward problem is to predict a recording from the currents that cause it. Maxwell's equations are linear in the currents, and at the frequencies of brain activity the field follows them without delay. The prediction at each time is thus a matrix product.
 

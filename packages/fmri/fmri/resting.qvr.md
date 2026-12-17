@@ -1,4 +1,7 @@
-# Band amplitude in a regularly sampled series
+---
+title: "Band amplitude in a regularly sampled series"
+description: "Mean amplitude and fractional amplitude of slow fluctuations in a frequency band, as in ALFF and fALFF for resting-state fMRI."
+---
 
 In recordings made at rest, there are no events to regress on, and one property of interest is the strength of slow fluctuations. This module measures the amplitude of a series in a frequency band, along with the fraction that the band contributes to the amplitude at all frequencies ([Zou et al., 2008](https://doi.org/10.1016/j.jneumeth.2008.04.012)).
 

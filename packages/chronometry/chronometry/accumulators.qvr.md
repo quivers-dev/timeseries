@@ -1,4 +1,7 @@
-# Accumulator models of choice and latency
+---
+title: "Accumulator models of choice and latency"
+description: "Scores a choice and its latency under the Wiener diffusion model or a race of linear ballistic accumulators."
+---
 
 Accumulator models explain a choice and its latency by one process: evidence
 accumulates until it reaches a boundary, which determines the response, and the

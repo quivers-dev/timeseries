@@ -1,4 +1,7 @@
-# Lag bases
+---
+title: "Lag bases"
+description: "Response kernels with their integrals for linear event models, from FIR and tent bases to B-splines and linear systems."
+---
 
 The response to an event usually lasts longer than the event and overlaps the responses to its neighbors. Linear models of such responses describe the signal at time $t$ as a sum over events, each contributing according to the time that has passed since it occurred. The function from that *lag* to the contribution is a response kernel, and when its shape is unknown, it is estimated as a weighted sum of fixed kernels. This module defines such sets of kernels, which we refer to as *lag bases*.
 

@@ -1,4 +1,7 @@
-# Spherical spline montages
+---
+title: "Spherical spline montages"
+description: "Spherical spline weights for interpolating failed electrodes and for the reference-free surface Laplacian and current source density."
+---
 
 Electrodes sample the potential at a limited number of sites. Estimating it elsewhere serves two purposes: replacing a channel that failed during a recording, and computing the surface Laplacian, a spatial derivative that does not depend on the reference. This module does both with the spherical splines of [Perrin et al. (1989)](https://doi.org/10.1016/0013-4694(89)90180-6).
 

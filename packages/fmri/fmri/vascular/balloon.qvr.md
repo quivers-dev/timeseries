@@ -1,4 +1,7 @@
-# Venous volume and deoxyhemoglobin
+---
+title: "Venous volume and deoxyhemoglobin"
+description: "Implements the Buxton balloon model of venous volume and deoxyhemoglobin driven by blood inflow, along with its derivatives at rest."
+---
 
 In the balloon model of [Buxton et al. (1998)](https://doi.org/10.1002/mrm.1910390602), the veins that drain a region expand as blood flows in, and the signal depends on how much deoxyhemoglobin they contain. This explains the initial rise and later undershoot of the signal: flow brings in more oxygen than is extracted, while volume returns to baseline more slowly than flow.
 

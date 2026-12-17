@@ -1,4 +1,7 @@
-# Noise in retained sensor coordinates
+---
+title: "Noise in retained sensor coordinates"
+description: "A Gaussian log density for referenced or projected recordings, evaluated on an orthonormal basis of the directions that remain."
+---
 
 Referencing a recording to the average of its channels, or projecting an artifact out of it, removes one or more directions from the space of sensor values. The noise in the processed recording then has a singular covariance matrix, and a Gaussian density over all of the channels does not exist. This module defines the density on the directions that remain.
 

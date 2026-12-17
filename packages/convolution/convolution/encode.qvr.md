@@ -1,4 +1,7 @@
-# Event and interval encoding
+---
+title: "Event and interval encoding"
+description: "Computes the predictors of a linear response model at sample times from impulses, held values, event tables, or history-dependent kernels."
+---
 
 This module computes the predictors of a linear response model from timed inputs. Words and fixations fall at irregular times, while the signal is sampled at regular ones, and the predictors are the link between the two. They are computed at the exact event times, without first rounding events to samples, as in the continuous-time approach of [Shain and Schuler (2021)](https://doi.org/10.1016/j.cognition.2021.104735).
 

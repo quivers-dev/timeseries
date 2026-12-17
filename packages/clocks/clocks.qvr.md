@@ -1,4 +1,7 @@
-# Clock domains and runs
+---
+title: "Clock domains and runs"
+description: "Typed metric and ordinal clocks, each tied to one run, so that readings from different time bases cannot be mixed."
+---
 
 An experiment usually involves several clocks. The display records when each word appeared, the amplifier records samples, and the scanner records volumes, and a reading of one of these clocks means nothing on another until the two have been related. This module gives each clock a type and a run, so that times from different clocks, or from different uses of the same clock, cannot be combined by accident.
 

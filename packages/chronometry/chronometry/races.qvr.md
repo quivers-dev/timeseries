@@ -1,4 +1,7 @@
-# Independent latency races
+---
+title: "Independent latency races"
+description: "Joint scores of the winning response and its time, or of a deadline, for a race of independent clocks."
+---
 
 In a race model, each possible response has its own clock, and the first clock
 to finish determines both the response and its latency. The model thus gives a

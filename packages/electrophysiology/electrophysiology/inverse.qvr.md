@@ -1,4 +1,7 @@
-# Gaussian source reconstruction
+---
+title: "Gaussian source reconstruction"
+description: "Posterior mean and covariance of source currents under a Gaussian prior, including the regularized minimum-norm estimate."
+---
 
 The inverse problem is to estimate source currents from a recording. There are typically many more sources than channels, so infinitely many currents predict the same recording exactly, and an estimate must rest on further assumptions about the sources. This module computes the estimate under a Gaussian prior.
 

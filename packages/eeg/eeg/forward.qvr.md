@@ -1,4 +1,7 @@
-# Electrode forward operators
+---
+title: "Electrode forward operators"
+description: "Lead fields of a current dipole in an unbounded medium or an insulating sphere, paired with an electrode reference."
+---
 
 The forward model for EEG predicts the potential at each electrode from the currents in the brain. This module combines a lead field with a [reference](reference.qvr.md), and it computes lead fields for two conductors whose potentials have closed forms.
 

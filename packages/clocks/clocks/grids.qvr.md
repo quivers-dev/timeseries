@@ -1,4 +1,7 @@
-# Sampling grids and ordinal placements
+---
+title: "Sampling grids and ordinal placements"
+description: "Constant-rate sampling grids with exact rational rates, nearest-sample lookup, and subgrid tests, plus tables placing ordinal ticks at metric times."
+---
 
 This module gives two ways of assigning times to integers. A *grid* assigns them at a constant rate, as an amplifier or a scanner does. A *placement* assigns them from a table, as when each word of a sentence has its own onset.
 

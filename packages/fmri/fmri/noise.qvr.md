@@ -1,4 +1,7 @@
-# Autoregressive noise with independent measurement error
+---
+title: "Autoregressive noise with independent measurement error"
+description: "Scores fMRI residuals under AR(1) plus white noise via the equivalent ARMA(1,1) process, and whitens any noise covariance."
+---
 
 Noise in fMRI has at least two sources. Slow drifts and physiological fluctuations are correlated from one volume to the next, while thermal noise in the scanner is not. A first-order autoregression alone cannot represent their sum, since it forces the correlation to decay geometrically from lag zero ([Purdon & Weisskoff, 1998](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)). This module scores a series under the sum.
 

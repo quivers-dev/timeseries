@@ -1,4 +1,7 @@
-# Regression on recorded volumes
+---
+title: "Regression on recorded volumes"
+description: "Linear, separable, and multi-echo means for the fMRI general linear model, scored under any series noise model, including held-out volumes."
+---
 
 In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module gives the mean of such a model and scores recorded volumes under any [series noise model](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series.qvr.md).
 

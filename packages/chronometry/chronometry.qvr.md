@@ -1,4 +1,7 @@
-# Durations and latency laws
+---
+title: "Durations and latency laws"
+description: "Defines records of exact, censored, and missing response latencies, their censoring codes, and the interface every latency law implements."
+---
 
 An experiment does not always record when a response happened. A trial may end
 at a deadline before the participant responds, in which case we know only that

@@ -1,4 +1,7 @@
-# Latency laws
+---
+title: "Latency laws"
+description: "Log-normal, ex-Gaussian, Wald, gamma, and Weibull distributions of response times, each packaged as an instance of the latency-law interface."
+---
 
 Distributions of response times are skewed to the right, and several families
 describe them well. This module gives five as instances of the [`LatencyLaw`

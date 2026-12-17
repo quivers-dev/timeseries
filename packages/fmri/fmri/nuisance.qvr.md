@@ -1,4 +1,7 @@
-# Nuisance regressors
+---
+title: "Nuisance regressors"
+description: "Discrete cosine drift columns, expanded head-motion regressors, spike columns for discarded volumes, and cardiac phase for physiological correction."
+---
 
 Some of the variance in an fMRI series has nothing to do with the experiment: the scanner drifts, the head moves, and the heart beats. A regression can account for such effects by including columns that represent them. This module constructs the usual ones.
 

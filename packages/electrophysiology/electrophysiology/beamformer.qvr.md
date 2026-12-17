@@ -1,4 +1,7 @@
-# Unit-gain beamformers
+---
+title: "Unit-gain beamformers"
+description: "LCMV weights from a channel covariance and DICS weights from a cross-spectral matrix, for estimating activity at one source location."
+---
 
 A beamformer estimates the activity at one location by a weighted sum of the channels, with weights that pass activity from that location and suppress everything else. Unlike the estimates in [`inverse`](inverse.qvr.md), it needs no model of the other sources, since their effect is measured by the covariance of the recording.
 

@@ -1,4 +1,7 @@
-# Rigid coordinate frames
+---
+title: "Rigid coordinate frames"
+description: "Rigid transformations typed by their device, head, or MRI frames, with application, inversion, and composition checked by frame."
+---
 
 The positions needed for a forward model are measured in different coordinate systems. Sensors are located relative to the recording device, electrodes and landmarks relative to the head, and sources relative to an anatomical image. Combining positions from two systems without converting them produces a lead field that is wrong but looks plausible. This module gives each transformation a type that names the systems it relates.
 

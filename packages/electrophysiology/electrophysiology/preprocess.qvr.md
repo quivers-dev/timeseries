@@ -1,4 +1,7 @@
-# Shared preprocessing of sensor models
+---
+title: "Shared preprocessing of sensor models"
+description: "Applies one linear step to a recording, its lead field, and its noise covariance, refusing pairs whose processing histories differ."
+---
 
 A recording is rarely modeled as it was acquired. It is referenced, projected, or whitened first, and the model of the recording has to change in the same way. Comparing an average-referenced recording with predictions for unreferenced electrodes, for instance, introduces an error that no choice of source currents removes.
 

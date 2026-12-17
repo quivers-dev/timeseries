@@ -1,4 +1,7 @@
-# Electrophysiology
+---
+title: "Electrophysiology"
+description: "The linear measurement model shared by electric and magnetic brain recordings: forward projection, noise scoring, and joint preprocessing."
+---
 
 Electric and magnetic recordings of the brain share a linear measurement model. Currents at a set of sources give rise to a signal at each sensor, the instrument combines the sensors into channels, and noise is added. Let $J$ hold the currents, with a row for each time and a column for each source. The recording $Y$, with a row for each time and a column for each channel, is
 
