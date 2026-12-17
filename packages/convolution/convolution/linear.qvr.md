@@ -1,17 +1,25 @@
 # Linear-system responses
 
-Let $A$ generate the state dynamics, $b$ be the drive vector, and $c$
-be the readout vector. The impulse response at nonnegative lag is
-$h(\ell)=c^\top\exp(A\ell)b$. The upper-right block of the matrix
-exponential
+Models of physiology tend to have states with names, such as blood flow and
+volume, and a program is easier to check when its arrays are indexed by those
+names. This module computes the [response of a linear
+system](../convolution.qvr.md#responses-of-linear-systems) over any such set
+of components.
 
-$$
-\exp\!\left(\ell\begin{pmatrix}A&b\\0&0\end{pmatrix}\right)
-$$
+For dynamics $\dot x = A x + b\,u(t)$ and readout $c$, `impulse` returns
 
-gives $\int_0^\ell\exp(At)b\,dt$. Appending one coordinate to the
-state axis implements the integral without requiring an invertible
-generator.
+$$h(\ell) = c^{\mathsf T} e^{A\ell}\,b, \qquad \ell \geq 0,$$
+
+and `antiderivative` returns $H(\ell) = \int_0^\ell h(u)\,\mathrm{d}u$. The
+integral is read from the exponential of $A$ extended by one coordinate for
+the input,
+
+$$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right)
+= \begin{pmatrix} e^{A\ell} & \int_0^\ell e^{Au} b\,\mathrm{d}u\\ 0 & 1 \end{pmatrix},$$
+
+and so does not require $A$ to be invertible. The module is parameterized by
+the set of components. A model supplies its own, as
+[`fmri.vascular`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/fmri/vascular.qvr.md) does.
 
 ```qvr
 export signature StateAxis
@@ -58,10 +66,10 @@ export module LinearResponse(Axis : StateAxis)
 
 ## Tests
 
-A scalar decay rate of two with unit net drive and readout gives
-$h(1)=e^{-2}$ and $H(1)=(1-e^{-2})/2$. The same response arises on a
-named two-component axis when both states have the same decay rate
-and their readout-weighted drives sum to one.
+With one component that decays at rate 2, and with $b = c = 1$, we have
+$h(1) = e^{-2}$ and $H(1) = (1 - e^{-2})/2$. A system with two named
+components has the same response when both decay at that rate and
+$c^{\mathsf T} b = 1$.
 
 ```qvr
 module Named : StateAxis

@@ -1,10 +1,20 @@
 # Lag bases
 
-A lag basis represents a family of response kernels $h_c(\ell)$, each indexed by the lag $\ell$ from an entry to a prediction time. The basis stores both the kernels and their integrals $H_c(\ell)=\int_{-\infty}^{\ell}h_c(u)\,du$, so the same object describes responses to events and to values held over intervals. We first define the checked basis constructor, then give built-in bases and operations that compose them.
+The response to an event usually lasts longer than the event and overlaps the responses to its neighbors. Linear models of such responses describe the signal at time $t$ as a sum over events, each contributing according to the time that has passed since it occurred. The function from that *lag* to the contribution is a response kernel, and when its shape is unknown, it is estimated as a weighted sum of fixed kernels. This module defines such sets of kernels, which we refer to as *lag bases*.
 
-## Bounds and integrals
+A lag basis with $K$ components consists of kernels $h_1, \ldots, h_K$, their integrals
 
-`basis` checks $H_c(\ell_{\min})=0$ and compares a centered difference of $H_c$ with $h_c$ at the specified interior checkpoints. The bounds enclose the support of the kernels, and the upper bound may be infinite for a causal kernel with a tail. A custom basis should give checkpoints on every smooth piece whose derivative it needs to check.
+$$H_c(\ell) = \int_{-\infty}^{\ell} h_c(u)\,\mathrm{d}u,$$
+
+and bounds $[\ell_{\min}, \ell_{\max}]$ outside which every kernel is zero. The integrals are stored along with the kernels because the two describe different inputs. An event with amplitude $v$ at time $u$ contributes $v\,h_c(t - u)$ at time $t$, while an input held at $v$ over $[a, b)$ contributes
+
+$$\int_a^b v\,h_c(t - u)\,\mathrm{d}u = v\,\big[H_c(t - a) - H_c(t - b)\big].$$
+
+[`convolution.encode`](convolution/encode.qvr.md) computes both. All lags are in seconds.
+
+## Constructing a basis
+
+`basis` builds a lag basis from a pair of functions and checks that they belong together. It requires $H_c(\ell_{\min}) = 0$, and at each of a list of checkpoints it compares the centered difference $[H_c(\ell + \epsilon) - H_c(\ell - \epsilon)]/2\epsilon$ with $h_c(\ell)$. The check is only as good as the checkpoints, so a kernel defined in pieces should have one in each. The upper bound may be infinite, as for a kernel with an exponential tail.
 
 ```qvr
 import std.data as D
@@ -56,7 +66,13 @@ export define basis[K : Nat, m : Nat](
 
 ## Triangles, boxes, and evenly spaced bases
 
-A triangular kernel rises linearly from zero to one over $[0,p]$ and falls to zero over $[p,e]$. Its integral is piecewise quadratic and equals $e/2$ at the end of support. A box takes value one on $[a,b)$ and has integral $\min(b-a,\max(0,\ell-a))$.
+The simplest kernels are piecewise linear or constant. A triangle with peak $p$ and end $e$ is
+
+$$h(\ell) = \max\!\left(0,\ \min\!\left(\frac{\ell}{p},\ \frac{e - \ell}{e - p}\right)\right),$$
+
+whose integral reaches $e/2$. A box on $[a, b)$ is one inside the interval and zero outside it, and its integral is $\min(b, \max(a, \ell)) - a$.
+
+Two bases are built from copies of these at even spacing. `tents` places triangles of half-width $w$ at $\ell_0, \ell_0 + w, \ldots$, so that weighted sums of them interpolate linearly between the weights. `fir` places adjacent boxes, so that each weight is the response within one bin of lags. The second is the finite impulse response basis, which makes no assumption about shape beyond the width of the bins.
 
 ```qvr
 export define triangle_value(peak : Real, end : Real, lag : Real) : Real !{} =
@@ -148,7 +164,13 @@ where
 
 ## Causal densities and composition
 
-The Erlang basis is the gamma density of integer shape $k$ and scale $\theta$, whose integral is the regularized incomplete gamma function $P(k,\ell/\theta)$. Scaling multiplies both the kernel and its integral, delaying shifts both, and stacking concatenates the components in their original order.
+A gamma density rises from zero and decays with an exponential tail, a common shape for a response that is delayed and spread out. `erlang` gives the density with integer shape $k$ and scale $\theta$,
+
+$$h(\ell) = \frac{\ell^{k-1} e^{-\ell/\theta}}{\theta^k\,(k-1)!}, \qquad H(\ell) = P(k, \ell/\theta), \qquad \ell \geq 0,$$
+
+where $P$ is the [regularized incomplete gamma function](https://en.wikipedia.org/wiki/Incomplete_gamma_function). It is the density of the sum of $k$ independent exponential delays with mean $\theta$.
+
+Three operations build new bases from old ones. `scaled` multiplies the kernels and integrals by a constant, `delayed` shifts them along the lag axis, and `stack` combines a basis with $A$ components and one with $B$ into one with $A + B$, in that order.
 
 ```qvr
 export define erlang_value(shape : Int, scale : Real, lag : Real) : Real !{} =
@@ -225,9 +247,17 @@ where
         source.integrals(lag - shift)
 ```
 
-## Fourier, tabulated, and state-space bases
+## Fourier bases
 
-The Fourier basis orders its components as the constant followed by sine and cosine pairs at positive integer frequencies. A Hann taper multiplies each component by half of one minus the first cosine. The product formulas express each tapered harmonic as a sum of three ordinary harmonics, which gives its integral on arbitrary intervals. A tabulated kernel linearly interpolates consecutive values and integrates the resulting trapezoids, including the partial trapezoid up to the current lag.
+On a window of duration $d$, `fourier` gives the constant function followed by pairs of sines and cosines,
+
+$$1,\ \sin(\omega_1 \ell),\ \cos(\omega_1 \ell),\ \sin(\omega_2 \ell),\ \cos(\omega_2 \ell),\ \ldots, \qquad \omega_j = \frac{2\pi j}{d}.$$
+
+A response that begins and ends at zero is better described with a taper. `hann_fourier` multiplies every component by the [Hann window](https://en.wikipedia.org/wiki/Hann_function) $\tfrac12(1 - \cos \omega_1 \ell)$. By the product formulas, a tapered harmonic is a sum of harmonics, as in
+
+$$\tfrac12(1 - \cos \omega_1 \ell)\,\sin \omega_j \ell = \tfrac12 \sin \omega_j \ell - \tfrac14\big(\sin \omega_{j-1} \ell + \sin \omega_{j+1} \ell\big),$$
+
+and likewise for the cosines, so its integral is a sum of the integrals of the untapered ones.
 
 ```qvr
 define frequency(component : Int, duration : Real) : Real !{} =
@@ -300,7 +330,13 @@ where
     define integrals(lag : Real) : Real[Fin K] !{} =
         let indices = for k : Fin K. k
         traverse(indices, k -> hann_integral(k, duration, lag))
+```
 
+## Tabulated kernels
+
+`tabulated` takes a kernel measured or computed elsewhere as a table of lags and heights. Between two lags the kernel is linear, and its integral is the sum of the trapezoids up to $\ell$, with a partial trapezoid at the end. Outside the table the kernel is zero.
+
+```qvr
 define finite_array[m : Nat](values : Real[Fin m]) : Bool !{} =
     let bound <- Math.inf()
     fold(values, true, valid -> value -> valid && value < bound && value > -bound)
@@ -361,7 +397,17 @@ where
 
 ## B-splines
 
-The Cox–de Boor recursion obtains a degree-$p$ component by combining two adjacent degree-$(p-1)$ components, giving a zero contribution to either term whose knot interval has zero width. To integrate component $i$, we append copies of the final knot, evaluate the degree-$(p+1)$ basis, and sum its tail starting at $i$. The integral is this tail times $(t_{i+p+1}-t_i)/(p+1)$, the total area of the component. One copy per original knot provides enough right-end knots for every admitted degree.
+Spline bases describe smooth responses of unknown shape with few components. For a nondecreasing sequence of knots $t_0 \leq t_1 \leq \cdots \leq t_{m-1}$, the B-splines of degree $p$ are defined by the recursion of [de Boor (1972)](https://doi.org/10.1016/0021-9045(72)90080-9). The components of degree zero are the indicators $B_{i,0}(\ell) = [t_i \leq \ell < t_{i+1}]$, and
+
+$$B_{i,p}(\ell) = \frac{\ell - t_i}{t_{i+p} - t_i}\,B_{i,p-1}(\ell) + \frac{t_{i+p+1} - \ell}{t_{i+p+1} - t_{i+1}}\,B_{i+1,p-1}(\ell),$$
+
+where a term whose denominator is zero is dropped. There are $K = m - p - 1$ components. Component $i$ is zero outside $[t_i, t_{i+p+1}]$, so each weight affects the response only locally.
+
+The integral of a B-spline is a sum of B-splines of one higher degree:
+
+$$\int_{-\infty}^{\ell} B_{i,p}(u)\,\mathrm{d}u = \frac{t_{i+p+1} - t_i}{p + 1} \sum_{j \geq i} B_{j,p+1}(\ell).$$
+
+The sum requires components beyond the last knot, which the implementation obtains by repeating that knot.
 
 ```qvr
 define spline_start[m : Nat](knots : Real[Fin m], lag : Real, i : Int) : Real !{} =
@@ -445,7 +491,17 @@ where
         traverse(indices, i -> spline_area(knots, raised, degree, lag, i))
 ```
 
-For a linear system with transition generator $A$, input vector $b$, and readout $c$, the response at a nonnegative lag is $c^\mathsf{T}\exp(A\ell)b$. The integral uses the upper-right column of the exponential of the block matrix with first row of blocks $(A,b)$ and lower row zero, a construction that also applies when $A$ is singular.
+## Responses of linear systems
+
+A kernel can also be derived from a model of the process that produces the response. Let a state $x \in \mathbb{R}^d$ evolve as $\dot x = A x + b\,u(t)$ for an input $u$, and let the signal be $c^{\mathsf T} x$. The response to a unit impulse is
+
+$$h(\ell) = c^{\mathsf T} e^{A\ell}\, b, \qquad \ell \geq 0.$$
+
+Its integral is $c^{\mathsf T} A^{-1}(e^{A\ell} - I)\,b$ when $A$ is invertible. The method of [Van Loan (1978)](https://doi.org/10.1109/TAC.1978.1101743) avoids the inverse, which need not exist, by reading the integral from one larger exponential:
+
+$$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right) = \begin{pmatrix} e^{A\ell} & \int_0^\ell e^{Au} b\,\mathrm{d}u\\ 0 & 1 \end{pmatrix}.$$
+
+Here the state has numbered components. [`convolution.linear`](convolution/linear.qvr.md) gives the same response for a state whose components are named.
 
 ```qvr
 export define linear_system_value[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], c : Real[Fin d], lag : Real) : Real !{} =
@@ -500,7 +556,7 @@ where
 
 ## Tests
 
-The closed-form cases check the triangular peak, the partition formed by adjacent tents, the cubic spline on uniform knots, and the accumulated response of the tabulated and causal kernels. Each derivative check uses five lags away from the constructor's discontinuities.
+The tests compare the bases with values that can be worked out by hand. The triangle's integral is half the length of its support, and adjacent tents sum to one between their peaks. A cubic B-spline on integer knots takes the values $2/3$ at its center and $1/6$ one knot away. The derivative test passes nine of the bases back through `basis`, with checkpoints that avoid the jumps of the boxes.
 
 ```qvr
 define derivatives[K : Nat](made : D.Result[Problem, Basis[K]], checkpoints : Real[Fin 5]) : Bool !{} =
@@ -609,10 +665,7 @@ test "stacking retains scaled and delayed kernel components in order" [numbers=f
     expect composed_example()
 ```
 
-
-A full cycle integrates the taper to half the duration. Its product with
-the first cosine integrates to minus one quarter of the duration. The
-first sine and the higher harmonics have integral zero over the cycle.
+Over the whole window, the Hann taper integrates to $d/2$ and its product with the first cosine to $-d/4$. Its products with the first sine and with the second sine and cosine integrate to zero.
 
 ```qvr
 define hann_fixture() : Bool !{} =
@@ -629,3 +682,8 @@ define hann_fixture() : Bool !{} =
 test "Hann-tapered harmonics give the integrated first cosine and constant" [numbers=float64] =
     expect hann_fixture()
 ```
+
+## References
+
+- de Boor, C. (1972). On calculating with B-splines. *Journal of Approximation Theory*, 6(1), 50–62. [doi:10.1016/0021-9045(72)90080-9](https://doi.org/10.1016/0021-9045(72)90080-9)
+- Van Loan, C. F. (1978). Computing integrals involving the matrix exponential. *IEEE Transactions on Automatic Control*, 23(3), 395–404. [doi:10.1109/TAC.1978.1101743](https://doi.org/10.1109/TAC.1978.1101743)

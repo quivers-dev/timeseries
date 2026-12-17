@@ -1,8 +1,18 @@
 # Event and interval encoding
 
-An event with value $v$ at time $u$ contributes $v h_c(t-u)$ to component $c$ at the prediction time $t$. A held value on $[a,b)$ contributes $v[H_c(t-a)-H_c(t-b)]$, which integrates the response over the full interval. Clock units are converted to seconds before either kernel is evaluated, and the stream and prediction grid must describe the same metric clock.
+This module computes the predictors of a linear response model from timed inputs. Words and fixations fall at irregular times, while the signal is sampled at regular ones, and the predictors are the link between the two. They are computed at the exact event times, without first rounding events to samples, as in the continuous-time approach of [Shain and Schuler (2021)](https://doi.org/10.1016/j.cognition.2021.104735).
 
-The encoder builds a balanced tree over consecutive stream entries. Each branch records the earliest start and latest end in its subtree. A query skips branches whose lag bounds lie outside the basis support. Time-ordered events within the window form a contiguous range, so the work per query grows with the number of events in that range and logarithmically with the stream length. Contributions retain the order of the input stream.
+Let $h_c$ be the kernels of a [lag basis](../convolution.qvr.md) and $H_c$ their integrals. For events with amplitudes $v_i$ at times $u_i$, and for values $v_i$ held over $[a_i, b_i)$, the predictors at time $t$ are
+
+$$Z_{tc} = \sum_i v_i\, h_c(t - u_i)
+\qquad\text{and}\qquad
+Z_{tc} = \sum_i v_i\,\big[H_c(t - a_i) - H_c(t - b_i)\big].$$
+
+A response with weights $\beta_c$ on the components is then $\sum_c \beta_c Z_{tc}$. The stream and the prediction times must be on the same clock, and differences of times are converted to seconds before a kernel is evaluated.
+
+Only entries whose lags fall within the bounds of the basis contribute, and for a long recording these are few. The encoder stores the entries in a balanced tree whose branches record the earliest start and the latest end beneath them, and it skips a branch that lies outside the bounds. For entries in order of time, the work at each prediction time is thus proportional to the number of entries that contribute, plus a term that grows with the logarithm of the length of the stream.
+
+## Encoding a stream
 
 ```qvr
 import clocks as C
@@ -186,7 +196,7 @@ export define encode[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x : Predi
 
 ## Event tables
 
-An event table holds ordered arrays on one metric clock. `PointRows` stores timestamps and amplitudes. `HeldRows` stores starts, stops, and amplitudes. In both constructors the arrays share one event extent, and the table carries the same optional recording extent as a stream. `encode_table` checks the table and query clock before evaluating the basis in floating point. A point at a support endpoint contributes there, while a held interval must overlap the support with positive length. Each query accumulates contributions in the order of the stored events. To validate a real column, the encoder reduces the difference of the column with itself. Each finite entry contributes zero, and any nonfinite entry makes the result NaN.
+When events are already stored as arrays, converting them to a list of entries is unnecessary. `EventTable` holds them as columns, with times and amplitudes for events and with starts, stops, and amplitudes for held values. `encode_table` computes the same predictors as `encode`, performs the same checks, and reports the same problem when an input has several.
 
 ```qvr
 export family EventTable[C0 : Type, e : Nat] : Type
@@ -296,7 +306,7 @@ export define encode_table[C0 : Type, e : Nat, n : Nat, K : Nat](basis : Cv.Basi
 
 ## Design arrays
 
-`design` arranges the encoded predictors as an array whose axes are prediction time, predictor, and basis component. Its predictor extent must equal the length of the input list.
+A model usually has several inputs, such as word length, frequency, and surprisal. `design` encodes a list of $p$ inputs with one basis and returns an array $Z_{tjc}$ over prediction times, inputs, and components. Events and held values may be mixed in the list.
 
 ```qvr
 define design_columns[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], xs : D.List[Predictor[C0]], at : G.Times[C0, n]) : D.Result[Cv.Problem, D.List[Real[Fin n, Fin K]]] !{} =
@@ -344,9 +354,13 @@ export define design[C0 : Type, n : Nat, p : Nat, K : Nat](basis : Cv.Basis[K], 
 
 ## History-dependent kernels
 
-`history_points` generalizes impulse encoding by giving a response function the current event, its strictly earlier events in reverse stream order, and the lag at the prediction time. This represents a contextual prediction $Z_{tc}=\sum_{i:t_i\le t}g_c(e_i,\mathcal H_i,t-t_i)$, wherein $g_c$ computes the complete contribution of an event, including its value or mark. An event at the query time contributes at zero lag. Coincident events share the same history.
+In the models above, each event contributes independently of the others. `history_points` removes this restriction. For an event $e_i$ at $t_i$, let $\mathcal{H}_i = \{e_j : t_j < t_i\}$ be the events strictly before it. The prediction is
 
-Histories inherit the payload type of the stream, so a response can read marks as well as times. The lag is in seconds. The history list retains the stream's time units, and `seconds_per_unit` gives the conversion for a response that compares two entries in that list.
+$$Z_{tc} = \sum_{i\,:\,t_i \leq t} g_c(e_i,\ \mathcal{H}_i,\ t - t_i),$$
+
+where the function $g_c$ is supplied by the caller and returns the whole contribution of an event. The earlier model is the special case $g_c(e_i, \mathcal{H}_i, \ell) = v_i h_c(\ell)$. With access to $\mathcal{H}_i$, the response to a word can also depend on how many words preceded it or how recently they came.
+
+Events at the same time have the same history and do not appear in each other's. The history lists the most recent event first when the stream is in order of time. The lag is in seconds, but the times of the events in the history are in the units of the clock, and `seconds_per_unit` converts differences between them.
 
 ```qvr
 export family History[P : Type] : Type = {event : T.Timed[P](T.Point), earlier : D.List[T.Timed[P](T.Point)], lag : Real, seconds_per_unit : Real}
@@ -447,7 +461,7 @@ export define history_points[P : Type, C0 : Type, n : Nat, K : Nat](x : T.Stream
 
 ## Tests
 
-An impulse of magnitude two at one second reaches the triangular kernel's peak at 1.5 seconds. A unit-height box applied to a value of two held from one to two seconds gives responses of zero, one, and 1.5 at the prediction times in the fixture. The same held input under the triangle gives 0.5 at 1.5 seconds, one at two seconds, and zero at three seconds.
+The first test uses a triangle that peaks at 0.5 s and ends at 1 s. An event of amplitude 2 at 1 s gives a prediction of 2 at 1.5 s. A value of 2 held from 1 s to 2 s gives 0.5 at 1.5 s, 1 at 2 s, and 0 at 3 s. The last test checks that a kernel that ignores its history gives the same predictors as `encode_points`, and that the history of an event excludes events at the same time.
 
 ```qvr
 family Acquisition : Type
@@ -660,3 +674,7 @@ define history_examples() : Bool !{} =
 test "a fixed history kernel reduces exactly and marked history ignores coincident and future events" [numbers=float64] =
     expect history_examples()
 ```
+
+## References
+
+- Shain, C., & Schuler, W. (2021). Continuous-time deconvolutional regression for psycholinguistic modeling. *Cognition*, 215, 104735. [doi:10.1016/j.cognition.2021.104735](https://doi.org/10.1016/j.cognition.2021.104735)

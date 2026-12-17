@@ -1,7 +1,14 @@
 # Conditioning predictions
 
-A prediction and the series it explains must undergo the same recorded conditioning. The causal finite impulse response filter at sample $i$ is $\sum_j b_j x_{i-j}$, where terms crossing a segment start contribute zero. The zero-phase version applies the causal filter forward and then backward within each segment.
-The segmented filter stops accumulating taps at each segment start. Applying its transpose to the causal result gives the backward pass.
+Recordings are usually filtered before they are analyzed, and the filter changes the response that a model has to explain. If a recording has been high-pass filtered, for instance, then a slow predicted response will not match it unless the prediction is filtered as well. This module applies to a prediction the operations that a [series](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/timecourse/series.qvr.md) records for its data.
+
+## Filters within segments
+
+A causal finite impulse response filter with taps $b_0, \ldots, b_{q-1}$ gives
+
+$$y_i = \sum_{\substack{0 \leq j < q\\ i - j \geq s(i)}} b_j\, x_{i-j},$$
+
+where $s(i)$ is the first row of the segment that contains row $i$. The restriction keeps a filter from mixing the data on two sides of a break. If $F$ is the matrix of this operation, then the zero-phase version returns $F^{\mathsf T} F x$. Within a segment this amounts to filtering forward and then backward, so that the delays of the two passes cancel.
 
 ```qvr
 import clocks as C
@@ -23,7 +30,7 @@ export define filtered[n : Nat, q : Nat](taps : Real[Fin q], phase : S.Phase, x 
 
 ## Recorded operations
 
-`conditioned` applies recorded filters in their original order. The prediction is already evaluated on the reference grid, so a recorded clock shift requires no modification to its values. A resampling operation requires the original signal and a reproducible method, and `conditioned` reports `Unreproducible` when it encounters one.
+`conditioned` applies the steps recorded for a series to a prediction at the same times, in their original order. A shift of the clock has already been taken into account when the prediction was evaluated at those times, so it leaves the values alone. Resampling cannot be repeated, since it would require the prediction on the original grid, and `conditioned` then returns `Unreproducible`. An analysis can avoid this by predicting the signal at its original rate and reducing the rate of both.
 
 ```qvr
 define valid_taps(taps : D.List[Real]) : Bool !{} =
@@ -80,7 +87,13 @@ export define conditioned[C0 : Type, n : Nat, k : Nat](reference : S.Series[C0, 
     case reference
         S.Series(_, _, _, first, steps) =>
             apply_steps[n, k](steps, prediction, first)
+```
 
+## Examples
+
+The first test filters three samples with the taps $(0.5, 0.5)$, with and without a restart at the third. Later tests check that channels and segments are filtered independently, that a nonfinite sample does not cross a segment boundary, and that an unknown resampling step is refused.
+
+```qvr
 define causal_examples() : Bool !{} =
     let no_restart <- filtered[3, 2]([0.5, 0.5], S.Causal, [2.0, 4.0, 6.0], [true, false, false])
     let restarted <- filtered[3, 2]([0.5, 0.5], S.Causal, [2.0, 4.0, 6.0], [true, false, true])

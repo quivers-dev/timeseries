@@ -1,10 +1,18 @@
 # History-dependent amplitude
 
-`recovery` modifies an event's amplitude according to past drive. For event $i$, source $s$, history matrix $H$, and gain $g$, the adjusted amplitude equals
+The response to a stimulus is often smaller when similar stimuli came shortly before it. A linear model with fixed amplitudes cannot represent this, since in such a model the response to an event does not depend on other events. This module reduces each event's amplitude according to the events before it, after which the reduced amplitudes can be [encoded](encode.qvr.md) as usual.
 
-$$a'_{is}=\frac{a_{is}}{1+g\sum_j H_{ij}|d_{js}|}.$$
+Let $a_{is}$ be the amplitude of event $i$ at source $s$ and $d_{js}$ the drive that event $j$ delivered to that source. `recovery` returns
 
-`causal_history` evaluates a lag weight only when $t_j<t_i$, assigning weight zero to coincident and future events. This lets the same attenuation rule apply to multiple channels with a common event history.
+$$a'_{is} = \frac{a_{is}}{1 + g \sum_j W_{ij}\,|d_{js}|},$$
+
+where $g \geq 0$ sets the strength of adaptation and $W_{ij}$ is the weight of event $j$ in the history of event $i$. With $g = 0$ the amplitudes are unchanged. The drive is separate from the amplitude, so that the quantity that causes adaptation need not be the one that is adapted.
+
+`causal_history` builds $W$ from the event times and a function $w$ of lag,
+
+$$W_{ij} = \begin{cases} w(t_i - t_j) & t_j < t_i\\ 0 & \text{otherwise,}\end{cases}$$
+
+so that neither an event itself nor one that coincides with it enters its history. With $w(\ell) = e^{-\ell/\tau}$, for instance, adaptation wears off with time constant $\tau$. The same $W$ serves every source.
 
 ```qvr
 import convolution as Cv
@@ -26,7 +34,13 @@ where
             weight(lag)
         else
             return 0.0
+```
 
+## Examples
+
+In the first example, the second event follows a drive of magnitude 2 with weight 0.5. At a gain of 0.5, its amplitude of 3 is divided by 1.5.
+
+```qvr
 define recovery_example() : Bool !{} =
     let scaled <- recovery[2, 1]([[1.0], [3.0]], [[-2.0], [3.0]], [[0.0, 0.0], [0.5, 0.0]], 0.5)
     return scaled[0, 0] == 1.0 && scaled[1, 0] == 2.0
