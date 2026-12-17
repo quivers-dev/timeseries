@@ -5,5 +5,7 @@ modeling measurements from events, intervals, and continuous predictors.
 The [module index](fmri.qvr.md) links the formulas, definitions, and
 executable examples.
 
-[Dynamic causal models](fmri/dcm.qvr.md) pair a regional neural network
-with a vascular model and give the corresponding SPM12 matrix priors.
+[Vascular composition](fmri/vascular.qvr.md) connects coupling,
+venous dynamics, and signal readout. The [SPM12 example](fmri/examples/spm_dcm.qvr.md)
+combines a regional neural network with one vascular model and its
+matrix priors.

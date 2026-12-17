@@ -1,0 +1,173 @@
+# A classic vascular response
+
+This example composes flow-inducing coupling, a venous balloon, and
+the classic signal readout. It uses signal, flow, volume, and
+deoxyhemoglobin order for the four coordinates.
+
+```qvr
+import std.data as D
+import fmri.vascular as Model
+import fmri.vascular.interfaces as V
+import fmri.response as Response
+import fmri.vascular.coupling as CouplingModel
+import fmri.vascular.balloon as BalloonModel
+import fmri.vascular.readout as ReadoutModel
+
+module ClassicParts = Model.Compose(CouplingModel.FlowInducing, BalloonModel.Windkessel, ReadoutModel.ClassicReadout)
+
+module Classic : V.VascularModel
+    export object Component : {signal, flow, volume, deoxy}
+    export family Parameters : Type = ClassicParts.Parameters
+    family PartComponent : Type = ClassicParts.Component
+
+    define to_parts(state : Real[Component]) : Real[PartComponent] !{} =
+        let order : Int[PartComponent] = [0, 1, 2, 3]
+        return gather(state, order, axis=0)
+
+    define from_parts(state : Real[PartComponent]) : Real[Component] !{} =
+        let order : Int[Component] = [0, 1, 2, 3]
+        return gather(state, order, axis=0)
+
+    export define valid(p : Parameters) : Bool !{} =
+        ClassicParts.valid(p)
+
+    export define rest(p : Parameters) : Real[Component] !{} =
+        let state <- ClassicParts.rest(p)
+        from_parts(state)
+
+    export define rates(p : Parameters, x : Real[Component], drive : Real) : D.Result[V.VascularProblem, Real[Component]] !{} =
+        let state <- to_parts(x)
+        let result <- ClassicParts.rates(p, state, drive)
+        case result
+            D.Ok(value) =>
+                let rate <- from_parts(value)
+                return D.Ok(rate)
+            D.Err(problem) =>
+                return D.Err(problem)
+
+    export define readout(p : Parameters, x : Real[Component]) : D.Result[V.VascularProblem, Real] !{} =
+        let state <- to_parts(x)
+        ClassicParts.readout(p, state)
+
+    export define linearization(p : Parameters) : V.Linearization[Component] !{} =
+        let m <- ClassicParts.linearization(p)
+        let column_order : Int[PartComponent, Component] = [[0, 1, 2, 3], [0, 1, 2, 3], [0, 1, 2, 3], [0, 1, 2, 3]]
+        let row_order : Int[Component, Component] = [[0, 0, 0, 0], [1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3]]
+        let columns = gather(m.dynamics, column_order, axis=1)
+        let dynamics = gather(columns, row_order, axis=0)
+        let drive <- from_parts(m.drive)
+        let readout <- from_parts(m.readout)
+        return {dynamics = dynamics, drive = drive, readout = readout}
+
+    export define linearize(p : Parameters) : D.Result[V.VascularProblem, V.Linearization[Component]] !{} =
+        let valid_parameters <- ClassicParts.valid(p)
+        if valid_parameters then
+            let m <- linearization(p)
+            return D.Ok(m)
+        else
+            return D.Err(V.InvalidParameters)
+
+
+define classic_parameters() : Classic.Parameters !{} =
+    let baseline : V.Baseline = {extraction = 0.34, resting_volume = 0.02}
+    let coupling : CouplingModel.FlowInducing.Parameters = {efficacy = 1.0, signal_decay = 1.54, feedback = 2.46}
+    let balloon : BalloonModel.Windkessel.Parameters = {transit = 0.98, stiffness = 0.33}
+    return {baseline = baseline, coupling = coupling, balloon = balloon, readout = unit}
+
+```
+
+## Tests
+
+The classic model has zero derivatives and zero BOLD signal at rest.
+At a constant drive of $u=0.1$ its steady state has
+$f=1+\epsilon\tau_f u$, $v=f^\alpha$, and $q=vE(f)/E_0$. Both tests check
+the composed equations. A third example perturbs inflow and volume by
+$10^{-6}$ to check the corresponding columns of the Jacobian.
+
+```qvr
+define matches_rates(
+    measured : D.Result[V.VascularProblem, Real[Classic.Component]],
+    expected : Real[Classic.Component], tolerance : Real,
+) : Bool !{} =
+    let valid <- D.is_ok(measured)
+    let optional <- D.result_to_option(measured)
+    let actual <- D.option_get_or(optional, expected)
+    let magnitude = sum(abs(actual - expected))
+    return valid && magnitude < tolerance
+
+define matches_signal(measured : D.Result[V.VascularProblem, Real], expected : Real) : Bool !{} =
+    let valid <- D.is_ok(measured)
+    let optional <- D.result_to_option(measured)
+    let actual <- D.option_get_or(optional, expected)
+    let error = abs(actual - expected)
+    return valid && error < 1e-12
+
+define resting_example() : Bool !{} =
+    let p <- classic_parameters()
+    let x <- Classic.rest(p)
+    let rates <- Classic.rates(p, x, 0.0)
+    let signal <- Classic.readout(p, x)
+    let m <- Classic.linearization(p)
+    let checked <- Classic.linearize(p)
+    let valid <- D.is_ok(checked)
+    let shifted <- Classic.readout(p, [0.0, 1.0, 1.0, 1.01])
+    let displacement : Real[Classic.Component] = [0.0, 0.0, 0.0, 0.01]
+    let rates_match <- matches_rates(rates, [0.0, 0.0, 0.0, 0.0], 1e-12)
+    let rest_matches <- matches_signal(signal, 0.0)
+    let shift_matches <- matches_signal(shifted, sum(m.readout * displacement))
+    return valid && rates_match && rest_matches && shift_matches
+
+define steady_example() : Bool !{} =
+    let p <- classic_parameters()
+    let flow = 1.0 + p.coupling.efficacy * p.coupling.feedback * 0.1
+    let volume = exp(p.balloon.stiffness * log(flow))
+    let extraction = 1.0 - exp(log(1.0 - p.baseline.extraction) / flow)
+    let slopes <- Classic.rates(p, [0.0, flow, volume, volume * extraction / p.baseline.extraction], 0.1)
+    let correct <- matches_rates(slopes, [0.0, 0.0, 0.0, 0.0], 1e-12)
+    return correct
+
+define jacobian_example() : Bool !{} =
+    let p <- classic_parameters()
+    let delta = 1e-6
+    let m <- Classic.linearization(p)
+    let by_inflow <- Classic.rates(p, [0.0, 1.0 + delta, 1.0, 1.0], 0.0)
+    let by_volume <- Classic.rates(p, [0.0, 1.0, 1.0 + delta, 1.0], 0.0)
+    let driven <- Classic.rates(p, [0.0, 1.0, 1.0, 1.0], 1.0)
+    let inflow : Real[Classic.Component] = [0.0, delta, 0.0, 0.0]
+    let volume : Real[Classic.Component] = [0.0, 0.0, delta, 0.0]
+    let inflow_matches <- matches_rates(by_inflow, matmul(m.dynamics, inflow), 1e-9)
+    let volume_matches <- matches_rates(by_volume, matmul(m.dynamics, volume), 1e-9)
+    let drive_matches <- matches_rates(driven, m.drive, 1e-12)
+    return inflow_matches && volume_matches && drive_matches
+
+test "rest and constant drive give the stated steady states" [numbers=float64] =
+    expect resting_example()
+    expect steady_example()
+
+test "the classic linearization agrees with the rate derivatives" [numbers=float64] =
+    expect jacobian_example()
+```
+
+At the classic vascular parameters, the integral at 60 seconds agrees
+with the steady gain $-c^\top A^{-1}b$, approximately $0.12738170068792845$.
+The central difference of the integrated response at five seconds also
+agrees with its impulse response to within $10^{-8}$.
+
+```qvr
+module ClassicBasis = Response.Linearized(Classic)
+
+define classic_response_example() : Bool !{} =
+    let p <- classic_parameters()
+    let linearization <- Classic.linearization(p)
+    let integrated <- ClassicBasis.integrals(p, 60.0)
+    let left <- ClassicBasis.integrals(p, 4.9999)
+    let right <- ClassicBasis.integrals(p, 5.0001)
+    let value <- ClassicBasis.values(p, 5.0)
+    let gain = -sum(linearization.readout * solve(linearization.dynamics, linearization.drive))
+    let difference = (sum(right) - sum(left)) / 0.0002
+    return abs(sum(integrated) - gain) < 1e-6 && abs(gain - 0.12738170068792845) < 1e-12 && abs(difference - sum(value)) < 1e-8
+
+test "the vascular impulse integral has the stated steady gain" [numbers=float64] =
+    expect classic_response_example()
+```
+

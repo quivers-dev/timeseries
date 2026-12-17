@@ -17,33 +17,32 @@ modulation can act on self-inhibition through the same log scale.
 
 ```qvr
 import fmri.vascular as V
+import neurodynamics.dynamics as Dynamics
 import fmri.vascular.coupling as Coupling
 import fmri.vascular.balloon as Balloon
 import fmri.vascular.readout as Readout
 
-export family Connections[Region : Nat, Input : Nat] : Type = {intrinsic : Real[Fin Region, Fin Region], input_gain : Real[Fin Input, Fin Region, Fin Region], drive : Real[Fin Region, Fin Input], state_gain : Real[Fin Region, Fin Region, Fin Region]}
+family Connections[Region : Nat, Input : Nat] : Type = {intrinsic : Real[Fin Region, Fin Region], input_gain : Real[Fin Input, Fin Region, Fin Region], drive : Real[Fin Region, Fin Input], state_gain : Real[Fin Region, Fin Region, Fin Region]}
 
-export define effective_matrix[Region : Nat, Input : Nat](
+define effective_matrix[Region : Nat, Input : Nat](
     p : Connections[Region, Input], state : Real[Fin Region], input : Real[Fin Input],
 ) : Real[Fin Region, Fin Region] !{} =
-    let from_input = for i : Fin Region, j : Fin Region. sum(for k : Fin Input. input[k] * p.input_gain[k, i, j])
-    let from_state = for i : Fin Region, j : Fin Region. sum(for k : Fin Region. state[k] * p.state_gain[k, i, j])
-    let raw = p.intrinsic + from_input + from_state
+    let raw <- Dynamics.modulated_matrix[Region, Input](state, input, p.intrinsic, p.input_gain, p.state_gain)
     return for i : Fin Region, j : Fin Region. select(i == j, -0.5 * exp(raw[i, j]), raw[i, j])
 
-export define neural_rates[Region : Nat, Input : Nat](
+define neural_rates[Region : Nat, Input : Nat](
     p : Connections[Region, Input], state : Real[Fin Region], input : Real[Fin Input],
 ) : Real[Fin Region] !{} =
     let matrix <- effective_matrix[Region, Input](p, state, input)
     return matmul(matrix, state) + matmul(p.drive, input) / 16.0
 
-export module RegionalVascular = V.Compose(Coupling.FlowInducing, Balloon.Windkessel, Readout.RevisedReadout)
+module RegionalVascular = V.Compose(Coupling.FlowInducing, Balloon.Windkessel, Readout.RevisedReadout)
 
-export define vascular_parameters(log_decay : Real, log_transit : Real, log_signal_ratio : Real) : RegionalVascular.Parameters !{} =
+define vascular_parameters(log_decay : Real, log_transit : Real, log_signal_ratio : Real) : RegionalVascular.Parameters !{} =
     let baseline : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
     let coupling : Coupling.FlowInducing.Parameters = {efficacy = 1.0, signal_decay = 1.0 / (0.64 * exp(log_decay)), feedback = 1.0 / 0.32}
     let balloon : Balloon.Windkessel.Parameters = {transit = 2.0 * exp(log_transit), stiffness = 0.32}
-    let readout <- Readout.spm_revised_1_5_tesla(exp(log_signal_ratio))
+    let readout : Readout.RevisedReadout.Parameters = {echo_time = 0.04, ratio = exp(log_signal_ratio), relaxation_slope = 25.0, frequency_offset = 40.3}
     return {baseline = baseline, coupling = coupling, balloon = balloon, readout = readout}
 ```
 
@@ -69,16 +68,16 @@ least two, because SPM12 treats a scalar as a vector of mode parameters.
 [SPM12 prior equations](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_dcm_fmri_priors.m)
 
 ```qvr
-export family ConnectionMask[Region : Nat, Input : Nat] : Type = {intrinsic : Bool[Fin Region, Fin Region], input_gain : Bool[Fin Input, Fin Region, Fin Region], drive : Bool[Fin Region, Fin Input], state_gain : Bool[Fin Region, Fin Region, Fin Region]}
+family ConnectionMask[Region : Nat, Input : Nat] : Type = {intrinsic : Bool[Fin Region, Fin Region], input_gain : Bool[Fin Input, Fin Region, Fin Region], drive : Bool[Fin Region, Fin Input], state_gain : Bool[Fin Region, Fin Region, Fin Region]}
 
-export family Parameters[Region : Nat, Input : Nat] : Type = {connections : Connections[Region, Input], log_transit : Real[Fin Region], log_decay : Real, log_signal_ratio : Real}
+family Parameters[Region : Nat, Input : Nat] : Type = {connections : Connections[Region, Input], log_transit : Real[Fin Region], log_decay : Real, log_signal_ratio : Real}
 
-export family PriorMoments[Region : Nat, Input : Nat] : Type = {mean : Parameters[Region, Input], variance : Parameters[Region, Input]}
+family PriorMoments[Region : Nat, Input : Nat] : Type = {mean : Parameters[Region, Input], variance : Parameters[Region, Input]}
 
-export define spm_default_log_precision() : Real !{} =
+define spm_default_log_precision() : Real !{} =
     return log(64.0)
 
-export define spm_matrix_priors[Region : Nat, Input : Nat](
+define spm_matrix_priors[Region : Nat, Input : Nat](
     mask : ConnectionMask[Region, Input], log_precision : Real,
 ) : PriorMoments[Region, Input] !{} =
     let included = for i : Fin Region, j : Fin Region. real(i != j && mask.intrinsic[i, j])

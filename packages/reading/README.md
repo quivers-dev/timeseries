@@ -11,9 +11,11 @@ the available durations.
 Use [spillover and reader effects](reading/links.qvr.md) for segment-bound
 lag predictors and marginal predictions for a new reader.
 
-[SWIFT](reading/swift.qvr.md) gives the character processing field, target
-selection and landing densities. It samples timed jumps and scores a
-complete latent path through a terminal observation time.
+Use [visual processing and activation](reading/activation.qvr.md) for the
+character field and timer inhibition, and [targeting](reading/targeting.qvr.md)
+for location choice and landing density. [Jump paths](reading/jumps.qvr.md)
+sample timed events and score a history through its terminal observation time.
+The [SWIFT example](reading/examples/swift.qvr.md) combines these components.
 
 The [E-Z Reader example](reading/examples/ez_reader.qvr.md) keeps the competing
 lexical, integration, and motor events of one scanpath model together. Run its

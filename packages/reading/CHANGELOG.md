@@ -10,4 +10,5 @@
   sensory and prior uncertainty.
 - Decompose first-pass and later regional measurements into increments for joint models.
 - Build segment-bound spillover predictors and average logistic predictions over reader intercepts.
-- Compute the SWIFT processing field and landing density, sample jumps, and score complete paths with terminal censoring.
+- Compute character processing rates and landing densities, and score paths of
+  timed jumps with terminal censoring.

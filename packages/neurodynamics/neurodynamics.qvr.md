@@ -7,7 +7,7 @@ describe which states are likely to have occurred.
 
 ```qvr
 export import neurodynamics.dynamics
-export import neurodynamics.columns
+export import neurodynamics.synapses
 export import neurodynamics.states
 export import neurodynamics.transfer
 ```

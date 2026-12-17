@@ -52,9 +52,6 @@ export module RevisedReadout : V.Readout
         let k1 = 4.3 * p.frequency_offset * b.extraction * p.echo_time
         let k2 = p.ratio * p.relaxation_slope * b.extraction * p.echo_time
         bold_gradient(b, k1, k2, 1.0 - p.ratio)
-
-export define spm_revised_1_5_tesla(ratio : Real) : RevisedReadout.Parameters !{} =
-    return {echo_time = 0.04, ratio = ratio, relaxation_slope = 25.0, frequency_offset = 40.3}
 ```
 
 A perfusion readout is proportional to the inflow change $f-1$. Its
@@ -87,7 +84,7 @@ $-0.01 V_0(2.77264+0.4)$.
 ```qvr
 define revised_example() : Bool !{} =
     let b : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
-    let p <- spm_revised_1_5_tesla(1.0)
+    let p : RevisedReadout.Parameters = {echo_time = 0.04, ratio = 1.0, relaxation_slope = 25.0, frequency_offset = 40.3}
     let rest <- RevisedReadout.value(p, b, {volume = 1.0, deoxy = 1.0, inflow = 1.0, metabolism = 1.0})
     let perturbed <- RevisedReadout.value(p, b, {volume = 1.0, deoxy = 1.01, inflow = 1.0, metabolism = 1.0})
     let gradient <- RevisedReadout.gradient(p, b)

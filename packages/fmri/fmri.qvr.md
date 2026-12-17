@@ -8,7 +8,6 @@ intervals. [`fmri.vascular`](fmri/vascular.qvr.md) composes the state equations 
 
 ```qvr
 export import fmri.acquisition
-export import fmri.dcm
 export import fmri.glm
 export import fmri.response
 export import fmri.vascular
@@ -19,7 +18,7 @@ export import fmri.vascular
 
 [`fmri.noise`](fmri/noise.qvr.md) scores autoregressive errors with independent measurement noise.
 
-[`fmri.dcm`](fmri/dcm.qvr.md) gives regional neural and vascular rates with SPM12 matrix priors.
+The [SPM12 example](fmri/examples/spm_dcm.qvr.md) couples regional neural and vascular rates and sets matrix priors.
 
 [`fmri.glm`](fmri/glm.qvr.md) composes regression means with a series likelihood and scores held-out volumes.
 

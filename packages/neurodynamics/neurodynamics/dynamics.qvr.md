@@ -43,6 +43,14 @@ export define nonlinear[State : Nat, Input : Nat](
     let change <- modulated[State, State](state, state, state_changes)
     return baseline + change
 
+export define modulated_matrix[State : Nat, Input : Nat](
+    state : Real[Fin State], input : Real[Fin Input], dynamics : Real[Fin State, Fin State],
+    input_changes : Real[Fin Input, Fin State, Fin State], state_changes : Real[Fin State, Fin State, Fin State],
+) : Real[Fin State, Fin State] !{} =
+    let from_input = for i : Fin State, j : Fin State. sum(for k : Fin Input. input[k] * input_changes[k, i, j])
+    let from_state = for i : Fin State, j : Fin State. sum(for k : Fin State. state[k] * state_changes[k, i, j])
+    return dynamics + from_input + from_state
+
 export define equilibrium[State : Nat, Input : Nat](
     dynamics : Real[Fin State, Fin State], drive : Real[Fin State, Fin Input],
     input : Real[Fin Input],
