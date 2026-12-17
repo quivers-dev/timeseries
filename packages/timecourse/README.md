@@ -28,4 +28,4 @@ qvr add timecourse
 
 [`clocks`](https://github.com/quivers-dev/timeseries/tree/main/packages/clocks) defines the clocks and the maps between them, and [`convolution`](https://github.com/quivers-dev/timeseries/tree/main/packages/convolution) computes the response to a stream.
 
-[MIT license](LICENSE) · [References](REFERENCES.md) · [Changelog](CHANGELOG.md) · [Migration from 0.1.0](MIGRATION.md)
+[MIT license](LICENSE) · [References](REFERENCES.md) · [Changelog](CHANGELOG.md)

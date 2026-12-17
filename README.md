@@ -49,6 +49,6 @@ python -m pip install 'quivers[layers]>=0.90'
 qvr add fmri
 ```
 
-Projects that used `timecourse` or `response_models` 0.1 can follow the [migration guide](MIGRATION.md). The [release guide](RELEASING.md) describes how versions are checked and published.
+The [release guide](RELEASING.md) describes how versions are checked and published.
 
 [MIT license](LICENSE)
