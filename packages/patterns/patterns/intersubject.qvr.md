@@ -1,10 +1,12 @@
 # Correlations of aligned measurements
 
-For two observations of an aligned time course, Pearson correlation is the
-inner product of their centered series divided by the product of their
-norms. A constant time course has no defined correlation. For a
-leave-one-out correlation, average the other participants on the same
-time axis before applying the same calculation.
+When people watch the same film or listen to the same story, the experimenter may have no model of the stimulus from which to predict the response. [Hasson et al. (2004)](https://doi.org/10.1126/science.1089506) use one person's response to predict another's. Activity that follows the stimulus is shared, while activity unrelated to it is not.
+
+For two series $x$ and $y$ on the same time axis, the intersubject correlation is
+
+$$r = \frac{\sum_t (x_t - \bar x)(y_t - \bar y)}{\sqrt{\sum_t (x_t - \bar x)^2\, \sum_t (y_t - \bar y)^2}}.$$
+
+In the leave-one-out version, $y$ is the average of the other participants' series. `correlation` returns `None` if either series is constant. Successive values of a brain recording are not independent, so the usual test of a correlation, which assumes that they are, does not apply to $r$.
 
 ```qvr
 import std.data as D
@@ -32,3 +34,7 @@ define correlation_fixture() : Bool !{} =
 test "identical nonconstant responses correlate perfectly" [numbers=float64] =
     expect correlation_fixture()
 ```
+
+## References
+
+- Hasson, U., Nir, Y., Levy, I., Fuhrmann, G., & Malach, R. (2004). Intersubject synchronization of cortical activity during natural vision. *Science*, 303(5664), 1634–1640. [doi:10.1126/science.1089506](https://doi.org/10.1126/science.1089506)

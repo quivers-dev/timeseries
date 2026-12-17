@@ -1,26 +1,30 @@
 # When two designs predict the same means
 
-Let $X$ and $Y$ be two sets of predictors after convolution, projection,
-and sampling, and let $C$ contain the controls shared by both. If every
-coefficient is free, the models can predict the same means exactly when
+Two hypotheses may lead to different predictors and still make the same predictions about the data, once the coefficients are free to vary. No experiment with that design can then decide between them. This module checks for this before any data are collected or fit.
+
+## Equality of column spaces
+
+Let $X$ and $Y$ be two sets of predictors for the same observations, and let $C$ contain the controls that both models include. The means that a regression can produce are the linear combinations of its columns, so the two models can produce the same means exactly when
 
 $$
-\mathrm{col}([C\ X])=\mathrm{col}([C\ Y]).
+\operatorname{col}\,[C\ X]=\operatorname{col}\,[C\ Y].
 $$
 
-The span of the combined design contains each of these spaces, so it
-suffices to check that each has the same dimension as their sum. The
-function takes designs on the same observation rows. It reports numerical
-ranks at a common absolute singular-value cutoff. The two mean families
-also give the same observation laws when they use the same additive noise
-law. For a Gaussian model this requires the same covariance on those rows.
+Both spaces are contained in $\operatorname{col}\,[C\ X\ Y]$. They are thus equal if and only if
 
-For a matrix $D$, the nonzero eigenvalues of $D D^\top$ are the squares of
-the singular values of $D$. The row Gram matrices let us add the three
-designs without requiring them to have the same number of columns. When
-small singular values matter, squaring their scale in the Gram matrix may
-obscure the distinction. The tolerance must reflect the precision of
-the observation designs.
+$$\operatorname{rank}\,[C\ X] = \operatorname{rank}\,[C\ Y] = \operatorname{rank}\,[C\ X\ Y].$$
+
+`linear_means` returns the three ranks and whether they agree. If the models also assume the same noise, then they assign the same probability to every data set, under corresponding coefficients. Priors on the coefficients can still distinguish them.
+
+## Numerical rank
+
+The nonzero eigenvalues of $DD^{\mathsf T}$ are the squares of the singular values of $D$, and $DD^{\mathsf T}$ has a row and column for each observation whatever the number of predictors. The module counts the eigenvalues of
+
+$$CC^{\mathsf T} + XX^{\mathsf T}, \qquad CC^{\mathsf T} + YY^{\mathsf T}, \qquad CC^{\mathsf T} + XX^{\mathsf T} + YY^{\mathsf T}$$
+
+that exceed the square of `tolerance`, which is an absolute bound on the singular values and depends on the scale of the predictors. Squaring loses precision. In double precision, singular values smaller than about $10^{-8}$ times the largest cannot be told from zero.
+
+In the example, all models include an intercept. The predictor $(3, 1, 1)$ equals $1 + 2\,(1, 0, 0)$, so it is equivalent to $(1, 0, 0)$, while $(0, 1, 0)$ is not.
 
 ```qvr
 import std.data as D

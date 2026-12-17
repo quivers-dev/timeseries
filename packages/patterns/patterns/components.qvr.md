@@ -1,10 +1,16 @@
 # Pattern component covariances
 
-Let $u$ be a latent pattern with covariance $G$ and let $Z$ be its design.
-With noise covariance $N$, a centered observation has marginal covariance
-$V=ZGZ^\top+N$. The log density includes the quadratic form
-$y^\top V^{-1}y$ and the volume term $\log\det V$. Passing $G=0$ recovers
-the noise-only model.
+Instead of measuring the distance between estimated patterns, a model can state how the patterns are distributed and be scored on the data directly. This module gives the likelihood of such a model for one channel.
+
+Let the conditions have unknown responses $u \sim \mathcal{N}(0, G)$ at the channel, where $G$ describes how similar the conditions are: $G_{ij}$ is large if conditions $i$ and $j$ evoke similar activity across channels. With a design $Z$, which maps conditions to observations, and noise of covariance $N$,
+
+$$y = Zu + \epsilon \sim \mathcal{N}(0, V), \qquad V = ZGZ^{\mathsf T} + N.$$
+
+`marginal_covariance` gives $V$, and `marginal_score` gives the log density
+
+$$\log p(y) = -\tfrac12\big(n \log 2\pi + \log\det V + y^{\mathsf T} V^{-1} y\big)$$
+
+for $n$ observations that have been centered. If channels are independent given $G$ and $N$, their scores add. Two hypotheses about the similarity of the conditions are then two choices of $G$, and $G = 0$ states that the conditions evoke no pattern.
 
 ```qvr
 export define marginal_covariance[Observation : Nat, Component : Nat](
@@ -25,8 +31,9 @@ export define marginal_score[Observation : Nat, Component : Nat](
     return 0.0 - sum(constants) - 0.5 * (logdet_pd(covariance) + sum(centered * solve(covariance, centered)))
 ```
 
-Suppose $N=I$, $G=0$, and the observation is 1. The score is
-$-\frac12\log(2\pi)-\frac12$, the standard normal density at 1.
+## Example
+
+With $G = 0$, $N = 1$, and $y = 1$, the score is $-\tfrac12 \log 2\pi - \tfrac12$, the log density of a standard normal at 1.
 
 ```qvr
 define noise_fixture() : Real !{} =
