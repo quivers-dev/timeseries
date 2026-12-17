@@ -1,32 +1,20 @@
-# Signal-space separation on sensor bases
+# Signal-space separation
 
-Signal-space separation (SSS) fits internal and external components jointly.
-The columns of each basis give the sensor response to one spatial component.
-Let $S=[S_{\mathrm{in}}\ S_{\mathrm{out}}]$ in the sensor coordinates of the
-recording. For each sample, the fitted coefficients are $S^+y$. Multiplying
-each block of coefficients by its own basis reconstructs that component.
-The residual is the original sample minus both fitted fields. The harmonic
-construction uses distinct internal and external expansions evaluated at the
-sensors. The same separation model applies to other bases passed to these
-operators. [Taulu and Kajola (2005, §§III–V and Appendix B)](https://doi.org/10.1063/1.1935742)
+The magnetic field of the brain is many orders of magnitude weaker than that of the surroundings, so interference has to be removed from a recording before it can be interpreted. Signal-space separation (SSS; [Taulu & Kajola, 2005](https://doi.org/10.1063/1.1935742)) does so using the geometry of the sensors. Between the head and the surroundings there are no currents, and the field there is the sum of one part whose sources lie inside the sensor array and another whose sources lie outside it. Each part can be expanded in its own set of harmonic functions, and fitting both expansions to the sensors separates them.
 
-## Spatial fit and reconstruction
+This module performs the separation, given the values of the two sets of functions at the sensors, and the temporal extension of [Taulu and Simola (2006)](https://doi.org/10.1088/0031-9155/51/7/008), which removes interference from sources close to the sensors. It does not construct the harmonic functions or calibrate the sensors.
 
-Express both bases and the data in the same calibrated or scaled sensor
-coordinates. All three spatial axes must be nonempty. The positive relative
-cutoff $r$ is less than one. A singular value at or below $r$ times the
-largest is discarded when determining numerical rank. If the joint basis
-cannot identify all its columns at that cutoff, the fit reports the observed
-and required ranks. Otherwise the two maps are the corresponding row blocks
-of the joint pseudoinverse. The spatial internal reconstruction is generally
-an oblique projection.
+## Separation by a joint fit
 
-Recordings in this module have one row per time point and one column per
-sensor. The same internal map can reconstruct on a second sensor basis,
-provided its columns represent the same internal coefficients in the same
-order and normalization. This is the virtual-sensor reconstruction in
-equation (39). A sequence of changing poses requires the corresponding
-source bases at those poses. [Taulu and Kajola (2005, §V)](https://doi.org/10.1063/1.1935742)
+Let the columns of $S_{\mathrm{in}}$ and $S_{\mathrm{out}}$ be the responses of the sensors to the internal and external functions. A sample $y$ is modeled as
+
+$$y = S_{\mathrm{in}}\, \alpha + S_{\mathrm{out}}\, \beta + \varepsilon.$$
+
+With $S = [S_{\mathrm{in}}\ S_{\mathrm{out}}]$, the least-squares estimate of the coefficients is $S^{+} y$, where $S^{+}$ is the pseudoinverse. Multiplying each block of coefficients by its own basis reconstructs the internal and external fields, and what remains is the residual. The two bases are not orthogonal in general, so the internal reconstruction is an oblique projection, and fitting one basis alone would attribute part of the other field to it.
+
+The internal coefficients describe the field and not the sensors. Multiplying them by the internal basis of another array, with its columns in the same order and normalization, thus predicts what that array would have recorded (Taulu & Kajola, 2005, §V, eq. 39). `reconstruct_at` does this, for instance to express recordings with different head positions in a common one.
+
+`sss` checks that the fit is well determined. A singular value of $S$ counts toward its rank if it exceeds `relative_cutoff` times the largest, and `RankDeficient` reports the rank that was found and the number of columns when they differ. The bases and the recording must be in the same units, and where magnetometers and gradiometers are combined, their rows should be scaled to comparable magnitudes. The recording has a row for each time and a column for each sensor.
 
 ```qvr
 import std.data as D
@@ -103,41 +91,26 @@ export define reconstruct_at[Time : Nat, Sensor : Nat, Internal : Nat, External 
             return matmul(matmul(data, adjoint(recover)), adjoint(target_inside))
 ```
 
-## Shared temporal modes
+## Interference from nearby sources
 
-For one window, form orthonormal bases $Q_i$ and $Q_r$ for the temporal
-column spaces of the internal reconstruction and a reference for residual
-interference. The original tSSS method admits the external coefficients,
-the reconstructed external field, or the part left after reconstructing
-both spatial components as the reference. Each choice exposes a different
-set of waveforms to the comparison. Choose the reference appropriate to
-the interference you are modeling. To exclude the window mean from the
-comparison, center both inputs first.
-[Taulu and Simola (2006, §3.4)](https://doi.org/10.1088/0031-9155/51/7/008)
+A source very close to the sensors, such as a dental implant, satisfies neither expansion well, and some of its field leaks into the internal reconstruction. The temporal extension, tSSS, identifies it by its time course. Activity of the brain should appear only in the internal part, so a waveform that also appears in a part that should contain no brain activity is taken to be interference (Taulu & Simola, 2006, §3.4).
 
-The eigenvalues of $(Q_i^\top Q_r)^\top (Q_i^\top Q_r)$ are the squared
-canonical correlations. For each correlation strictly above the limit,
-take the corresponding direction in $Q_r$. With these directions in $V$,
-the temporal operation is $Y - V(V^\top Y)$. Choosing the reference-side
-direction fixes the convention for pairs that are nearly collinear. An
-exactly shared direction belongs to both spaces. The same estimated
-operation can act on any series indexed by that window, including a model
-prediction. It removes each selected direction in full, including signal
-of interest along that direction. Estimation uses the measured window, so this fixed linear map
-is conditional on the window used to fit it.
-[Taulu and Simola (2006, §3.4, eq. 12)](https://doi.org/10.1088/0031-9155/51/7/008)
+Within a window of time, let $Q_i$ and $Q_r$ be orthonormal bases for the waveforms of the internal reconstruction and of a reference. The singular values of $Q_i^{\mathsf T} Q_r$ are the cosines of the principal angles between the two spaces, or their canonical correlations, and a value of one means that a waveform lies in both. `tsss` finds them from the eigenvalues of
 
-The two channel Gram decompositions keep eigenvalues greater than the
-specified relative energy cutoff times the largest eigenvalue of their
-own block. This is a cutoff on squared singular values. Give the cutoff
-explicitly in $(0,1)$ at the working precision of the Gram computations.
-A zero block has rank zero. The correlation limit belongs to $(0,1]$,
-and a limit of one rejects no component. The factors retain their declared
-column extents and fill excluded columns with zeros. The eigensolves are
-over feature axes, and applying the factor does not require a dense
-time-by-time matrix. A window is a caller-selected block of time samples.
-Sensor calibration, harmonic basis construction, and assembly of filters
-across windows are upstream of these operations.
+$$(Q_i^{\mathsf T} Q_r)^{\mathsf T} (Q_i^{\mathsf T} Q_r),$$
+
+which are their squares. For each correlation that exceeds `limit`, it takes the corresponding waveform in the reference space. With these waveforms as the columns of $V$, `reject_shared` computes
+
+$$Y - V (V^{\mathsf T} Y)$$
+
+without forming a matrix indexed by pairs of times.
+
+The reference can be the external coefficients, the reconstructed external field, or the residual of the separation, and each exposes different interference. Several conditions bear on the interpretation of the result.
+
+- A selected waveform is removed entirely, including any brain activity that follows it. A limit of one removes nothing.
+- The waveforms are estimated from the data, so the operation is linear only once they are fixed. The same operation can then be applied to the prediction of a model.
+- The comparison includes the mean of the window unless both inputs have been centered.
+- `energy_cutoff` is relative to the largest eigenvalue of each Gram matrix, and it is thus a cutoff on squared singular values. Directions below it are excluded from the bases.
 
 ```qvr
 export family Temporal[Time : Nat, Reference : Nat] : Type
@@ -192,13 +165,11 @@ export define reject_shared[Time : Nat, Reference : Nat, Channel : Nat](
             return data - matmul(directions, matmul(adjoint(directions), data))
 ```
 
-## Fixtures
+## Examples
 
-The spatial example uses overlapping internal and external sensor responses
-with an orthogonal residual. Its two coefficients are identified by their
-joint fit. The temporal examples include a rank-deficient reference and a
-pair with correlation $0.8$. The latter fixes the choice of reference-side
-direction and tests both sides of the correlation cutoff.
+The spatial example has one internal function, with responses $(1, 1, 0)$ at three sensors, and one external function, with responses $(0, 1, 1)$. The two overlap at the second sensor, and the joint fit recovers both coefficients and the residual. A pair of proportional bases is reported as having rank 1 where 2 is required.
+
+In the first temporal example, the reference has two columns, one of them zero, and shares one of two internal waveforms. Rejection removes that waveform, retains the other, and has no further effect when repeated. In the second, the two spaces have correlation $0.8$, and the waveform is rejected with a limit of $0.79$ and retained with a limit of $0.81$.
 
 ```qvr
 define spatial_fixture() : Bool !{} =
@@ -269,3 +240,8 @@ test "a shared waveform is removed while an independent waveform is retained" [n
 test "the correlation threshold selects reference directions and a zero reference removes none" [numbers=float64] =
     expect threshold_fixture()
 ```
+
+## References
+
+- Taulu, S., & Kajola, M. (2005). Presentation of electromagnetic multichannel data: The signal space separation method. *Journal of Applied Physics*, 97(12), 124905. [doi:10.1063/1.1935742](https://doi.org/10.1063/1.1935742)
+- Taulu, S., & Simola, J. (2006). Spatiotemporal signal space separation method for rejecting nearby interference in MEG measurements. *Physics in Medicine and Biology*, 51(7), 1759–1768. [doi:10.1088/0031-9155/51/7/008](https://doi.org/10.1088/0031-9155/51/7/008)

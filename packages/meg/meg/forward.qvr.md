@@ -1,13 +1,8 @@
 # Magnetic forward operators
 
-A raw magnetic lead field gives the response of each sensor to a unit source
-current. For a pickup coil this response includes the sensitivity and
-orientation of the coil. For a gradiometer it includes the signed difference
-between pickups.
+The forward model for MEG predicts the response of each sensor from the currents in the brain. This module combines a lead field with a map from sensors to channels, and it computes lead fields for two conductors and for any [coil](coils.qvr.md).
 
-A further map can model a linear compensation or combine raw pickups into
-measurement channels. With $J$ the current series, $F$ its raw field, and $P$
-the sensor map, the resulting predicted recording is $JFP$.
+Let $F$ give the response of each raw sensor to a unit current at each source, including the orientation and sensitivity of the sensor, and let $P$ map raw sensors to channels, as when a system subtracts the signal of reference sensors. `magnetic` packages them as the `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/electrophysiology/forward.qvr.md), which predicts the recording $JFP$ from currents $J$. `project_unmixed` computes $JF$, for systems whose channels are the raw sensors.
 
 ```qvr
 import electrophysiology.forward as F
@@ -26,9 +21,7 @@ export define project_unmixed[Time : Nat, Source : Nat, Channel : Nat](
     return values
 ```
 
-For an identity field the raw sensors record the source currents. A
-difference map with weights $(1,-1)$ takes two raw sensor values $(3,5)$ to
-$-2$.
+In the test, the lead field is the identity, so the raw sensors record the currents $(3, 5)$, and a channel that subtracts the second from the first records $-2$.
 
 ```qvr
 define field_example() : Bool !{} =
@@ -45,17 +38,21 @@ test "magnetic fields can be projected before or after coil combination" [number
 
 ## Fields of a current dipole
 
-In a homogeneous unbounded conductor, a unit current dipole has moment
-$q$ at $r_0$. The induction at $r$ is
-$c\,q\times(r-r_0)/\|r-r_0\|^3$, where $c=\mu_0/(4\pi)$.
-In a spherical conductor, the radial component outside the conductor agrees
-with this expression even though the full vector can differ. The full spherical
-field follows from differentiating $(q\times r_0)\cdot r / F$ with respect
-to $r$, where
-$F=\|a\|(\|r\|\|a\|+a\cdot r)$ and $a=r-r_0$.
-Positions are relative to the sphere center. For an array, dot the result
-with each pickup orientation and combine pickups with `magnetic`.
-[Sarvas (1987, §§3–4)](https://doi.org/10.1088/0031-9155/32/1/004).
+A current dipole with moment $q$ at $r_0$ in an unbounded homogeneous conductor produces the magnetic field
+
+$$B(r) = \frac{\mu_0}{4\pi} \, \frac{q \times (r - r_0)}{\lVert r - r_0 \rVert^3}.$$
+
+The functions take the constant $\mu_0/4\pi$ as the argument `scale`, so that the units are the caller's choice.
+
+The head is closer to a sphere than to an unbounded medium, and the currents that return through the tissue then contribute to the field. For a conductor with spherical symmetry, the field outside it has a closed form that does not depend on the conductivity or the radius. With positions relative to the center, $a = r - r_0$, and
+
+$$F = \lVert a \rVert \big(\lVert r \rVert\, \lVert a \rVert + a \cdot r\big),$$
+
+the field is ([Sarvas, 1987, §§3–4](https://doi.org/10.1088/0031-9155/32/1/004))
+
+$$B(r) = \frac{\mu_0}{4\pi F^2} \Big[ F\, (q \times r_0) - \big((q \times r_0) \cdot r\big)\, \nabla F \Big].$$
+
+Two consequences are important for interpreting recordings. The radial component $B(r) \cdot r$ is the same as in an unbounded medium, so the return currents do not affect a sensor that points at the center. And the field is zero when $q$ is parallel to $r_0$, so that MEG does not detect a radial source in a sphere. EEG does.
 
 ```qvr
 define cross3(left : Real[Fin 3], right : Real[Fin 3]) : Real[Fin 3] !{} =
@@ -89,9 +86,7 @@ export define sphere_dipole(
     return (cross * denominator - sum(cross * pickup) * gradient) * (scale / (denominator * denominator))
 ```
 
-With $r_0=(1,0,0)$, $q=(0,1,0)$, and $r=(0,0,2)$, the radial field is
-$1/(5\sqrt 5)$ when $c=1$. Taking $q=(1,0,0)$ instead gives a zero field,
-since the orientation is radial at the source.
+For a source at $r_0 = (1, 0, 0)$ and a sensor at $r = (0, 0, 2)$, the tangential moment $(0, 1, 0)$ gives a radial component of $1/(5\sqrt{5})$ in both conductors, with the constant set to one. The radial moment $(1, 0, 0)$ gives no field.
 
 ```qvr
 define sphere_example() : Bool !{} =
@@ -106,14 +101,15 @@ test "the sphere preserves the radial induction and screens a radial source" [nu
     expect sphere_example()
 ```
 
-## Lead fields from coil geometry
+## Lead fields
 
-A conductor specifies the induction at a point for a given source moment.
-A coil then integrates the component of that induction along its normal.
-The `LeadField` functor assembles a row for each oriented source and a
-column for each coil. Give source and sensor positions and orientations in
-the same coordinate frame. With `Sphere`, a source radial to the declared
-center has zero response at every coil.
+`Conductor` is the interface to a model of the head, with the field at a point for a source as its one operation. `InfiniteMedium` and `Sphere` are its two instances. `LeadField` computes $F$ for any instance: for source $s$ and a sensor with points $x_k$, normals $n_k$, and weights $w_k$,
+
+$$F_{sj} = \sum_k w_k\; n_k \cdot B_s(x_k).$$
+
+Positions and orientations must be in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/electrophysiology/frames.qvr.md) converts between frames. Every sensor in an array must have the same number of points, though weights of zero can pad the smaller ones.
+
+The test places a tangential and a radial source in a sphere whose center is not the origin. Two sensors at one position with opposite normals have opposite responses to the first source, so their difference is twice the response of either, and neither responds to the second.
 
 ```qvr
 export signature Conductor
@@ -175,3 +171,7 @@ define sensor_geometry_example() : Bool !{} =
 test "the same conductor evaluates signed pickups and screens the radial source" [numbers=float64] =
     expect sensor_geometry_example()
 ```
+
+## References
+
+- Sarvas, J. (1987). Basic mathematical and electromagnetic concepts of the biomagnetic inverse problem. *Physics in Medicine and Biology*, 32(1), 11–22. [doi:10.1088/0031-9155/32/1/004](https://doi.org/10.1088/0031-9155/32/1/004)

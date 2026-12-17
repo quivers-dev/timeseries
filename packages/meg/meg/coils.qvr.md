@@ -1,11 +1,15 @@
 # Coil response
 
-Each coil is a finite integration rule. At a point, the pickup records the
-component of the field along the coil normal. Weights integrate over the
-coil or combine readings from different coils. A two-point difference
-divided by the separation approximates a directional derivative. Unit
-orientation vectors give field readings in tesla before the weights are
-applied.
+A magnetic sensor does not report the field at a point. A pickup coil responds to the flux through its area, a gradiometer to the difference between two coils, and an optically pumped magnetometer to the component of the field along its sensitive axis. This module represents all of these as a weighted sum over points.
+
+A `Coil` consists of points $x_k$, unit normals $n_k$, and weights $w_k$. Its response to a field $B$ is
+
+$$\sum_k w_k\; n_k \cdot B(x_k).$$
+
+With weights that sum to one over the area of a coil, this approximates the mean of the normal component, in tesla. The module constructs two simple rules.
+
+- `point` has one point with a given gain, for a small magnetometer or an optically pumped one.
+- `difference` has two points separated by $\delta$ along a unit vector $u$ around a center $x$, with weights $\pm 1/\delta$. Its response, $n \cdot [B(x + \tfrac{\delta}{2}u) - B(x - \tfrac{\delta}{2}u)]/\delta$, approximates the derivative of $n \cdot B$ along $u$, in tesla per meter.
 
 ```qvr
 export family Coil[Point : Nat] : Type = {points : Real[Fin Point, Fin 3], normals : Real[Fin Point, Fin 3], weights : Real[Fin Point]}
@@ -25,17 +29,11 @@ export define difference(
     return {points = [center + offset, center - offset], normals = [normal, normal], weights = weights}
 ```
 
-The one-point rule gives a magnetometer at unit gain or an optical pickup at
-its calibrated gain. For the difference rule, use a unit separation
-direction and a positive separation in meters. The direction is the normal
-for an axial gradiometer and lies in the coil plane for a planar gradiometer.
-A quadrature chosen independently of these rules can describe an extended
-coil.
+For an axial gradiometer, $u$ is the normal $n$. For a planar gradiometer, $u$ lies in the plane of the coil. Both respond weakly to distant sources, whose fields are nearly uniform over the sensor. The separation must be positive, and an extended coil can be described by supplying its own points and weights.
 
-In the field $B(x,y,z)=(2z,0,2x)$, a $z$-normal magnetometer at $x=0.3$ m
-registers 0.6 T. A planar gradiometer with the same normal and a baseline
-along $x$ registers 2 T per meter. With the baseline along $z$, the axial
-device registers zero.
+## Example
+
+In the field $B(x, y, z) = (2z, 0, 2x)$, a magnetometer at $x = 0.3$ with normal $z$ records $0.6$. A planar gradiometer along $x$ records the derivative $2$, and an axial one records zero, since $B_z$ does not depend on $z$. The test also checks that a uniform field gives a gradiometer no response.
 
 ```qvr
 define linear_field[Point : Nat](coil : Coil[Point]) : Real !{} =
