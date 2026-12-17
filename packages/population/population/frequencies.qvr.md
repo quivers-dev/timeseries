@@ -1,17 +1,14 @@
 # Model frequencies
 
-Let each participant have a model identity drawn independently from a shared
-categorical distribution. For participant $s$, model $m$ has log evidence
-$\ell_{sm} = \log p(y_s \mid m)$. Given population frequencies $r_m$, the
-participant's marginal likelihood is $\sum_m r_m \exp(\ell_{sm})$. The
-joint score multiplies those marginals, so different participants may have
-different model identities.
+Models are often compared by adding each one's log evidence over participants, which assumes that a single model describes everyone. This module allows participants to differ. Each is described by one of several models, and the quantity of interest is how common each model is in the population.
 
-Pass relative log frequencies as `log_frequency`. A value of negative
-infinity excludes a model, and all models with positive mass enter the
-normalization. The functions inherit the validation and problem types of
-the shared observation mixture. The joint score of zero participants is
-zero when the model frequencies are valid.
+Let $\ell_{sm} = \log p(y_s \mid m)$ be the log evidence of model $m$ for participant $s$, and let $r_m$ be the frequency of the model in the population. Since the participant's model is unknown, the likelihood sums over the possibilities, and participants are independent given $r$:
+
+$$\log p(y \mid r) = \sum_s \log \sum_m r_m\, e^{\ell_{sm}}.$$
+
+`marginal` gives the term for one participant, and `score` the total. With a prior on $r$, the score defines a posterior distribution over the frequencies. If $r$ puts all its mass on one model, then the score is the sum of that model's log evidences.
+
+The argument `log_frequency` gives the logarithms of the frequencies up to a constant, since the functions normalize them. A value of $-\infty$ excludes a model, and it is an error to exclude all of them. The functions use [`observation.mixture`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation.qvr.md) and return its errors.
 
 ```qvr
 import std.data as D
@@ -59,6 +56,10 @@ define score_participants[Models : Nat](
                 D.Cons(following, tail) =>
                     score_participants[Models](log_frequency, tail, following, next)
 ```
+
+## Examples
+
+With a single model, the score is that model's log evidence whatever finite value `log_frequency` has. With frequencies $3/4$ and $1/4$, a participant with evidences $(0.8, 0.2)$ has likelihood $0.65$ and one with $(0.1, 0.7)$ has $0.25$, so the score is $\log(0.65 \times 0.25)$. With no participants, the score is zero, provided that some model has positive frequency.
 
 ```qvr
 define single_model() : Bool !{} =

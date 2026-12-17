@@ -1,11 +1,24 @@
 # Combining estimates with known variances
 
-Let $b_i$ be a participant estimate with sampling variance $v_i$.
-If the population has mean $\mu$ and variance $\tau^2$, the marginal
-variance of $b_i$ is $v_i+\tau^2$. The estimate of $\mu$ for fixed
-$\tau^2$ weights each $b_i$ by precision $w_i=1/(v_i+\tau^2)$. Its
-variance is $1/\sum_i w_i$. At $\tau^2=0$, this recovers the fixed
-population estimate from known variances.
+Estimates from different participants are rarely equally precise, since some contribute more data or less noise than others. This module combines estimates whose sampling variances are known, or treated as known.
+
+## Random effects and partial pooling
+
+Let $b_i$ be the estimate for participant $i$, with sampling variance $v_i$ around that participant's own effect $\theta_i$, and let the effects vary in the population:
+
+$$b_i \mid \theta_i \sim \mathcal{N}(\theta_i, v_i), \qquad \theta_i \sim \mathcal{N}(\mu, \tau^2).$$
+
+Integrating over $\theta_i$ gives $b_i \sim \mathcal{N}(\mu, v_i + \tau^2)$. For a given $\tau^2$, `summary` returns the estimate of $\mu$ that weights each participant by precision, with its variance,
+
+$$\hat\mu = \frac{\sum_i w_i b_i}{\sum_i w_i}, \qquad \operatorname{Var}(\hat\mu) = \frac{1}{\sum_i w_i}, \qquad w_i = \frac{1}{v_i + \tau^2}.$$
+
+With $\tau^2 = 0$, every participant is assumed to have the same effect. As $\tau^2$ grows, the weights become equal.
+
+`subject_mean` gives the expected effect for one participant given the estimate and the population,
+
+$$\operatorname{E}[\theta_i \mid b_i] = \mu + \frac{\tau^2}{v_i + \tau^2}\,(b_i - \mu),$$
+
+which moves an imprecise estimate toward the population mean more than a precise one.
 
 ```qvr
 export record Summary {mean : Real, variance : Real}
@@ -24,10 +37,9 @@ export define subject_mean(
     return population_mean + between_variance / (variance + between_variance) * (estimate - population_mean)
 ```
 
-Estimates 2 and 4 with variances 1 and 3 give summary mean 2.5 and variance
-0.75 when the between-subject variance is zero. An individual estimate of
-4 with unit variance and a population mean of 2 with unit variance gives
-a conditional mean of 3.
+### Example
+
+Estimates 2 and 4 with variances 1 and 3 have weights $1$ and $1/3$ when $\tau^2 = 0$, so the combined estimate is $2.5$ with variance $3/4$. A participant with estimate 4 and unit variance, in a population with mean 2 and unit variance, has expected effect 3.
 
 ```qvr
 define pooling_example() : Bool !{} =
@@ -39,21 +51,16 @@ test "known sampling variances determine the partial pooling weights" [numbers=f
     expect pooling_example()
 ```
 
-## Designs with shared random effects
+## Estimates that share random effects
 
-Let $X$ and $Z$ be the design matrices for fixed and random effects.
-Let the random coefficients have covariance $LL^\top$ and the sampling
-errors have covariance $S$. Integrating over the random effects gives
+A participant often contributes several estimates, which are then correlated. Let $y$ contain all estimates, with sampling covariance $S$. Let $X$ be the design for the population coefficients $\beta$, and $Z$ the design for random coefficients with covariance $LL^{\mathsf T}$. If the two sources of variation are independent, then
 
 $$
-y \mid \beta \sim \operatorname{Normal}(X\beta,V),\qquad
-V=S+(ZL)(ZL)^\top.
+y \mid \beta \sim \mathcal{N}(X\beta, V),\qquad
+V=S+(ZL)(ZL)^{\mathsf T},
 $$
 
-The same operator covers participant-level effects, paired measurements,
-and any other design in which measurements load on shared coefficients.
-Sampling errors and random coefficients are independent. The rows of
-$X$, $Z$, and $S$ index the same measurements.
+and `marginal_covariance` returns $V$. Two estimates from one participant covary because they load on the same random coefficient.
 
 ```qvr
 export define marginal_covariance[Measure : Nat, RandomEffect : Nat](
@@ -67,21 +74,26 @@ export define marginal_covariance[Measure : Nat, RandomEffect : Nat](
 export family FixedFit[FixedEffect : Nat] : Type = {estimates : Real[Fin FixedEffect], covariance : Real[Fin FixedEffect, Fin FixedEffect], residual_quadratic : Real, restricted_log_density : Real}
 ```
 
-For given $V$, write $J=X^\top V^{-1}X$ and let $\widehat\beta$
-be the generalized least-squares estimate. Completing the square in
-$\beta$ gives the integrated log density
+## Generalized least squares and the restricted likelihood
+
+For a given $V$, `fit_fixed` returns the generalized least-squares estimate of $\beta$ and its covariance,
+
+$$\hat\beta = J^{-1} X^{\mathsf T} V^{-1} y, \qquad \operatorname{Cov}(\hat\beta) = J^{-1}, \qquad J = X^{\mathsf T} V^{-1} X.$$
+
+To estimate the variances in $V$ or compare models of them, one can use the density of $y$ with $\beta$ integrated out under a flat prior. For $n$ estimates and $p$ coefficients, its logarithm is
 
 $$
--\tfrac12\left[
-    (n-p)\log(2\pi)+\log|V|+\log|J|
-    +(y-X\widehat\beta)^\top V^{-1}(y-X\widehat\beta)
-\right].
+-\tfrac12\Big[
+    (n-p)\log 2\pi+\log\det V+\log\det J
+    +(y-X\hat\beta)^{\mathsf T} V^{-1}(y-X\hat\beta)
+\Big],
 $$
 
-The measure for integration is Lebesgue measure in the declared
-coefficient coordinates. Compare these scores across covariance models
-with the same fixed-effect design. The calculation assumes a positive
-definite $V$ and independent columns of $X$.
+which is the restricted log likelihood, up to a constant that depends only on $X$. It accounts for the degrees of freedom used in estimating $\beta$, which the ordinary likelihood at $\hat\beta$ does not. The value changes with the scaling of $X$, so it can compare models that differ in $V$ but not models with different $X$. The matrix $V$ must be positive definite and the columns of $X$ independent.
+
+### Examples
+
+Three estimates $1, 2, 3$ with variance 2 and a single mean have $\hat\beta = 2$ with variance $2/3$, residual sum $1$, and $\det V \det J = 8 \times 3/2 = 12$. In the second example, the first two estimates share a random coefficient with variance 4 and thus have covariance 4, while the third is independent of both.
 
 ```qvr
 export define fit_fixed[Measure : Nat, FixedEffect : Nat](

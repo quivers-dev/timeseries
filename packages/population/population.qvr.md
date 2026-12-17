@@ -1,9 +1,10 @@
 # Population models
 
-Repeated studies, participants, and regions can give estimates with
-different precision. The summary models describe that precision explicitly.
-The model frequencies describe participant-specific model identities and the
-threshold functions act on a finite collection of reported tests.
+An analysis of each participant gives an estimate, or a comparison of models, for that participant. A claim about people in general requires a further model, of how participants vary. This package provides models for that second step, along with a correction for testing many hypotheses.
+
+- [`population.summary`](population/summary.qvr.md) combines estimates that differ in precision.
+- [`population.frequencies`](population/frequencies.qvr.md) allows participants to differ in which model describes them.
+- [`population.thresholds`](population/thresholds.qvr.md) controls the false discovery rate over a set of tests.
 
 ```qvr
 export import population.summary
