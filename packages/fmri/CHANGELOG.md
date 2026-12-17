@@ -11,4 +11,4 @@
 - Compute structural equation covariances, beta-series correlations, and regional cross-spectra after vascular gain.
 - Measure the amplitude of low-frequency fluctuations in a band and its fraction of the total.
 - Compose vascular models from a flow-inducing coupling, the balloon model, and classic, revised, or perfusion readouts, and linearize them at rest.
-- Include examples that state the SPM12 response and the equations and priors of its dynamic causal model for fMRI, and that build a classic vascular model.
+- Include examples that state the SPM12 response and build a classic vascular model.

@@ -6,8 +6,6 @@
   Cited in [`fmri.design`](fmri/design.qvr.md).
 - Friston, K. J., Fletcher, P., Josephs, O., Holmes, A., Rugg, M. D., & Turner, R. (1998). Event-related fMRI: Characterizing differential responses. *NeuroImage*, 7(1), 30–40. [doi:10.1006/nimg.1997.0306](https://doi.org/10.1006/nimg.1997.0306)
   Cited in [`fmri.response`](fmri/response.qvr.md).
-- Friston, K. J., Harrison, L., & Penny, W. (2003). Dynamic causal modelling. *NeuroImage*, 19(4), 1273–1302. [doi:10.1016/S1053-8119(03)00202-7](https://doi.org/10.1016/S1053-8119(03)00202-7)
-  Cited in [the SPM12 causal model example](fmri/examples/spm_dcm.qvr.md).
 - Friston, K. J., Mechelli, A., Turner, R., & Price, C. J. (2000). Nonlinear responses in fMRI: The balloon model, Volterra kernels, and other hemodynamics. *NeuroImage*, 12(4), 466–477. [doi:10.1006/nimg.2000.0630](https://doi.org/10.1006/nimg.2000.0630)
   Cited in [`fmri.design`](fmri/design.qvr.md), [`fmri.vascular.coupling`](fmri/vascular/coupling.qvr.md), [`fmri.vascular.readout`](fmri/vascular/readout.qvr.md), and [the classic vascular example](fmri/examples/classic_vascular.qvr.md).
 - Friston, K. J., Williams, S., Howard, R., Frackowiak, R. S. J., & Turner, R. (1996). Movement-related effects in fMRI time-series. *Magnetic Resonance in Medicine*, 35(3), 346–355. [doi:10.1002/mrm.1910350312](https://doi.org/10.1002/mrm.1910350312)
@@ -29,8 +27,7 @@
 
 ## Software
 
-The examples and one module state the conventions of SPM12, revision 7771.
+One example and one module state the conventions of SPM12, revision 7771.
 
 - [`spm_hrf.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_hrf.m): the parameters of the double-gamma response. Cited in [the SPM12 response example](fmri/examples/spm_response.qvr.md).
 - [`spm_get_bf.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_get_bf.m): the onset and dispersion differences. Cited in [`fmri.response`](fmri/response.qvr.md).
-- [`spm_fx_fmri.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_fx_fmri.m), [`spm_gx_fmri.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_gx_fmri.m), and [`spm_dcm_fmri_priors.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_dcm_fmri_priors.m): the state equations, signal, and priors of the regional model. Cited in [the SPM12 causal model example](fmri/examples/spm_dcm.qvr.md).

@@ -25,4 +25,4 @@ The others are imported separately.
 - [`fmri.noise`](fmri/noise.qvr.md) gives autocorrelated noise with independent measurement error.
 - [`fmri.connectivity`](fmri/connectivity.qvr.md) relates activity in different regions, and [`fmri.resting`](fmri/resting.qvr.md) measures the amplitude of slow fluctuations.
 
-Two examples use the vascular equations: a [classic balloon model](fmri/examples/classic_vascular.qvr.md) and the [regional equations and priors of SPM12](fmri/examples/spm_dcm.qvr.md).
+The [classic balloon model example](fmri/examples/classic_vascular.qvr.md) composes the vascular equations, and an [example in `neurodynamics`](https://github.com/aaronstevenwhite/process-models/blob/main/packages/neurodynamics/neurodynamics/examples/spm_dcm.qvr.md) pairs them with the regional neural equations and priors of SPM12.

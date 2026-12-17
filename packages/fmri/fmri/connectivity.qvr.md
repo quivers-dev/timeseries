@@ -18,7 +18,7 @@ Different choices of $B$ can give the same covariance, so the direction of an ef
 If a [separate response](design.qvr.md#orthogonalization-single-trials-and-interactions) is estimated for each trial, the estimates for two regions can be correlated across the trials of a condition ([Rissman et al., 2004](https://doi.org/10.1016/j.neuroimage.2004.06.035)). `beta_series` takes a row for each trial and a column for each region and returns the matrix of correlations. It returns `None` if there are fewer than two trials or if a column is constant or not finite.
 
 ```qvr
-import neurodynamics.transfer as T
+import convolution.transfer as T
 import std.data as D
 import std.math as Math
 
@@ -52,7 +52,7 @@ export define beta_series[Trial : Nat, Region : Nat](
 
 ## Cross-spectra of recorded signals
 
-A dynamical model predicts how regions covary at each frequency, but the vascular response alters both the amplitude and the phase of each region's signal before it is recorded. Let linearized neural dynamics have the transfer function $H(\omega)$ from inputs to regions, as in [`neurodynamics.transfer`](https://github.com/quivers-dev/timeseries/blob/main/packages/neurodynamics/neurodynamics/transfer.qvr.md), let the inputs have spectrum $S_u$, and let $g_i(\omega)$ be the complex gain of the vascular response of region $i$. With measurement noise of spectrum $S_\epsilon$, the recorded spectrum is
+A dynamical model predicts how regions covary at each frequency, but the vascular response alters both the amplitude and the phase of each region's signal before it is recorded. Let linearized neural dynamics have the transfer function $H(\omega)$ from inputs to regions, as in [`convolution.transfer`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/convolution/transfer.qvr.md), let the inputs have spectrum $S_u$, and let $g_i(\omega)$ be the complex gain of the vascular response of region $i$. With measurement noise of spectrum $S_\epsilon$, the recorded spectrum is
 
 $$
 \operatorname{diag}(g)\, H\, S_u\, H^{*} \operatorname{diag}(g)^{*} + S_\epsilon.
