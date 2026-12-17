@@ -17,8 +17,8 @@ interface](../chronometry.qvr.md#latency-laws).
 
 The Wald law describes a process that accumulates evidence at rate $v$ until it
 reaches a threshold $a$. It is inverse Gaussian with mean $a/v$ and shape
-$a^2$. [`chronometry.accumulators`](accumulators.qvr.md) treats processes with
-more than one possible response.
+$a^2$. [`accumulators`](https://github.com/aaronstevenwhite/process-models/blob/main/packages/accumulators/accumulators.qvr.md)
+treats processes with more than one possible response.
 
 The ex-Gaussian gives some probability to negative times. When that probability
 is not negligible, a model of positive latencies should condition on $T > 0$,
