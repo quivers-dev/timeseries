@@ -1,10 +1,14 @@
-# Self-paced presentation
+# Self-paced reading
 
-A region becomes available once the participant advances from every
-earlier region. If the previous dwell times are $d_1,\ldots,d_{i-1}$,
-the reveal time of $i$ is $\sum_{j<i}d_j$ relative to the start of the
-trial. The first region is available at zero. A timeout is a lower bound
-on a duration and can be scored with the chronometry event law.
+In self-paced reading ([Just et al., 1982](https://doi.org/10.1037/0096-3445.111.2.228)), a person presses a button to reveal each region of a text, and the time between presses is the measurement. The times at which the regions appear are thus determined by the person's own responses.
+
+If region $j$ is shown for a time $d_j$, then region $i$ appears at
+
+$$t_i = \sum_{j < i} d_j$$
+
+after the start of the trial. `reveal_clock` returns these times. They are needed to relate the presentation to anything else recorded on the same clock, such as brain activity.
+
+If a trial has a deadline and the person has not responded by then, the reading time is known only to be at least the deadline. `timeout` represents this as a lower bound, which [`chronometry`](https://github.com/quivers-dev/timeseries/blob/main/packages/chronometry/chronometry.qvr.md) scores with the probability of a longer time.
 
 ```qvr
 import chronometry as C
@@ -24,3 +28,7 @@ define reveal_fixture() : Bool !{} =
 test "the next region becomes available after the current dwell" [numbers=float64] =
     expect reveal_fixture()
 ```
+
+## References
+
+- Just, M. A., Carpenter, P. A., & Woolley, J. D. (1982). Paradigms and processes in reading comprehension. *Journal of Experimental Psychology: General*, 111(2), 228–238. [doi:10.1037/0096-3445.111.2.228](https://doi.org/10.1037/0096-3445.111.2.228)

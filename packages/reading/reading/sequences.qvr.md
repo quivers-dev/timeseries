@@ -1,11 +1,14 @@
-# Fixation scores
+# Where and when the eyes move
 
-For a fixation whose intended location is among the offered positions, the
-location contributes its softmax score. The observed dwell time contributes
-the score of the latency law associated with that location, conditional on
-the predictors of the trial. If the dwell time is missing, only the location
-contributes to the likelihood. The same rule admits a stop action when it
-is included among the offered locations.
+A model of a scanpath must predict both where each fixation falls and how long it lasts. This module gives the likelihood of one fixation as the product of the two, where the distribution of the duration may depend on the location.
+
+Let the candidate locations have scores $\eta_1, \ldots, \eta_K$. Given the predictors $x$, location $k$ is chosen and held for a time $d$ with log density
+
+$$\log p(k, d \mid x) = \eta_k - \log \sum_{l} e^{\eta_l} + \log f(d \mid \theta_k).$$
+
+The caller provides the parameters $\theta_k$ for the location that was chosen, and the density $f$ is any of the [laws of `chronometry`](https://github.com/quivers-dev/timeseries/blob/main/packages/chronometry/chronometry/laws.qvr.md). `lognormal_fixation` fixes $f$ as log-normal. If the duration is missing, only the location contributes, and if it is a lower bound, $f$ is replaced by the probability of a longer duration.
+
+One of the candidates can represent the end of the trial, so that the number of fixations is also part of the model. The log likelihood of a scanpath is then the sum over its fixations, with scores that may depend on the ones before.
 
 ```qvr
 import chronometry as C
@@ -36,9 +39,9 @@ export define lognormal_fixation(
     fixation(Latency.LogNormalLaw, logits, selected, duration, {mu = log_mean, sigma = log_sd})
 ```
 
-For equal logit positions, the location contributes $\log(1/2)$.
-A missing duration adds zero. An exact duration of 1 under a unit
-log-normal law contributes $-\frac12\log(2\pi)$.
+## Example
+
+With two equally likely locations, the location contributes $\log(1/2)$. A duration of 1 under the standard log-normal adds $-\tfrac12 \log 2\pi$, and a missing one adds nothing.
 
 ```qvr
 define fixation_example() : Bool !{} =

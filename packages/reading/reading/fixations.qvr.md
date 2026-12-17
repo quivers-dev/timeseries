@@ -1,28 +1,37 @@
 # Measures derived from fixations
 
-A scanpath is a list of fixations in time order. Each fixation has a
-duration and the identity of its region in reading order. For a given
-region, the first pass starts at its first fixation before the eyes
-advance beyond it. The first-fixation duration is that fixation alone,
-and gaze duration includes every successive fixation in the region
-before the first departure.
+A recording of eye movements gives a scanpath, the sequence of fixations with their locations and durations. Analyses of reading usually summarize it by a few measures for each region ([Rayner, 1998](https://doi.org/10.1037/0033-2909.124.3.372)), which differ in how much of the rereading they include. This module defines these measures.
 
-Go-past time includes all time from first entry until the eyes first
-advance past the region, including time spent revisiting earlier regions.
-Selective go-past counts only fixations in the region during that
-interval. A trial that ends during the interval right-censors go-past
-time at the accumulated duration. Total time counts every fixation in
-the region, including refixations after later regions were seen.
+## The measures
 
-## Increments of a regional measurement
+Let a fixation have a region, numbered in reading order, and a duration. The measures for a target region $r$ begin at the first fixation on $r$, provided that no later region has been fixated before it. If one has, the region was skipped on the first pass.
 
-The same path gives a set of increments for modeling its derived measurements
-jointly. After the initial fixation, remaining time during the first pass
-completes gaze duration. A return before the eyes advance contributes to
-selective go-past, as does the first pass. Earlier regions visited during this
-interval account for the remaining go-past time. Returns after advance add to
-the total but belong to a different interval. An `advanced` flag indicates
-whether the interval was completed in the observed path.
+| Measure | Includes |
+|---|---|
+| first fixation | the first fixation on $r$ |
+| gaze duration | all fixations on $r$ until the eyes first leave it |
+| go-past time | all fixations, on any region, until the eyes first move beyond $r$ |
+| selective go-past time | the fixations on $r$ within the go-past interval |
+| total time | all fixations on $r$ in the trial |
+
+The first four are missing for a region that was skipped, while the total time is then the time spent on later visits, or zero. If the trial ends before the eyes move beyond $r$, the go-past time is known only to be at least the time so far, and it is returned as a lower bound.
+
+`measures` also counts the times that the eyes return to $r$ from a later region, and it records whether they left $r$ for an earlier region when they first left it.
+
+## Increments
+
+The measures overlap, so models fit to each of them separately count some fixations more than once. `increments` gives five nonnegative parts that do not overlap:
+
+$$
+\begin{aligned}
+\text{gaze} &= \text{first} + \text{rest of gaze}\\
+\text{selective} &= \text{gaze} + \text{returns to } r \text{ before advancing}\\
+\text{go-past} &= \text{selective} + \text{earlier regions before advancing}\\
+\text{total} &= \text{selective} + \text{returns to } r \text{ after advancing.}
+\end{aligned}
+$$
+
+The flag `advanced` states whether the eyes moved beyond $r$ before the trial ended.
 
 ```qvr
 import chronometry as C
@@ -86,14 +95,15 @@ export define measures(fixations : D.List[Fixation], target : Int) : Measures !{
         return { first_fixation = C.Time(found.first), gaze = C.Time(found.gaze), go_past = past, selective_go_past = C.Time(found.selective), total = found.total, regressions_in = found.regressions, first_pass_regression = found.regression}
 ```
 
-Consider region/duration pairs $(1,200),(2,250),(2,100),(4,300),(3,150),
-(2,120),(4,200)$. For region 2, the first fixation is 250, gaze and
-go-past are both 350, and total time is 470. Region 3 is skipped on
-the first pass though it later receives 150. Region 4's go-past time is
-at least 770, and its two visits give selective go-past and total time
-of 500. The fourth region has 200 units of return time before advance and
-270 units earlier in the path during the same interval. The second region's
-120 units of return time occur after the eyes have advanced beyond it.
+## Examples
+
+Consider the fixations below, with durations in milliseconds.
+
+| Region | 1 | 2 | 2 | 4 | 3 | 2 | 4 |
+|---|---|---|---|---|---|---|---|
+| Duration | 200 | 250 | 100 | 300 | 150 | 120 | 200 |
+
+Region 2 has a first fixation of 250, gaze and go-past of 350, and a total of 470, since the last visit occurs after the eyes moved on to region 4. Region 3 is skipped on the first pass and has a total of 150. For region 4, the eyes never move beyond it, so its go-past time is at least $300 + 150 + 120 + 200 = 770$, of which 500 were spent on the region itself.
 
 ```qvr
 define single(region : Int, duration : Real) : Fixation !{} =
@@ -134,3 +144,7 @@ define increments_fixture() : Bool !{} =
 test "joint increments retain the phase of refixations and incomplete advance" =
     expect increments_fixture()
 ```
+
+## References
+
+- Rayner, K. (1998). Eye movements in reading and information processing: 20 years of research. *Psychological Bulletin*, 124(3), 372–422. [doi:10.1037/0033-2909.124.3.372](https://doi.org/10.1037/0033-2909.124.3.372)

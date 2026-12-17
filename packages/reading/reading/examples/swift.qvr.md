@@ -1,33 +1,10 @@
-# Word activation and saccades in SWIFT
+# The SWIFT model
 
-A timed SWIFT history records the activation field when a labile program
-becomes non-labile. It also records the launch position and the times at
-which the process changes state. This example combines the processing rates,
-the location density given the field at selection, and the complete-data
-density of a jump between successive latent states. Integrating a scanpath
-likelihood requires a law over the unobserved histories. Seelig et al.
-combine a pseudo-marginal spatial calculation with a density approximation
-for fixation durations. [Seelig et al. (2020, §§2–3)](https://doi.org/10.1016/j.jmp.2019.102313)
+SWIFT ([Engbert et al., 2005](https://doi.org/10.1037/0033-295X.112.4.777)) holds that readers process several words in parallel, that a timer largely independent of processing triggers saccades, and that activation determines their targets. This example combines the parts of the model that the package provides and checks each against values computed by hand.
 
-## Parallel processing and the saccade timer
+The state of the model is a set of counters, for the stages of saccade preparation and the processing of each word. Between events, each counter advances at a fixed rate. If the whole history of events were observed, its likelihood would be the [score of a path](../jumps.qvr.md#a-path), with rates from [`reading.activation`](../activation.qvr.md) and landing positions from [`reading.targeting`](../targeting.qvr.md).
 
-The character processing field has an inverted-parabolic profile within
-its left and right extents. The integral over the two halves is one. The
-word rate sums the processing at its character positions and divides by
-the word length raised to the length exponent. Use a mask for unused slots
-in a padded character table and give each word at least one character.
-
-Foveal inhibition divides the jump rate of the saccade timer by
-$1+h a/\alpha$, with $a$ the current foveal activation. With the other
-state variables fixed, the next event is a race of exponential clocks. If
-their current rates are $r_j$, the joint log density of event $j$ after
-elapsed time $u$ is $\log r_j-u\sum_k r_k$. Inactive clocks have rate zero.
-The same conditional factor applies at each step of a complete path when
-the rates stay fixed between jumps.
-
-The example reads its processing field from `reading.activation` and its
-landing density from `reading.targeting`. `reading.jumps` scores the jump
-history at the rates specified for each step.
+A recording of eye movements shows only the fixations, and the likelihood of a scanpath must average over the histories that could have produced it. [Seelig et al. (2020)](https://doi.org/10.1016/j.jmp.2019.102313) estimate this average by combining simulations of the activations with an approximate density for fixation durations. The example covers the likelihood given the history and not this average.
 
 ```qvr
 import chronometry.races as R
@@ -37,22 +14,13 @@ import reading.targeting as T
 import std.data as D
 ```
 
-## Target selection and landing
+## Targets, landing positions, and rates
 
-At target selection, word $i$ has weight $a_i^\gamma$. The field is
-nonnegative. If no word is active, use a uniform distribution on the
-offered targets. The uniform distribution also gives the boundary rule at
-$\gamma=0$. A target has a Gaussian landing density with its mean and
-standard deviation depending on the distance from launch to the word
-center. The calibration vectors allow different range-error parameters
-for different kinds of saccade. The observed location density sums over
-the unobserved target, with the weights fixed at the time of selection.
+With activations $(1, 2, 0)$ and $\gamma = 1$, the targets have probabilities $(1/3, 2/3, 0)$. A landing position halfway between two words, each at distance 1 with unit spread, has density $\phi(1)$ whichever was the target.
 
-With activations $(1,2,0)$ and exponent one, the target masses are
-$(1/3,2/3,0)$. A fixation halfway between two equal unit-scale landing
-means has the same density under either intended target.
+With rates $(2, 3, 0)$, the second event after $0.7$ units has log density $\log 3 - 0.7 \times 5$, and the third is impossible. The same density follows from a race between two exponential finishing times.
 
-The same positive-rate race also gives this jump density through `chronometry.races.score`.
+A field with extents 2 and 4 has rate $3/(2 \times 6) = 1/4$ at the gaze and zero at 3 letters to the left. A timer with 15 steps, a mean of 250, and inhibition $1/2$ at the maximal activation has rate $(15/250)/1.5 = 0.04$.
 
 ```qvr
 define swift_fixture() : Bool !{} =
@@ -90,21 +58,11 @@ test "foveal inhibition slows the timer rate" [numbers=float64] =
     expect A.timer_rate(15, 250.0, 50.0, 50.0, 0.5) == 0.04 within 1e-12
 ```
 
-## Generating and scoring a jump path
+## The score of a path
 
-The total rate sets the exponential holding time. Conditional on a jump,
-the event probabilities are the individual rates divided by that total.
-`next_jump` returns an empty result if every clock is inactive. A path
-score multiplies the holding-time and choice densities across the declared
-history and includes the probability of waiting for its terminal interval
-without a jump. A caller can use the returned mark to update its clock or
-activation state before presenting the next set of rates. Terminal rates
-describe the state immediately after the last recorded jump.
+Let the first event occur after $0.5$ units at rate 2 out of 5, and the second after $0.25$ units at rate 4 out of 4. Nothing then happens for 2 units at total rate 1. The log density is
 
-Consider a first jump after 0.5 units at rate 2 in a race with total
-rate 5, then a second jump after 0.25 units at rate 4 in a race with
-total rate 4. Waiting for 2 units at a final total rate of 1 adds
-$-2$. The path's log density is $\log 8-5.5$.
+$$(\log 2 - 2.5) + (\log 4 - 1) - 2 = \log 8 - 5.5.$$
 
 ```qvr
 define path_fixture() : Real !{} =
@@ -115,3 +73,8 @@ define path_fixture() : Real !{} =
 test "a complete jump path includes the terminal survival factor" [numbers=float64] =
     expect path_fixture() == -3.4205584583201643 within 1e-14
 ```
+
+## References
+
+- Engbert, R., Nuthmann, A., Richter, E. M., & Kliegl, R. (2005). SWIFT: A dynamical model of saccade generation during reading. *Psychological Review*, 112(4), 777–813. [doi:10.1037/0033-295X.112.4.777](https://doi.org/10.1037/0033-295X.112.4.777)
+- Seelig, S. A., Rabe, M. M., Malem-Shinitski, N., Risse, S., Reich, S., & Engbert, R. (2020). Bayesian parameter estimation for the SWIFT model of eye-movement control during reading. *Journal of Mathematical Psychology*, 95, 102313. [doi:10.1016/j.jmp.2019.102313](https://doi.org/10.1016/j.jmp.2019.102313)

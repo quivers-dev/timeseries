@@ -1,12 +1,10 @@
-# Display contingencies
+# Gaze-contingent displays
 
-In a moving-window experiment, the display depends on the current gaze.
-Let the window extend $a$ positions backward and $b$ positions forward
-in the reading direction. Its inclusive endpoints at gaze $g$ are
-$g-a$ and $g+b$ when physical positions increase in the direction of reading.
-The endpoints are bounded by the visible text. In a boundary experiment,
-the preview remains while all previous fixations stay before the boundary
-in reading order.
+In some experiments, the text on the screen changes with the reader's gaze. Where a reader can obtain information from the text is then under the control of the experimenter. This module describes two such paradigms.
+
+In the moving-window paradigm ([McConkie & Rayner, 1975](https://doi.org/10.3758/BF03203972)), letters are visible only near the gaze, and the rest of the text is masked. Let the window extend $a$ letters backward and $b$ forward in the direction of reading. At gaze $g$, the visible positions are $g - a$ to $g + b$ in left-to-right text and $g - b$ to $g + a$ in right-to-left text, cut off at the ends of the line. `moving_window` returns the first and last visible position.
+
+In the boundary paradigm ([Rayner, 1975](https://doi.org/10.1016/0010-0285(75)90005-5)), a word is replaced by a preview until the eyes cross an invisible boundary. `before_boundary` states whether the preview is still shown, given the positions fixated so far in reading order.
 
 ```qvr
 import reading as R
@@ -34,6 +32,10 @@ export define before_boundary(fixations : D.List[Int], boundary : Int) : Bool !{
                 before_boundary(rest, boundary)
 ```
 
+## Examples
+
+At position 20, a window of 3 letters backward and 14 forward covers 17 to 34 when reading left to right and 6 to 23 when reading right to left. With the boundary at 40, a fixation at 39 leaves the preview in place, and one at 40 removes it.
+
 ```qvr
 define visibility_example() : Bool !{} =
     let window <- moving_window(R.LeftToRight, 20, 3, 14, 60)
@@ -45,3 +47,8 @@ define visibility_example() : Bool !{} =
 test "visibility follows gaze and the direction of the display" =
     expect visibility_example()
 ```
+
+## References
+
+- McConkie, G. W., & Rayner, K. (1975). The span of the effective stimulus during a fixation in reading. *Perception & Psychophysics*, 17(6), 578–586. [doi:10.3758/BF03203972](https://doi.org/10.3758/BF03203972)
+- Rayner, K. (1975). The perceptual span and peripheral cues in reading. *Cognitive Psychology*, 7(1), 65–81. [doi:10.1016/0010-0285(75)90005-5](https://doi.org/10.1016/0010-0285(75)90005-5)

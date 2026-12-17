@@ -1,34 +1,29 @@
-# Serial lexical processing in E-Z Reader
+# The E-Z Reader model
 
-E-Z Reader distinguishes the familiarity check (L1) from lexical access
-(L2). Completing L1 starts a labile saccade program (M1) toward the next
-word. Completing L2 starts postlexical integration (I) and the attention
-shift (A) toward the next word. These processes can overlap. A new target
-can replace the labile program. Once that program enters M2, its target
-survives later changes in lexical or integration state. A sufficiently
-fast L1 on the next word can thus cancel the command to fixate it.
-[Reichle, Warren, and McConnell (2009, pp. 3–9)](https://doi.org/10.3758/PBR.16.1.1)
+E-Z Reader holds that readers attend to one word at a time, and that moving the eyes and moving attention are separate processes triggered by different stages of recognizing a word. This example simulates version 10 of the model, which adds an account of how difficulty in integrating a word with the sentence leads to regressions ([Reichle et al., 2009](https://doi.org/10.3758/PBR.16.1.1)).
 
-Run the five event fixtures from the workspace root with `qvr test --root packages/reading packages/reading/reading/examples/ez_reader.qvr.md`.
+## The stages
 
-## Model and inputs
+Recognition of a word proceeds through a familiarity check ($L_1$) and lexical access ($L_2$).
 
-Give the simulator the words of one line in reading order, including their
-centers and letter coordinates in character spaces. Frequencies enter as
-natural logs of occurrences per million. All times are in milliseconds.
-With available predictability $p$, the unmodulated L1 mean is
-$\alpha_1-\alpha_2\log f-\alpha_3p$. A word guessed with probability $p$
-has zero L1 duration. Otherwise the mean is multiplied by $\varepsilon$
-raised to the mean absolute distance of the word's letters from the gaze.
-The L2 mean uses the unmodulated expression times $\Delta$, including when
-L1 was guessed. Each stage reads predictability at its own onset. An
-unfinished integration sets it to zero. A positive stage mean $m$ uses a
-gamma draw with shape $1/0.22^2$ and rate $1/(m\cdot0.22^2)$.
+1. When $L_1$ is complete, the reader begins to program a saccade to the next word. The program has a labile stage ($M_1$), in which a new program can replace it, and a nonlabile stage ($M_2$), in which the saccade can no longer be cancelled.
+2. When $L_2$ is complete, the word begins to be integrated with the sentence ($I$), and attention shifts to the next word ($A$), where $L_1$ then begins.
 
-`default_params` uses the version 10 lexical and motor settings reported
-on p. 9. Each word has its own integration mean, rapid-failure probability,
-and probability of targeting the source of failure. To use the baseline
-integration condition, set these to 25 ms, zero, and one, respectively.
+Because attention can reach the next word before the eyes do, a word may be recognized while the eyes are still on the one before it. If this happens during $M_1$, a program to fixate the following word replaces the current one, and the word is skipped.
+
+## Durations
+
+Times are in milliseconds and positions in character spaces. For a word with frequency $f$ per million and predictability $p$, $L_1$ has mean
+
+$$t_1 = \big(\alpha_1 - \alpha_2 \log f - \alpha_3\, p\big)\, \varepsilon^{\bar d},$$
+
+where $\bar d$ is the mean distance of its letters from the gaze, so words seen at a distance are recognized more slowly. With probability $p$, the word is guessed from context, and $L_1$ takes no time. The mean of $L_2$ is $\Delta(\alpha_1 - \alpha_2 \log f - \alpha_3\, p)$, which does not depend on distance. While the preceding word has not been integrated, the context does not yet support a prediction, and $p$ is replaced by zero.
+
+Each duration is drawn from a gamma distribution with the stated mean $\mu$ and standard deviation $0.22\mu$, that is, with shape $1/0.22^2$ and scale $0.22^2 \mu$.
+
+## Inputs
+
+The simulator takes the words of one line in reading order, with their centers and letter positions. `log_frequency` is the natural logarithm of $f$. Each word also has a mean integration time, a probability that integration fails, and the probability that a regression after a failure is aimed at the word itself and not the one before it. These are 25 ms, zero, and one in the absence of any particular difficulty. `default_params` gives the lexical and motor parameters on p. 9 of Reichle et al. (2009).
 
 ```qvr
 import std.data as D
@@ -85,29 +80,30 @@ define landing(p : Params, launch : Real, center : Real, dwell : Real, noise : R
     return center + direction * bias + error
 ```
 
-## Competing events
+## Integration failure and regressions
 
-When word $n$ fails to integrate, attention and the labile saccade program
-turn back toward $n$ or $n-1$. The failure can occur at the end of I, or
-when L2 of $n+1$ finishes before I of $n$. A committed target still
-launches. Regression commands to earlier words add the regression delay
-to M1. The corrective refixation decision occurs at landing, with
-probability proportional to the new gaze's distance from the center of
-its word. Its command competes with lexical commands for M1. Equations
-(4)–(6) give the systematic and random motor errors. The implementation
-uses their length dependence in both directions and applies systematic
-error along the intended movement. [Reichle, Warren, and McConnell (2009, pp. 4–9)](https://doi.org/10.3758/PBR.16.1.1)
+Integration of a word can fail in two ways. It may end in failure, or the next word may complete $L_2$ before the integration is finished. In both cases, attention and the eyes are directed back to the word or to the one before it. Any saccade program in $M_1$ is replaced, but one that has reached $M_2$ is still executed. Programs for saccades to earlier words take longer by a fixed delay.
 
-The simulator uses the gaze at L1 onset to set the acuity multiplier. It
-starts with the visual delay and keeps that multiplier through any eye
-movement during the stage. Each landing is assigned to its nearest word
-center. A completed M1 waits while another command is committed or in
-flight. Ties process a committed launch or landing before a new M1,
-then integration before a lexical completion. A rapid failure can occur
-once on the first traversal of a word. During repair, an attempted
-integration can still stall. Completion occurs at integration of the last
-word, and the event limit gives an explicit incomplete trace if reached.
-Fixation durations exclude flight time. The motor bias uses a 1 ms lower bound on the launch-site dwell time.
+## Saccades
+
+A saccade aimed at distance $\ell$ lands at the center of its target with a systematic and a random error. After a fixation of duration $D$,
+
+$$\text{error} = \pm\,(\Psi - \ell)\, \frac{\Omega_1 - \log D}{\Omega_2} + (\eta_1 + \eta_2\, \ell)\, z, \qquad z \sim \mathcal{N}(0, 1),$$
+
+where the sign is that of the direction of movement. The preferred length is $\Psi = 7$ characters, so short saccades tend to overshoot and long ones to undershoot, and the bias decreases after longer fixations. On landing, the reader may plan a second fixation on the same word, with a probability proportional to the distance from its center.
+
+## Simulation choices
+
+The published description leaves some details open, and the simulator settles them as follows.
+
+- The distance $\bar d$ is measured when $L_1$ begins and does not change if the eyes move during the stage.
+- A landing position belongs to the word with the nearest center.
+- A program that completes $M_1$ waits if another saccade is in $M_2$ or in flight.
+- If several events are due at the same time, a saccade's launch or landing comes first, followed by the end of $M_1$, integration, and recognition.
+- Integration can end in failure only the first time through a word. On rereading, it can still be overtaken by recognition of the next word.
+- $D$ is at least one millisecond in the equation for the error.
+
+The simulation ends when the last word has been integrated.
 
 ```qvr
 record Timer {word : Int, deadline : Real}
@@ -285,13 +281,9 @@ define next_event(p : Params, words : D.List[Word], count : Int, s : State, draw
                 lexical_event(p, words, count, ((s \ time) ++ {time = lexical}), draws)
 ```
 
-## Running a scanpath
+## Running the simulation
 
-The simulator takes a nonempty list of words, an initial gaze, and an event
-budget. It emits fixations in time order and distinguishes exhausted
-budgets from invalid input. The event-limit trace contains the fixations
-whose departure was observed before the budget ran out. The simulator
-uses the Quivers random effect and can be called within a sampling program.
+`simulate` takes the parameters, a nonempty list of words, the initial gaze position, and a maximum number of events. Its result lists the fixations in order of time, without the duration of saccades, and states whether the simulation was completed, reached the maximum, or received invalid input. If it reached the maximum, the fixation in progress is omitted. The function draws random numbers through the `Random` effect and can be used within a larger probabilistic program.
 
 ```qvr
 define finite_letters(letters : D.List[Real]) : Bool !{} =
@@ -365,34 +357,17 @@ define simulate(p : Params, words : D.List[Word], initial_gaze : Real, events : 
         advance(p, words, count, s, events)
 ```
 
-## Reading and recording the scanpath
+## Using the result
 
-Given a mapping from word ordinals to analysis regions, project each
-fixation to its region and duration and keep the list in order.
-[`reading.fixations`](../fixations.qvr.md) uses this projection for fixation
-measures and regressions. Annotation by consecutive region visits describes
-the observed path. The path gives landing positions but does not identify
-which command or cancellation produced them.
+The [measures of `reading.fixations`](../fixations.qvr.md) can be computed from the result by assigning each word to a region. The sequence gives the landing positions but not which saccades were intended or cancelled, which a likelihood for observed data would need to sum over.
 
-To keep the gaze and timing data, put each positive dwell in a
-`timecourse.Timed.Held` interval from onset to onset plus duration, with the
-whole fixation as its payload. Its metric clock has 0.001 seconds per unit.
-Use a point event to retain a fixation whose recorded duration is zero, and
-keep `end_time` and `status` with the stream. A run stopped at its event limit
-may omit a dwell that was still in progress. When a recorded dwell ends at
-the run cutoff, a model of time to the next launch can treat its duration as
-a lower bound. The fixation list also leaves out the logits and latency law
-that [`reading.sequences`](../sequences.qvr.md) takes to score a choice and
-its duration.
+To combine a simulated scanpath with other recordings, each fixation can be represented as a `Held` interval of a timed stream in [`timecourse`](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/timecourse.qvr.md), on a clock of 0.001 seconds per unit.
 
-## Closed-form event fixtures
+## Examples
 
-A word at gaze with one letter and zero log frequency and predictability
-has a 98 ms L1 mean and a 24.5 ms L2 mean. For an advance with the gamma
-multipliers held at one, the first launch occurs at 298 ms. The next
-fixation begins at 323 ms. The early-failure fixture replaces the labile
-command. The late-failure fixture keeps the committed command in place
-and starts a separate regression.
+The examples replace the random draws with fixed values, so that every duration equals its mean. For a one-letter word at the gaze with $\log f = 0$ and $p = 0$, $L_1$ takes 98 ms and $L_2$ 24.5 ms. After 50 ms of visual delay, the first saccade is launched at $50 + 98 + 125 + 25 = 298$ ms, and the next fixation begins 25 ms later.
+
+The remaining examples check that a failure of integration replaces a program in $M_1$ but not one in $M_2$, that a guessed word is skipped unless the preceding word is still being integrated, and that recognizing a word before the preceding one is integrated leads to a regression.
 
 ```qvr
 define fixture_word(center : Real, predicted : Real, failure : Real) : Word !{} =
@@ -498,3 +473,7 @@ test "integration gates the prediction that permits a labile skip" [numbers=floa
 test "a successor identified before integration initiates a regression" [numbers=float64] =
     expect stalled_fixture()
 ```
+
+## References
+
+- Reichle, E. D., Warren, T., & McConnell, K. (2009). Using E-Z Reader to model the effects of higher level language processing on eye movements during reading. *Psychonomic Bulletin & Review*, 16(1), 1–21. [doi:10.3758/PBR.16.1.1](https://doi.org/10.3758/PBR.16.1.1)

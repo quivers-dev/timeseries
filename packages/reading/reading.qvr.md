@@ -1,11 +1,16 @@
 # Text and regions
 
-A region names a half-open interval of character positions and may carry
-a word identifier. Experimental regions need not be words. A text whose
-regions lack word identifiers can still be analyzed by region without
-assigning word boundaries to the script. Region identifiers are in reading
-order, irrespective of whether character positions increase or decrease
-in the direction of reading.
+Experiments on reading record when a person looks at, or asks for, each part of a text. This module represents the text. A `Text` has a direction of reading and a list of regions, each of which covers the character positions from `start` up to but not including `stop`.
+
+A region is whatever unit an analysis uses, such as a word, a phrase, or the critical part of a sentence, and it may carry the identifier of a word. A script that does not mark word boundaries can thus be divided into regions without deciding where its words are. Regions are numbered in reading order, so a later region has a larger number in both left-to-right and right-to-left text, while its character positions are smaller in the latter.
+
+`region_of` returns the region that contains a position, if any, and `word_of` that region's word. The remaining modules cover what is measured and modeled.
+
+- [`reading.fixations`](reading/fixations.qvr.md) computes the standard eye-movement measures, and [`reading.selfpaced`](reading/selfpaced.qvr.md) the clock of a self-paced experiment.
+- [`reading.paradigms`](reading/paradigms.qvr.md) describes displays that depend on where the person is looking.
+- [`reading.links`](reading/links.qvr.md) gives spillover predictors and averages over readers.
+- [`reading.sequences`](reading/sequences.qvr.md) scores where and for how long a person fixates.
+- [`reading.activation`](reading/activation.qvr.md), [`reading.targeting`](reading/targeting.qvr.md), and [`reading.jumps`](reading/jumps.qvr.md) provide parts of models that generate the fixations.
 
 ```qvr
 import std.data as D
@@ -38,6 +43,10 @@ export define word_of(text : Text, position : Int) : D.Option[Int] !{} =
         D.Some(region) =>
             return region.word
 ```
+
+## Example
+
+In a right-to-left text, the first region covers positions 6 to 8 and the second 1 to 4. Position 8 is in the first region. Position 5 lies between the two, in neither.
 
 ```qvr
 define region_fixture() : Bool !{} =

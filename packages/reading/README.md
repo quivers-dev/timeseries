@@ -1,24 +1,36 @@
 # Reading
 
-The package represents text regions, display contingencies, and the sequence
-of fixations made while reading. The [fixation measures](reading/fixations.qvr.md)
-derive first-pass and total durations from the recorded path. For a model of
-the path itself, the [sequence scores](reading/sequences.qvr.md) combine a
-choice among offered locations with a duration likelihood. The
-[self-paced module](reading/selfpaced.qvr.md) derives a reveal clock from
-the available durations.
+Where readers look, and for how long, is among the most detailed evidence about how language is understood over time. `reading` provides [QVR](https://quivers.dev/reference/qvr/) programs with the standard measures of eye movements and self-paced reading, likelihoods for fixations, and parts of models that generate them. Two examples apply these to SWIFT and E-Z Reader.
 
-Use [spillover and reader effects](reading/links.qvr.md) for segment-bound
-lag predictors and marginal predictions for a new reader.
+Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose examples `qvr test` checks.
 
-Use [visual processing and activation](reading/activation.qvr.md) for the
-character field and timer inhibition, and [targeting](reading/targeting.qvr.md)
-for location choice and landing density. [Jump paths](reading/jumps.qvr.md)
-sample timed events and score a history through its terminal observation time.
-The [SWIFT example](reading/examples/swift.qvr.md) combines these components.
+## Add to a QVR project
 
-The [E-Z Reader example](reading/examples/ez_reader.qvr.md) keeps the competing
-lexical, integration, and motor events of one scanpath model together. Run its
-five fixtures to check how those events affect fixation locations and times.
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
 
-Install with `qvr add reading`.
+```sh
+python -m pip install 'quivers[layers]>=0.90'
+qvr add reading
+```
+
+## What the package provides
+
+| Module | Provides | Mathematical content |
+|---|---|---|
+| [`reading`](reading.qvr.md) | `Text`, `Region`, `region_of` | texts and regions in either direction of reading |
+| [`reading.fixations`](reading/fixations.qvr.md) | `measures`, `increments` | first fixation, gaze, go-past, and total times; a decomposition into disjoint parts |
+| [`reading.selfpaced`](reading/selfpaced.qvr.md) | `reveal_clock`, `timeout` | onset times $t_i = \sum_{j<i} d_j$ |
+| [`reading.paradigms`](reading/paradigms.qvr.md) | `moving_window`, `before_boundary` | gaze-contingent displays |
+| [`reading.links`](reading/links.qvr.md) | `lagged`, `reader_probability` | spillover predictors; logistic-normal averages |
+| [`reading.sequences`](reading/sequences.qvr.md) | `fixation`, `lognormal_fixation` | joint density of a fixation's location and duration |
+| [`reading.activation`](reading/activation.qvr.md) | `word_rates`, `activation_ceiling`, `timer_rate` | processing rates across the visual field |
+| [`reading.targeting`](reading/targeting.qvr.md) | `target_log_weights`, `landing_log_density` | target choice; a mixture density for landing positions |
+| [`reading.jumps`](reading/jumps.qvr.md) | `next_jump`, `jump_score`, `path_score` | sequences of events with exponential waiting times |
+
+The examples simulate and score two models of eye-movement control, [SWIFT](reading/examples/swift.qvr.md) and [E-Z Reader](reading/examples/ez_reader.qvr.md).
+
+## Related packages
+
+[`chronometry`](https://github.com/quivers-dev/timeseries/tree/main/packages/chronometry) provides distributions of response times and durations, and [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) the handling of missing values. [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg) and [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg) model brain activity recorded during reading.
+
+[MIT license](LICENSE) · [References](REFERENCES.md) · [Changelog](CHANGELOG.md)

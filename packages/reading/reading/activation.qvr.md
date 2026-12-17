@@ -1,15 +1,31 @@
-# Visual processing and activation
+# Visual processing and word activation
 
-The character processing field has an inverted-parabolic profile within
-its left and right extents. The integral over the two halves is one. The
-word rate sums the processing at its character positions and divides by
-the word length raised to the length exponent. Use a mask for unused slots
-in a padded character table and give each word at least one character.
+In the SWIFT model of reading ([Engbert et al., 2005](https://doi.org/10.1037/0033-295X.112.4.777); [Seelig et al., 2020](https://doi.org/10.1016/j.jmp.2019.102313)), several words are processed at once, each at a rate that depends on its distance from the point of gaze. The activation of a word rises and falls as it is processed, and it determines where the eyes move. This module gives the rates.
 
-A frequency-dependent activation ceiling scales the baseline by the
-word’s log frequency relative to the greatest log frequency. Foveal
-inhibition divides the timer rate by $1+h a/\alpha$, with $a$ the
-current foveal activation, $h$ its inhibition, and $\alpha$ the baseline.
+## Processing across the visual field
+
+Let $\epsilon$ be the position of a letter relative to the gaze, and let the visual field extend $\delta_L$ letters to the left and $\delta_R$ to the right. The letter is processed at rate
+
+$$
+\lambda(\epsilon) = \frac{3}{2(\delta_L + \delta_R)}\, \max\Big(0,\; 1 - \frac{\epsilon^2}{\delta^2}\Big), \qquad
+\delta = \begin{cases} \delta_L & \epsilon < 0\\ \delta_R & \epsilon \geq 0,\end{cases}
+$$
+
+whose integral over the field is one. In reading from left to right, the field usually extends further to the right. A word of $M$ letters is processed at rate $M^{-\eta} \sum_j \lambda(\epsilon_j)$, where the exponent $\eta$ sets how much longer words are penalized. `character_rate` gives $\lambda$, and `word_rates` gives the rates of all words in a table padded to a common length, in which `present` marks the actual letters. Every word must have at least one.
+
+## Frequency and the timer
+
+The maximal activation of word $n$ is lower for frequent words, which need less processing,
+
+$$\alpha_n = \alpha \Big(1 - \beta\, \frac{\log f_n}{\log f_{\max}}\Big),$$
+
+and `activation_ceiling` computes it.
+
+A timer triggers the saccades. It advances through a fixed number of steps at random times, and `timer_rate` gives the rate of each step,
+
+$$\frac{s}{\tau}\, \Big(1 + h\, \frac{a}{\alpha}\Big)^{-1},$$
+
+where $s$ is the number of steps, $\tau$ the mean interval between saccades without inhibition, and $a$ the activation of the fixated word. A word that is difficult, and thus highly activated, delays the next saccade by an amount that depends on $h$.
 
 ```qvr
 export define character_rate(
@@ -40,3 +56,8 @@ export define timer_rate(
 ) : Real !{} =
     return real(steps) / mean_uninhibited / (1.0 + inhibition * activation / baseline)
 ```
+
+## References
+
+- Engbert, R., Nuthmann, A., Richter, E. M., & Kliegl, R. (2005). SWIFT: A dynamical model of saccade generation during reading. *Psychological Review*, 112(4), 777–813. [doi:10.1037/0033-295X.112.4.777](https://doi.org/10.1037/0033-295X.112.4.777)
+- Seelig, S. A., Rabe, M. M., Malem-Shinitski, N., Risse, S., Reich, S., & Engbert, R. (2020). Bayesian parameter estimation for the SWIFT model of eye-movement control during reading. *Journal of Mathematical Psychology*, 95, 102313. [doi:10.1016/j.jmp.2019.102313](https://doi.org/10.1016/j.jmp.2019.102313)

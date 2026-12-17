@@ -1,16 +1,24 @@
-# Exponential clocks and jump paths
+# Sequences of random events
 
-With fixed rates $r_j$, the joint log density of event $j$ after an
-elapsed time $u$ is $\log r_j-u\sum_k r_k$. A clock with rate zero
-cannot win. The total rate sets the exponential holding time, and the
-event probabilities are the individual rates divided by that total.
-`next_jump` returns an empty result if every clock is inactive.
+Some models of eye movements consist of discrete events at random times: a word's processing advances one step, or a saccade is triggered. Each possible event has a rate, and the rates change whenever an event occurs. This module samples such sequences and scores them when they are fully observed.
 
-A path score includes each jump and the survival probability of its
-terminal interval. The caller provides the rates at each step and can
-use the returned event to update the state before the next step.
-`chronometry.races` scores races between general latency laws. The
-rate representation here also admits inactive clocks and elapsed time zero.
+## One event
+
+While the rates $r_1, \ldots, r_K$ stay fixed, the waiting time $u$ until the next event is exponential with rate $R = \sum_k r_k$, and the event is $j$ with probability $r_j/R$, independently of $u$. The joint log density is
+
+$$\log\big(R e^{-Ru}\big) + \log \frac{r_j}{R} = \log r_j - uR.$$
+
+`next_jump` samples a waiting time and an event, and it returns no event if every rate is zero. `jump_score` gives the log density, which is $-\infty$ for an event whose rate is zero. `wait_score` gives the log probability $-uR$ that nothing happens for a time $u$.
+
+## A path
+
+For a sequence of events, where the rates before event $i$ are $r^{(i)}$, followed by a final interval of length $u^{*}$ without an event,
+
+$$\log p = \sum_i \Big(\log r^{(i)}_{j_i} - u_i R^{(i)}\Big) - u^{*} R^{*}.$$
+
+`path_score` computes this from the rates at each step. The caller supplies the rates, which usually depend on the events so far. The final term matters whenever observation ends at a fixed time, since the absence of further events is also informative.
+
+[`chronometry.races`](https://github.com/quivers-dev/timeseries/blob/main/packages/chronometry/chronometry/races.qvr.md) scores a race among processes with other distributions of finishing times.
 
 ```qvr
 import std.data as D
