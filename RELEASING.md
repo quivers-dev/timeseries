@@ -6,10 +6,10 @@ version in `.github/qvr-ci.toml`.
 
 ## What needs to be available first?
 
-Host the workspace in the public `quivers-dev/timeseries` repository
-configured in `.github/qvr-ci.toml`. Consumers fetch member sources at the
-published Git commit. Wait until Quivers 0.90.0 is available on PyPI so CI can
-install the version pinned in the setup action with its Layers extra.
+The workspace must be in the public `quivers-dev/timeseries` repository that
+`.github/qvr-ci.toml` names, since consumers fetch member sources at the
+published Git commit. The Quivers version that the setup action pins must be
+available on PyPI.
 
 ## What runs before a release?
 
@@ -49,4 +49,5 @@ match the plan's source and versions.
 Set `QVR_ATPROTO_APP_PASSWORD` as a secret in the `package-index`
 environment using a dedicated app password for `quivers.dev`. Configure the
 environment to require a maintainer's review and permit only version tags.
-Only the publishing step receives the password. [Package publication and grants](https://quivers.dev/reference/qvr/packages/#publish-and-grant-a-name)
+Only the publishing step receives the password. The Quivers reference explains
+[package publication and grants](https://quivers.dev/reference/qvr/packages/#publish-and-grant-a-name).
