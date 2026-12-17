@@ -8,6 +8,7 @@ modules = [
     "convolution.encode",
     "convolution.filters",
     "convolution.linear",
+    "convolution.transfer",
 ]
 
 [dependencies]

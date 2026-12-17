@@ -504,7 +504,7 @@ Its integral is $c^{\mathsf T} A^{-1}(e^{A\ell} - I)\,b$ when $A$ is invertible.
 
 $$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right) = \begin{pmatrix} e^{A\ell} & \int_0^\ell e^{Au} b\,\mathrm{d}u\\ 0 & 1 \end{pmatrix}.$$
 
-Here the state has numbered components. [`convolution.linear`](convolution/linear.qvr.md) gives the same response for a state whose components are named.
+Here the state has numbered components. [`convolution.linear`](convolution/linear.qvr.md) gives the same response for a state whose components are named, and [`convolution.transfer`](convolution/transfer.qvr.md) gives the response of such a system at each frequency.
 
 ```qvr
 export define linear_system_value[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], c : Real[Fin d], lag : Real) : Real !{} =

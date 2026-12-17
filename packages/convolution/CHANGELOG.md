@@ -7,3 +7,4 @@
 - Evaluate design arrays on a metric clock and apply recorded filters separately within each segment.
 - Evaluate causal event kernels that depend on the current mark and the event's strictly earlier history.
 - Add Hann-tapered Fourier bases with analytic integrals.
+- Propagate drive cross-spectra through linear continuous and discrete state dynamics.

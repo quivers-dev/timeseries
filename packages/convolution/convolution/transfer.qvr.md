@@ -1,0 +1,74 @@
+---
+title: "Linear transfer and output spectra"
+description: "Frequency responses of continuous and discrete linear state-space models, and the output cross-spectra they predict under random input and noise."
+---
+
+A linear system responds to an oscillating input with an oscillation at the same frequency, whose amplitude and phase depend on the frequency. The transfer function describes this dependence, and it predicts the spectrum that a model would produce without simulating the model.
+
+## The transfer function
+
+Let the state follow $\dot x = Ax + Bu$ and let $y = Cx$ be the output. For the input $u(t) = \hat{u}\, e^{i\omega t}$, substituting a state of the same form gives $y(t) = H(\omega)\, \hat u\, e^{i\omega t}$ with
+
+$$H(\omega)=C(i\omega I-A)^{-1}B,$$
+
+where $\omega$ is in radians per unit of time. For a system in discrete time, $x_{t+1} = Ax_t + Bu_t$, the same substitution gives
+
+$$H(\omega)=C(e^{i\omega}I-A)^{-1}B,$$
+
+with $\omega$ in radians per step. These describe the response once the effect of the initial state has died out, which requires $A$ to be stable. If the matrix to be inverted is singular, the linear solve raises an error.
+
+## Spectra
+
+If the input is random with cross-spectrum $S_u(\omega)$ and the measurement adds independent noise with cross-spectrum $S_e(\omega)$, then the output has cross-spectrum
+
+$$S_y(\omega) = H(\omega)\, S_u(\omega)\, H(\omega)^{*} + S_e(\omega).$$
+
+The off-diagonal entries predict the coherence and phase difference between pairs of outputs. The two input spectra must use the same units and normalization.
+
+```qvr
+define resolvent[State : Nat, Drive : Nat, Output : Nat](
+    a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
+    c : Real[Fin Output, Fin State], z : Complex,
+) : Complex[Fin Output, Fin Drive] !{} =
+    let identity = diag(for i : Fin State. 1.0)
+    let system = z * complex(identity, 0.0 * identity) - complex(a, 0.0 * a)
+    let response = solve(system, complex(b, 0.0 * b))
+    return matmul(complex(c, 0.0 * c), response)
+
+export define continuous[State : Nat, Drive : Nat, Output : Nat](
+    a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
+    c : Real[Fin Output, Fin State], omega : Real,
+) : Complex[Fin Output, Fin Drive] !{} =
+    resolvent[State, Drive, Output](a, b, c, complex(0.0, omega))
+
+export define discrete[State : Nat, Drive : Nat, Output : Nat](
+    a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
+    c : Real[Fin Output, Fin State], omega : Real,
+) : Complex[Fin Output, Fin Drive] !{} =
+    resolvent[State, Drive, Output](a, b, c, complex(cos(omega), sin(omega)))
+
+export define output_spectrum[Output : Nat, Drive : Nat](
+    transfer : Complex[Fin Output, Fin Drive],
+    drive : Complex[Fin Drive, Fin Drive], noise : Complex[Fin Output, Fin Output],
+) : Complex[Fin Output, Fin Output] !{} =
+    return matmul(matmul(transfer, drive), adjoint(transfer)) + noise
+```
+
+## Examples
+
+With $A = -1$ and $B = C = 1$ in continuous time, $H(\omega) = 1/(1 + i\omega)$, so $H(0) = 1$ and $|H(1)|^2 = 1/2$. Adding noise of power $1/4$ to an input of unit power gives an output of $3/4$ at $\omega = 1$. With $A = 1/2$ in discrete time, $H(0) = 2$ and $H(\pi) = -2/3$.
+
+```qvr
+define spectra_example() : Bool !{} =
+    let zero <- continuous[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 0.0)
+    let nonzero <- continuous[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 1.0)
+    let drive : Complex[Fin 1, Fin 1] = complex([[1.0]], [[0.0]])
+    let noise : Complex[Fin 1, Fin 1] = complex([[0.25]], [[0.0]])
+    let predicted <- output_spectrum[1, 1](nonzero, drive, noise)
+    let dc <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 0.0)
+    let nyquist <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 3.141592653589793)
+    return abs(zero[0, 0] - complex(1.0, 0.0)) < 1e-12 && abs(predicted[0, 0] - complex(0.75, 0.0)) < 1e-12 && abs(dc[0, 0] - complex(2.0, 0.0)) < 1e-12 && abs(nyquist[0, 0] - complex(-2.0 / 3.0, 0.0)) < 1e-12
+
+test "continuous and discrete resolvents give the forced response and output spectrum" [numbers=float64] =
+    expect spectra_example()
+```

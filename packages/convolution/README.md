@@ -1,6 +1,6 @@
 # Convolution
 
-Responses to words, fixations, and stimuli overlap in time, and linear models separate them by describing the signal as a sum of kernels, one for each event. `convolution` computes the predictors of such models in [QVR](https://quivers.dev/reference/qvr/) programs. It takes timed events or held values from [`timecourse`](https://github.com/quivers-dev/timeseries/tree/main/packages/timecourse) and a basis of kernels, and it evaluates the response at the times of a recording.
+Responses to words, fixations, and stimuli overlap in time, and linear models separate them by describing the signal as a sum of kernels, one for each event. `convolution` computes the predictors of such models in [QVR](https://quivers.dev/reference/qvr/) programs. It takes timed events or held values from [`timecourse`](https://github.com/quivers-dev/timeseries/tree/main/packages/timecourse) and a basis of kernels, and it evaluates the response at the times of a recording. For a response that a linear system produces, it also gives the response at each frequency and the spectrum of the output.
 
 Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose examples `qvr test` checks.
 
@@ -22,6 +22,7 @@ qvr add convolution
 | [`convolution.adaptation`](convolution/adaptation.qvr.md) | `recovery`, `causal_history` | divisive reduction of amplitude by earlier drive |
 | [`convolution.filters`](convolution/filters.qvr.md) | `filtered`, `conditioned` | causal and zero-phase filters that restart at each segment |
 | [`convolution.linear`](convolution/linear.qvr.md) | `LinearResponse` | the impulse response $c^{\mathsf T} e^{A\ell} b$ and its integral over named components |
+| [`convolution.transfer`](convolution/transfer.qvr.md) | `continuous`, `discrete`, `output_spectrum` | transfer functions; $S_y = H S_u H^{*} + S_e$ |
 
 ## Related packages
 
