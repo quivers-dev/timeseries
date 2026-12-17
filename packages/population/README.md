@@ -24,6 +24,6 @@ qvr add population
 
 ## Related packages
 
-[`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) provides the mixture likelihood that `population.frequencies` uses. The estimates can come from any model, including those of [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg), [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg), [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri), and [`reading`](https://github.com/quivers-dev/timeseries/tree/main/packages/reading).
+[`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) provides the mixture likelihood that `population.frequencies` uses. The estimates can come from any model, including those of [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg), [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg), [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri), and [`reading`](https://github.com/aaronstevenwhite/process-models/tree/main/packages/reading).
 
 [MIT license](LICENSE) · [References](REFERENCES.md) · [Changelog](CHANGELOG.md)

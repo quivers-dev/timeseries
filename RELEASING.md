@@ -60,7 +60,7 @@ Only the publishing step receives the password. The Quivers reference explains
 ```sh
 qvr provenance derive --from @aaronstevenwhite.io/response_models@0.1.0 \
   --to @quivers.dev/convolution@0.1.0 --to @quivers.dev/observation@0.1.0 \
-  --to @quivers.dev/chronometry@0.1.0 --to @quivers.dev/reading@0.1.0 \
+  --to @quivers.dev/chronometry@0.1.0 \
   --to @quivers.dev/electrophysiology@0.1.0 --to @quivers.dev/eeg@0.1.0 \
   --to @quivers.dev/meg@0.1.0 --to @quivers.dev/fmri@0.1.0 --draft response-models.json
 qvr provenance derive --from @aaronstevenwhite.io/timecourse@0.1.0 \

@@ -1,5 +1,0 @@
-[package]
-name = "neurodynamics"
-version = "0.1.0"
-quivers = ">=0.90"
-modules = ["neurodynamics", "neurodynamics.dynamics", "neurodynamics.synapses", "neurodynamics.states", "neurodynamics.transfer"]

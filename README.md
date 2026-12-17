@@ -20,13 +20,11 @@ The packages are [literate programs](https://quivers.dev/reference/qvr/literate-
 | Package | What it models |
 |---|---|
 | [`chronometry`](packages/chronometry) | choices, response times, and durations |
-| [`reading`](packages/reading) | eye movements and self-paced reading |
 
 ### The brain
 
 | Package | What it models |
 |---|---|
-| [`neurodynamics`](packages/neurodynamics) | neural activity as a dynamical system or a sequence of states |
 | [`electrophysiology`](packages/electrophysiology) | what EEG and MEG share: sources, sensors, and the mapping between them |
 | [`eeg`](packages/eeg) | electric potentials at the scalp |
 | [`meg`](packages/meg) | magnetic fields outside the head |
@@ -39,6 +37,8 @@ The packages are [literate programs](https://quivers.dev/reference/qvr/literate-
 | Package | What it models |
 |---|---|
 | [`population`](packages/population) | variation across participants and corrections for multiple tests |
+
+The [Process models](https://github.com/aaronstevenwhite/process-models) workspace builds models of particular processes on these packages, among them accumulator models of choice, models of eye movements in reading, and models of interacting brain regions.
 
 ## Use a package
 
