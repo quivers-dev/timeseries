@@ -1,4 +1,7 @@
-# Sampled series
+---
+title: "Sampled series"
+description: "Masked multichannel arrays on a sampling grid with segment restarts and processing history, plus holding, interpolation, and decimation."
+---
 
 Recordings at a constant rate are usually stored as arrays, with a row for each sample and a column for each channel. A *series* is such an array together with what is needed to interpret it: the [grid](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks/grids.qvr.md) that gives each row a time, a mask of the values that were observed, the rows at which the recording restarts, and the processing steps that the values have undergone.
 

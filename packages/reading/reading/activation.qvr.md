@@ -1,4 +1,7 @@
-# Visual processing and word activation
+---
+title: "Visual processing and word activation"
+description: "SWIFT processing rates across an asymmetric visual field, frequency-dependent activation ceilings, and the inhibited rate of the saccade timer."
+---
 
 In the SWIFT model of reading ([Engbert et al., 2005](https://doi.org/10.1037/0033-295X.112.4.777); [Seelig et al., 2020](https://doi.org/10.1016/j.jmp.2019.102313)), several words are processed at once, each at a rate that depends on its distance from the point of gaze. The activation of a word rises and falls as it is processed, and it determines where the eyes move. This module gives the rates.
 

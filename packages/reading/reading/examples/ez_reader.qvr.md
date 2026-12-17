@@ -1,4 +1,7 @@
-# The E-Z Reader model
+---
+title: "The E-Z Reader model"
+description: "Simulates scanpaths under E-Z Reader, with integration failures and regressions, and checks stage timing and word skipping using fixed draws."
+---
 
 E-Z Reader holds that readers attend to one word at a time, and that moving the eyes and moving attention are separate processes triggered by different stages of recognizing a word. This example simulates version 10 of the model, which adds an account of how difficulty in integrating a word with the sentence leads to regressions ([Reichle et al., 2009](https://doi.org/10.3758/PBR.16.1.1)).
 

@@ -1,4 +1,7 @@
-# Synaptic filters and firing rates
+---
+title: "Synaptic filters and firing rates"
+description: "Second-order synaptic filters that turn firing rates into membrane potentials, and the sigmoid that turns potentials back into rates."
+---
 
 Neural mass models describe the average behavior of a large population of neurons instead of each one. They consist of two operations ([Jansen & Rit, 1995](https://doi.org/10.1007/BF00199471)): a synapse converts the rate at which spikes arrive into a membrane potential, and the population converts its potential into a rate of its own.
 

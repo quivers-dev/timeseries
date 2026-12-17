@@ -1,4 +1,7 @@
-# Where and when the eyes move
+---
+title: "Where and when the eyes move"
+description: "Joint log likelihood of where a fixation lands and how long it lasts, with a location-dependent duration law."
+---
 
 A model of a scanpath must predict both where each fixation falls and how long it lasts. This module gives the likelihood of one fixation as the product of the two, where the distribution of the duration may depend on the location.
 

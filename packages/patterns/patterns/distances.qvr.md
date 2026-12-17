@@ -1,4 +1,7 @@
-# Distances between patterns
+---
+title: "Distances between patterns"
+description: "Squared Euclidean, Mahalanobis, and cross-validated Mahalanobis distances between condition patterns, for representational similarity analysis."
+---
 
 Representational similarity analysis compares a model with a recording through the distances between the patterns evoked by each pair of conditions ([Kriegeskorte, 2008](https://doi.org/10.3389/neuro.06.004.2008)). This module gives three such distances.
 

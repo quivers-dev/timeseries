@@ -1,4 +1,7 @@
-# Spillover and reader effects
+---
+title: "Spillover and reader effects"
+description: "Lagged spillover predictors that stop at sentence boundaries, and response probabilities averaged over a new reader's random intercept."
+---
 
 This module provides two constructions that regressions on reading data often need: predictors from earlier words, and predictions for a reader who was not in the sample.
 

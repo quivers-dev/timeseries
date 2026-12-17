@@ -1,4 +1,7 @@
-# Magnetic forward operators
+---
+title: "Magnetic forward operators"
+description: "Current dipole fields in unbounded and spherical conductors, and lead fields for any coil array and channel map."
+---
 
 The forward model for MEG predicts the response of each sensor from the currents in the brain. This module combines a lead field with a map from sensors to channels, and it computes lead fields for two conductors and for any [coil](coils.qvr.md).
 

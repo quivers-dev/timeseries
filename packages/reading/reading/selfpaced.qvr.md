@@ -1,4 +1,7 @@
-# Self-paced reading
+---
+title: "Self-paced reading"
+description: "Onset times of regions computed from button-press intervals, and lower-bounded reading times for trials that reach a deadline."
+---
 
 In self-paced reading ([Just et al., 1982](https://doi.org/10.1037/0096-3445.111.2.228)), a person presses a button to reveal each region of a text, and the time between presses is the measurement. The times at which the regions appear are thus determined by the person's own responses.
 

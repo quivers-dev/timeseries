@@ -1,4 +1,7 @@
-# Locations and regions
+---
+title: "Locations and regions"
+description: "Locations with coordinates and weighted neighbor edges for volumes, surfaces, or parcels, and matrices that average values over regions."
+---
 
 The locations at which a quantity is measured or estimated may be voxels in a volume, vertices on the cortical surface, or parcels that each combine many of these. This module represents them in one way, so that the [priors](priors.qvr.md) do not depend on which is used.
 

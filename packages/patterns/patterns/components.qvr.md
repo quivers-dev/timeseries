@@ -1,4 +1,7 @@
-# Pattern component covariances
+---
+title: "Pattern component covariances"
+description: "Scores a hypothesis about how similar the condition responses are by the marginal Gaussian likelihood of one channel's data."
+---
 
 Instead of measuring the distance between estimated patterns, a model can state how the patterns are distributed and be scored on the data directly. This module gives the likelihood of such a model for one channel.
 

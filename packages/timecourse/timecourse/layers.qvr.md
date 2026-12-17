@@ -1,4 +1,7 @@
-# Aligning Layers tokens
+---
+title: "Aligning Layers tokens"
+description: "Derives equal-share anchors from a checked Layers token alignment, and reads Layers time spans and stream calibrations onto clocks."
+---
 
 A parser and a recording tend to tokenize the same text differently. The
 parser may read *don't* as one token where a forced aligner timed *do* and

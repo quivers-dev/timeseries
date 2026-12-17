@@ -1,4 +1,7 @@
-# Coil response
+---
+title: "Coil response"
+description: "Weighted point sums that describe magnetometers, axial and planar gradiometers, and optically pumped sensors, with their field responses."
+---
 
 A magnetic sensor does not report the field at a point. A pickup coil responds to the flux through its area, a gradiometer to the difference between two coils, and an optically pumped magnetometer to the component of the field along its sensitive axis. This module represents all of these as a weighted sum over points.
 

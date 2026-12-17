@@ -1,4 +1,7 @@
-# Pattern models
+---
+title: "Pattern models"
+description: "Distances between condition patterns, pattern component likelihoods, intersubject correlations, and a check that two designs can be told apart."
+---
 
 A condition in an experiment often evokes a pattern of activity across many sensors, voxels, or neurons, and much of what is of interest lies in how patterns relate to each other instead of in any one channel. This package provides ways to state and measure such relations.
 

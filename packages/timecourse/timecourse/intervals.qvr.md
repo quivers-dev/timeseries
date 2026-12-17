@@ -1,4 +1,7 @@
-# Intervals and windows
+---
+title: "Intervals and windows"
+description: "Allen's thirteen interval relations, interval intersection, and two ways to restrict a stream to a time window."
+---
 
 This module compares intervals and restricts streams to a window. The comparison uses the thirteen relations of [Allen (1983)](https://doi.org/10.1145/182.358434), which are mutually exclusive and cover every pair of nonempty intervals.
 

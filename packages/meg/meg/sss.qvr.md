@@ -1,4 +1,7 @@
-# Signal-space separation
+---
+title: "Signal-space separation"
+description: "Separates brain fields from external interference by a joint harmonic fit, and rejects nearby interference by its time course."
+---
 
 The magnetic field of the brain is many orders of magnitude weaker than that of the surroundings, so interference has to be removed from a recording before it can be interpreted. Signal-space separation (SSS; [Taulu & Kajola, 2005](https://doi.org/10.1063/1.1935742)) does so using the geometry of the sensors. Between the head and the surroundings there are no currents, and the field there is the sum of one part whose sources lie inside the sensor array and another whose sources lie outside it. Each part can be expanded in its own set of harmonic functions, and fitting both expansions to the sensors separates them.
 

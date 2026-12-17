@@ -1,4 +1,7 @@
-# Continuous neural dynamics
+---
+title: "Continuous neural dynamics"
+description: "Linear, bilinear, and nonlinear rates of change for interacting brain regions, with the modulated connectivity and the linear equilibrium."
+---
 
 This module gives rates of change for a set of interacting regions. Let $z$ be the state, with one entry per region, and $u$ the input. In the simplest model, each region's activity changes as a linear function of the activity everywhere and of the input,
 

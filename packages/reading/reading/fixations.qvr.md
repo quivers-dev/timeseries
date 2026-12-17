@@ -1,4 +1,7 @@
-# Measures derived from fixations
+---
+title: "Measures derived from fixations"
+description: "First fixation, gaze duration, go-past, selective go-past, and total time for a region, with nonoverlapping increments of these measures."
+---
 
 A recording of eye movements gives a scanpath, the sequence of fixations with their locations and durations. Analyses of reading usually summarize it by a few measures for each region ([Rayner, 1998](https://doi.org/10.1037/0033-2909.124.3.372)), which differ in how much of the rereading they include. This module defines these measures.
 

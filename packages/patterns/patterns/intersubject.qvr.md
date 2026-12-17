@@ -1,4 +1,7 @@
-# Correlations of aligned measurements
+---
+title: "Correlations of aligned measurements"
+description: "Pearson correlation between two participants' responses to the same stimulus, as used in leave-one-out intersubject correlation analysis."
+---
 
 When people watch the same film or listen to the same story, the experimenter may have no model of the stimulus from which to predict the response. [Hasson et al. (2004)](https://doi.org/10.1126/science.1089506) use one person's response to predict another's. Activity that follows the stimulus is shared, while activity unrelated to it is not.
 

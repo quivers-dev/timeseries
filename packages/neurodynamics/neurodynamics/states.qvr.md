@@ -1,4 +1,7 @@
-# Switching states
+---
+title: "Switching states"
+description: "Scaled forward algorithm for the log likelihood of a recording under a hidden Markov model of discrete neural states."
+---
 
 Some models describe neural activity as a sequence of discrete states, each lasting for some time and producing its own pattern of measurements. Because the states are not observed, the likelihood of a recording sums over every sequence of states. This module computes the sum in a hidden Markov model ([Rabiner, 1989](https://doi.org/10.1109/5.18626)).
 

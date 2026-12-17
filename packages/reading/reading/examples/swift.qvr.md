@@ -1,4 +1,7 @@
-# The SWIFT model
+---
+title: "The SWIFT model"
+description: "Combines target selection, landing densities, processing rates, and jump scores into the SWIFT likelihood of a fully observed history."
+---
 
 SWIFT ([Engbert et al., 2005](https://doi.org/10.1037/0033-295X.112.4.777)) holds that readers process several words in parallel, that a timer largely independent of processing triggers saccades, and that activation determines their targets. This example combines the parts of the model that the package provides and checks each against values computed by hand.
 

@@ -1,4 +1,7 @@
-# Streams on typed clocks
+---
+title: "Streams on typed clocks"
+description: "Timed streams whose type records point, interval, or sampled support, with evidence cuts that keep predictors from anticipating their input."
+---
 
 A *stream* is a list of timed values on one [metric clock](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks.qvr.md). Word onsets, fixations, and the samples of an amplifier can all be stored as lists of times and values, but they say different things about the time between the entries. This module records which of these is meant in the type of the stream, and it records, for values derived from linguistic input, how much of that input they depend on.
 

@@ -1,4 +1,7 @@
-# Combining estimates with known variances
+---
+title: "Combining estimates with known variances"
+description: "Precision-weighted random-effects summaries, partial pooling of participant estimates, generalized least squares, and the restricted log likelihood."
+---
 
 Estimates from different participants are rarely equally precise, since some contribute more data or less noise than others. This module combines estimates whose sampling variances are known, or treated as known.
 

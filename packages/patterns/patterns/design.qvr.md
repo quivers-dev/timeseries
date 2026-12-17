@@ -1,4 +1,7 @@
-# When two designs predict the same means
+---
+title: "When two designs predict the same means"
+description: "Compares the column spaces of two predictor sets under shared controls by numerical rank, before any data are collected."
+---
 
 Two hypotheses may lead to different predictors and still make the same predictions about the data, once the coefficients are free to vary. No experiment with that design can then decide between them. This module checks for this before any data are collected or fit.
 

@@ -1,4 +1,7 @@
-# Series noise
+---
+title: "Series noise"
+description: "Log densities of residual series under AR(1), AR(p), ARMA(1,1), and Student noise, allowing missing samples and segment restarts."
+---
 
 Successive samples of a recording are correlated, and a model that treats its residuals as independent overstates how much evidence they carry. This module scores the residuals $r_i = y_i - \mu_i$ of a series under noise models with such correlations. It allows for samples that were not observed and for breaks at which the noise starts anew.
 

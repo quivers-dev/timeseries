@@ -1,4 +1,7 @@
-# Text and regions
+---
+title: "Text and regions"
+description: "Represents a text as regions of character positions in reading order and finds the region or word at a position."
+---
 
 Experiments on reading record when a person looks at, or asks for, each part of a text. This module represents the text. A `Text` has a direction of reading and a list of regions, each of which covers the character positions from `start` up to but not including `stop`.
 

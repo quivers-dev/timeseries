@@ -1,4 +1,7 @@
-# Spatial priors
+---
+title: "Spatial priors"
+description: "Precision matrices for intrinsic and proper conditional autoregressions, and an SPDE-derived Gaussian field prior on a weighted graph."
+---
 
 A Gaussian prior on a map $x$ can be specified by its precision matrix $Q$, the inverse of the covariance. The entry $Q_{ij}$ is zero exactly when $x_i$ and $x_j$ are independent given all the other values ([Rue & Held, 2005](https://doi.org/10.1201/9780203492024)). A prior in which each location depends directly only on its neighbors thus has a precision with few nonzero entries. This module constructs three precisions from the edges of a [support](support.qvr.md).
 

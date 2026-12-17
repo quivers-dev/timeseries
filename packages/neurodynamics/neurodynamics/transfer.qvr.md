@@ -1,4 +1,7 @@
-# Linear transfer and output spectra
+---
+title: "Linear transfer and output spectra"
+description: "Frequency responses of continuous and discrete linear state-space models, and the output cross-spectra they predict under random input and noise."
+---
 
 A linear system responds to an oscillating input with an oscillation at the same frequency, whose amplitude and phase depend on the frequency. The transfer function describes this dependence, and it predicts the spectrum that a model would produce without simulating the model.
 

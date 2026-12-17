@@ -1,4 +1,7 @@
-# Neural dynamics
+---
+title: "Neural dynamics"
+description: "Neural state models, from interacting regions and neural masses to switching states, that any measurement model can read."
+---
 
 A recording of the brain is usually modeled as a function of a neural state that changes over time, such as the activity of several regions or the membrane potential of a population of neurons. The same model of the state can be paired with different measurements. This package provides models of the state, and a measurement model, such as those in [`eeg`](https://github.com/quivers-dev/timeseries/blob/main/packages/eeg/eeg.qvr.md), [`meg`](https://github.com/quivers-dev/timeseries/blob/main/packages/meg/meg.qvr.md), or [`fmri`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/fmri.qvr.md), reads it.
 

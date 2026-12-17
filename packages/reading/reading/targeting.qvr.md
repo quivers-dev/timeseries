@@ -1,4 +1,7 @@
-# Targeting and landing
+---
+title: "Targeting and landing"
+description: "Saccade amplitude bias, SWIFT target selection from word activations, and the landing position density summed over possible targets."
+---
 
 A saccade has a target, usually a word, and a landing position that only approximates it. Readers tend to land near the center of words, but they undershoot distant targets and overshoot near ones, and the error varies more at larger distances ([McConkie et al., 1988](https://doi.org/10.1016/0042-6989(88)90137-X)). This module describes the choice of the target and the distribution of the landing position.
 

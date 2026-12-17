@@ -1,4 +1,7 @@
-# The false discovery rate
+---
+title: "The false discovery rate"
+description: "The Benjamini–Hochberg step-up procedure, returning a rejection decision for each p-value in its original order."
+---
 
 An analysis that tests many hypotheses at a fixed level rejects some true ones by chance. [Benjamini and Hochberg (1995)](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x) propose to control the false discovery rate, the expected proportion of rejected hypotheses that are true.
 

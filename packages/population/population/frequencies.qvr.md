@@ -1,4 +1,7 @@
-# Model frequencies
+---
+title: "Model frequencies"
+description: "Scores per-participant model evidences when each participant follows one of several models with unknown population frequencies."
+---
 
 Models are often compared by adding each one's log evidence over participants, which assumes that a single model describes everyone. This module allows participants to differ. Each is described by one of several models, and the quantity of interest is how common each model is in the population.
 

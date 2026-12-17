@@ -1,4 +1,7 @@
-# Event-locked epochs
+---
+title: "Event-locked epochs"
+description: "Extracts fixed-length windows around events from a sampled series without crossing segment breaks, and subtracts per-channel baselines."
+---
 
 Analyses of evoked responses cut a recording into *epochs*, windows of fixed length around each event, and often subtract from each epoch its mean over a baseline period before the event. This module extracts epochs from a [series](series.qvr.md) and applies the baseline, keeping track of samples that are missing.
 

@@ -1,4 +1,7 @@
-# The Jansen–Rit cortical column
+---
+title: "The Jansen–Rit cortical column"
+description: "Builds the three-population Jansen–Rit column from synaptic filters and checks its drive rates and impulse response against hand calculations."
+---
 
 [Jansen and Rit (1995)](https://doi.org/10.1007/BF00199471) model a cortical column as three populations: pyramidal cells, whose activity dominates the electroencephalogram, and the excitatory (spiny stellate) and inhibitory interneurons that they project to and receive input from. This example builds the model from the [synaptic filters](../synapses.qvr.md), in the form given in equations 4–8 of [Aburn et al. (2012)](https://doi.org/10.3389/fphys.2012.00331).
 

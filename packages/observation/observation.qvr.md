@@ -1,4 +1,7 @@
-# Observation likelihoods
+---
+title: "Observation likelihoods"
+description: "Log-space mixtures over unobserved discrete alternatives for a whole response, and the problem type that likelihoods in the workspace report."
+---
 
 A response sometimes depends on a discrete variable that the experiment does not observe, such as which of several parses a reader assigned to a sentence. The likelihood of the response is then a mixture over the values of that variable. This module computes such a mixture for a whole response at once and defines the problems that the likelihoods in this workspace report. [`observation.series`](observation/series.qvr.md) gives likelihoods for series of residuals.
 

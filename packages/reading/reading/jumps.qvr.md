@@ -1,4 +1,7 @@
-# Sequences of random events
+---
+title: "Sequences of random events"
+description: "Samples and scores continuous-time event sequences whose rates change after each event, including the final interval without an event."
+---
 
 Some models of eye movements consist of discrete events at random times: a word's processing advances one step, or a saccade is triggered. Each possible event has a rate, and the rates change whenever an event occurs. This module samples such sequences and scores them when they are fully observed.
 

@@ -1,4 +1,7 @@
-# Allocating events to times
+---
+title: "Allocating events to times"
+description: "Places a parser measure at one or more onsets through anchors whose shares sum to one, conserving its mass."
+---
 
 A parser reports a measure at an occurrence, such as a token of a word, but an
 occurrence need not have exactly one time on the recording clock. A word that the parser treats as one

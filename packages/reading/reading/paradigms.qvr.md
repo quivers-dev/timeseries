@@ -1,4 +1,7 @@
-# Gaze-contingent displays
+---
+title: "Gaze-contingent displays"
+description: "Visible letter ranges in the moving-window paradigm and preview status in the boundary paradigm, for either reading direction."
+---
 
 In some experiments, the text on the screen changes with the reader's gaze. Where a reader can obtain information from the text is then under the control of the experimenter. This module describes two such paradigms.
 
