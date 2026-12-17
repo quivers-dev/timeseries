@@ -1,8 +1,22 @@
 # Event-locked epochs
 
-An *epoch* starts at a selected number of grid positions before an event and reads a fixed-length window of the series. The nearest-sample calculation records the event's signed rounding error. The lag grid uses a new nominal clock domain, `Locked[C]`, so its times can be distinguished from the original recording times.
+Analyses of evoked responses cut a recording into *epochs*, windows of fixed length around each event, and often subtract from each epoch its mean over a baseline period before the event. This module extracts epochs from a [series](series.qvr.md) and applies the baseline, keeping track of samples that are missing.
 
-Consider an event assigned to row $r$. A window with lead $p$ and $l$ lags reads rows $r-p$ through $r-p+l-1$. All rows must exist. A window keeps the observation mask of the original rows and masks any row outside the event's segment, even when that row exists. Baseline subtraction uses the mean of the observed rows among the first requested lags for each epoch and channel. When none of those rows was observed, that channel is marked missing throughout the epoch.
+## Windows around events
+
+Let $y_{i,c}$ be the value of channel $c$ at row $i$ of a series with sampling period $\Delta$ and origin $t_0$. An event at time $t$ is assigned to the nearest row,
+
+$$r = \operatorname{round}\!\left(\frac{t - t_0}{\Delta}\right),$$
+
+with rounding error $t - (t_0 + r\Delta)$, which must not exceed a given tolerance. An epoch with lead $p$ and $l$ lags is then
+
+$$z_{j,c} = y_{r - p + j,\,c}, \qquad 0 \leq j < l,$$
+
+and lag $j$ lies at time $(j - p)\,\Delta$ relative to the event's row. The rounding error of each event is returned with the epochs.
+
+All of the rows of a window must exist. A row that was not observed remains missing in the epoch, and a row that belongs to another [segment](series.qvr.md#segments-and-predecessors) of the recording is marked missing too, so that an epoch never joins data from two sides of a break.
+
+The times of an epoch are relative to its event, and so they are readings of a different clock. Its grid has the domain `Locked[C]`, which keeps a latency from being used as a recording time. `lock` gives the [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event.
 
 ```qvr
 import clocks as C
@@ -66,7 +80,17 @@ export define epochs[C0 : Type, n : Nat, k : Nat, e : Nat, l : Nat](source : S.S
                         let segments = cumsum(flags)
                         let mask = for i : Fin e. for j : Fin l. for channel : Fin k. observed[centers[i] - lead + int(j), channel] && segments[centers[i] - lead + int(j)] == segments[centers[i]]
                         return D.Ok(Epochs(grid, result, mask, errors))
+```
 
+## Baseline subtraction
+
+For a baseline of the first $b$ lags, let $B_c \subseteq \{0, \ldots, b - 1\}$ be the lags at which channel $c$ was observed in an epoch. `baseline` returns
+
+$$z'_{j,c} = z_{j,c} - \frac{1}{|B_c|} \sum_{j' \in B_c} z_{j',c}.$$
+
+When $B_c$ is empty the mean does not exist, and the channel is marked missing throughout that epoch. Subtraction gives the samples of an epoch a shared error, the error of the baseline mean, which a noise model for the corrected values should take into account.
+
+```qvr
 record Baseline {total : Real, count : Int}
 
 define baseline_for[e : Nat, l : Nat, k : Nat](values : Real[Fin e, Fin l, Fin k], observed : Bool[Fin e, Fin l, Fin k], event : Int, channel : Int, next : Int, count : Int) : Baseline !{} =
@@ -120,6 +144,10 @@ export define baseline[C0 : Type, e : Nat, l : Nat, k : Nat](source : Epochs[C0,
                 let mask <- traverse(events, i -> keep_epoch(values, observed, i, lags))
                 return D.Ok(Epochs(grid, corrected, mask, errors))
 ```
+
+## Examples
+
+In the first test, an epoch crosses from one segment into the next, and its second row is marked missing. An event in the last row has no room for a window of two rows and is refused. The second test subtracts the mean of the first two lags.
 
 ```qvr
 family Acquisition : Type

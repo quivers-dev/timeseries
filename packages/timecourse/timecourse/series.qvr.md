@@ -1,8 +1,14 @@
 # Sampled series
 
-A *series* is an $n$-position grid with $k$ channels, an $n\times k$ value tensor, a mask of observed values, and a vector of segment starts. The grid identifies a sample position even when the observation is missing. A segment restart makes the present sample its own predecessor. Other samples use the preceding row.
+Recordings at a constant rate are usually stored as arrays, with a row for each sample and a column for each channel. A *series* is such an array together with what is needed to interpret it: the [grid](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks/grids.qvr.md) that gives each row a time, a mask of the values that were observed, the rows at which the recording restarts, and the processing steps that the values have undergone.
 
-Sampling onto a grid places each observed entry at the nearest position, provided the rounding error is within the caller's tolerance. Two entries cannot fill one position. A *hold* reconstructs samples as constant values over successive intervals, and linear interpolation between $(t_i,v_i)$ and $(t_j,v_j)$ gives $v_i+(v_j-v_i)(t-t_i)/(t_j-t_i)$. Decimation retains a regular subgrid and marks a restart whenever a skipped row started a new segment.
+This module constructs series, converts between series and [sampled streams](../timecourse.qvr.md), and gives two rules, holding and linear interpolation, for assigning values to the times between samples.
+
+## Series
+
+Let $y \in \mathbb{R}^{n \times k}$ hold the values, $o \in \{0,1\}^{n \times k}$ the observation mask, and $s \in \{0,1\}^n$ the segment starts. A missing value still has a row and a time, so that the number of rows between two observations always reflects the time between them. The first row must start a segment, and every observed value must be finite. A value that was not observed may be anything, since no operation should read it.
+
+Each processing step is recorded in the order in which it was applied: a change of rate, a filter with its coefficients and phase, or a shift in time.
 
 ```qvr
 import clocks as C
@@ -48,13 +54,31 @@ export define series[C0 : Type, n : Nat, k : Nat](grid : G.Grid[C0, n], values :
                                 return D.Ok(Series(grid, values, observed, starts, steps))
                             else
                                 return D.Err(T.OutsideSeries)
+```
 
+## Segments and predecessors
+
+Autoregressive noise models and recursive filters relate a sample to the one before it, which is not meaningful across a break in the recording. `layout` gives the row that precedes each row within its segment,
+
+$$\mathrm{pred}(i) = \begin{cases} i & s_i = 1\\ i - 1 & s_i = 0,\end{cases}$$
+
+so that the first row of a segment is its own predecessor.
+
+```qvr
 export define layout[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k]) : Layout[n] !{} =
     case source
         Series(_, _, _, starts, _) =>
             let predecessor = for i : Fin n. int(i) - int(not starts[i])
             return {predecessor = predecessor, first = starts}
+```
 
+## Series and sampled streams
+
+`to_samples` reads one channel as a sampled stream, omitting missing values. Its extent is $[t_0, t_0 + n\Delta)$, where $\Delta$ is the sampling period.
+
+`onto` goes in the other direction. It puts each sample at the nearest grid position, provided that the rounding error is within a tolerance and that no other sample has taken the position. Positions without a sample are marked missing.
+
+```qvr
 define sample_entries[n : Nat, k : Nat](times : Real[Fin n], values : Real[Fin n, Fin k], observed : Bool[Fin n, Fin k], channel : Int, row : Int, size : Int) : D.List[T.Timed[Real](T.Sampled)] !{} =
     if row == size then
         return D.Nil
@@ -150,7 +174,17 @@ export define onto[C0 : Type, n : Nat](source : T.Stream[Real, C0, T.Sampled], g
                                 let observed = for i : Fin n. for j : Fin 1. present[i]
                                 let starts = for i : Fin n. int(i) == 0
                                 series[C0, n, 1](grid, values, observed, starts, D.Nil)
+```
 
+## Holding samples
+
+Holding reconstructs a signal from samples $(t_0, v_0), \ldots, (t_m, v_m)$ by keeping each value until the next sample,
+
+$$v(t) = v_i, \qquad t_i \leq t < t_{i+1}.$$
+
+The last value is held until an end time that must be supplied, since the samples do not determine it. `hold` takes the end as an argument, and `held` uses the end of the stream's declared extent.
+
+```qvr
 define held_entries[P : Type](entries : D.List[T.Timed[P](T.Sampled)], end : Real) : D.Result[T.Problem, D.List[T.Timed[P](T.Interval)]] !{} =
     case entries
         D.Nil =>
@@ -201,7 +235,17 @@ export define held[P : Type, C0 : Type](source : T.Stream[P, C0, T.Sampled]) : D
             return D.Err(T.UndeclaredExtent)
         T.Stream(_, T.Declared(_, end), _) =>
             hold[P, C0](source, end)
+```
 
+## Linear interpolation
+
+For a time between two samples, `interpolate` returns
+
+$$v(t) = v_i + (v_{i+1} - v_i)\,\frac{t - t_i}{t_{i+1} - t_i}, \qquad t_i \leq t \leq t_{i+1}.$$
+
+A time outside the span of the samples is refused.
+
+```qvr
 define ordered(src : D.List[T.Timed[Real](T.Sampled)]) : Bool !{} =
     case src
         D.Cons(T.Sample(first, _), D.Cons(T.Sample(second, value), rest)) =>
@@ -255,7 +299,15 @@ export define interpolate[C0 : Type, n : Nat](source : T.Stream[Real, C0, T.Samp
                                     return D.Err(T.OutsideSeries)
                             _ =>
                                 return D.Err(T.OutsideSeries)
+```
 
+## Decimation and restriction
+
+`decimate` retains the rows $r, r + m, r + 2m, \ldots$ and records the new rate $p/(qm)$. If any of the rows between two retained rows starts a segment, then the later retained row starts one. Decimation does not smooth the signal, so components above half of the new rate are aliased unless a low-pass filter has been applied first.
+
+`restrict` marks rows as missing without removing them, as when artifacts are excluded, and so preserves the timing of the rows that remain.
+
+```qvr
 define segment_in[n : Nat](starts : Bool[Fin n], first : Int, last : Int) : Bool !{} =
     if first > last then
         return false
@@ -302,6 +354,10 @@ export define restrict[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k], k
             let mask = for i : Fin n. for channel : Fin k. observed[i, channel] && keep[i]
             return Series(g, values, mask, starts, steps)
 ```
+
+## Examples
+
+The first test decimates five samples by a factor of two. The fourth row starts a segment and is not retained, so the restart passes to the fifth. The second holds two samples until a given end, refuses an end that does not follow the last sample, and interpolates between two others.
 
 ```qvr
 family Recording : Type

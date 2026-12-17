@@ -1,16 +1,20 @@
 # Migration from timecourse 0.1.0
 
-The source of this concordance is the `timecourse` package in parser-linking
-commit `0bd7cb77621116ded5a517a7471ad67082e7e4b9`. With the 0.2.0 API,
-declare one nominal family for each metric domain and one for each evidence
-domain. Construct a clock using a `clocks.Run` and seconds per unit. A
-prefix report at position `k` becomes a `Mark[A, V]` whose `available` field
-is `clocks.Tick[V](k)`.
+This guide maps the symbols of `timecourse` 0.1.0, [released with
+parser-linking](https://github.com/aaronstevenwhite/parser-linking/tree/v0.1.0/packages/timecourse),
+to those of `timecourse` 0.2.0 and `clocks` 0.1.0. The edits follow from one
+change: the clock on which an entry lies and the clock on which its evidence
+becomes available are now type arguments. To convert a program,
 
-Construct `Stream[P, C, s]` with the clock, extent, and list of timed
-entries. If the payload bears evidence, set `P` to `Mark[A, V]`. Pass the
-appropriate `Tick[V]` to `through` and use `clocks.grids.Placement[V, C]`
-for `admissible`.
+1. declare a family for each metric domain and one for each evidence domain;
+2. construct each clock from a `clocks.Run` and a number of seconds per unit;
+3. replace a report at position `k` with a `Mark[A, V]` whose `available`
+   field is `clocks.Tick[V](k)`; and
+4. construct each `Stream[P, C, s]` from its clock, extent, and entries, with
+   `P` set to `Mark[A, V]` if the payload carries evidence.
+
+`through` then takes a `Tick[V]`, and `admissible` takes a
+`clocks.grids.Placement[V, C]`.
 
 | 0.1.0 symbol | 0.2.0 or clocks 0.1.0 symbol | Change |
 |---|---|---|

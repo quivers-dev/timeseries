@@ -291,11 +291,15 @@ test "derived anchors conserve a measure, and an unmatched token has none" [numb
 anchors satisfy, and the [clock operations](../timecourse.qvr.md) convert the
 allocated stream between clocks of one run.
 
-## Session-clock projections
+## Annotations on a session clock
 
-`spans` reads temporal anchors from the given annotation layer into a held string stream. It compares each recorded session reference with the clock's `Run.session`, which should contain the session's record URI. Exact nanosecond fields take precedence over millisecond fields and are divided by the clock's seconds per unit. The payload comes from the annotation text or, if absent, the label. [Layers annotation lexicon](https://docs.layers.pub/lexicons/annotation/) · [Temporal spans and scope](https://docs.layers.pub/lexicons/defs/#temporalspan)
+Layers can also record times directly. An annotation may have a [temporal span](https://docs.layers.pub/lexicons/defs/#temporalspan) on the clock of a recording session, as a word interval from a forced aligner does.
 
-`stream_map` finds a stream by its UUID in the session record. It reads the recorded offset and drift and returns the clock map together with any recorded alignment uncertainty in nanoseconds. Missing offset or drift has a named refusal because a valid zero measurement is distinct from an absent measurement. [Layers acquisition lexicon](https://docs.layers.pub/lexicons/acquisition/#stream)
+`spans` reads the spans of one [annotation layer](https://docs.layers.pub/lexicons/annotation/) into a stream of held strings. The string is the annotation's text or, if it has none, its label. A span gives its endpoints in nanoseconds, in milliseconds, or both, and the nanosecond fields are used when they are present. On a clock with a unit of $u$ seconds, an endpoint of $n$ nanoseconds is at $10^{-9} n / u$. Where the layer or a span names its session, that session must be the clock's `Run.session`.
+
+## Calibrated streams
+
+A session can contain several [streams](https://docs.layers.pub/lexicons/acquisition/#stream), each recorded by a device with its own clock. `stream_map` finds a stream by its UUID and builds the clock map from its recorded [offset and drift](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks/sync.qvr.md#recorded-offsets-and-drift). It also returns the recorded uncertainty of the alignment in nanoseconds, if there is one. A missing offset or drift is reported as a problem and is not read as zero.
 
 ```qvr
 export family RecordingProblem : Type
@@ -508,6 +512,8 @@ export define stream_map[C0 : Type, C1 : Type](snapshot : L.Snapshot, session : 
                     D.Some(_) =>
                         return D.Err(InvalidField("streams"))
 ```
+
+The first test below reads two spans and refuses a layer in which one span names another session. The second builds the map for a stream with an offset of 0.25 s and a drift of 100 parts per billion.
 
 ```qvr
 family SessionClock : Type

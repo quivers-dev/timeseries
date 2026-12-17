@@ -7,11 +7,10 @@ onset was never recorded has no time at all. In the first case we must decide
 how much of the measure each onset receives, and in the second we must not
 proceed as though the measure had been placed.
 
-This module addresses both cases with an *allocation*: a set of *anchors*,
-each of which assigns a share of the measure at one occurrence to one time,
-with the shares for an occurrence constrained to sum to one. We define the
-allocation, state the sense in which it conserves the measure, and list the
-conditions under which `place` refuses to produce events.
+This module addresses both cases with a set of *anchors*, each of which
+assigns a share of the measure at one occurrence to one time, with the shares
+for an occurrence constrained to sum to one. We first define the allocation
+that the anchors determine and then show that it conserves the measure.
 
 ## Anchors and shares
 
@@ -67,7 +66,7 @@ $$
 $$
 
 to the prediction at $t$, which is the form that
-[`response_models.encoding`](https://github.com/aaronstevenwhite/parser-linking/blob/main/packages/response_models/response_models/encoding.qvr.md)
+[`convolution.encode`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/convolution/encode.qvr.md)
 computes from the output of `amplitudes`.
 
 Availability is conserved in a second sense. Every event in (2) carries the

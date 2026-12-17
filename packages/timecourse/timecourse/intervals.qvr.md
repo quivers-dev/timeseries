@@ -1,8 +1,22 @@
 # Intervals and windows
 
-Two nonempty intervals have exactly one of thirteen relations determined by the order of their endpoints. If $a_1<b_0$ then $a$ is before $b$. Equality $a_1=b_0$ means that $a$ meets $b$. If the starts are equal, their endpoints distinguish starts, equals, and started by. Different starts and endings distinguish the overlap, containment, and finishing relations. Converse exchanges the arguments of the relation.
+This module compares intervals and restricts streams to a window. The comparison uses the thirteen relations of [Allen (1983)](https://doi.org/10.1145/182.358434), which are mutually exclusive and cover every pair of nonempty intervals.
 
-An intersection has endpoints $\max(a_0,b_0)$ and $\min(a_1,b_1)$ and exists when the first is strictly less than the second. `clip` intersects a stream of held values with a window. `within` keeps points and samples inside the window and held values wholly inside it. Both operations restrict a declared extent by the same window.
+## Relations between intervals
+
+For $a = [a_0, a_1)$ and $b = [b_0, b_1)$, seven of the relations are defined as follows.
+
+| Relation | Condition |
+|---|---|
+| $a$ before $b$ | $a_1 < b_0$ |
+| $a$ meets $b$ | $a_1 = b_0$ |
+| $a$ overlaps $b$ | $a_0 < b_0 < a_1 < b_1$ |
+| $a$ starts $b$ | $a_0 = b_0$ and $a_1 < b_1$ |
+| $a$ during $b$ | $b_0 < a_0$ and $a_1 < b_1$ |
+| $a$ finishes $b$ | $b_0 < a_0$ and $a_1 = b_1$ |
+| $a$ equals $b$ | $a_0 = b_0$ and $a_1 = b_1$ |
+
+The other six are the converses of all but the last, obtained by exchanging $a$ and $b$. `relate` returns the relation between two intervals, and `converse` returns the relation in the other direction, so that $\mathsf{relate}(b, a) = \mathsf{converse}(\mathsf{relate}(a, b))$.
 
 ```qvr
 import clocks as C
@@ -99,7 +113,19 @@ export define relate(a : Real * Real, b : Real * Real) : D.Result[T.Problem, Rel
                     let reverse <- by_end(b0, b1, a0, a1)
                     let relation <- converse(reverse)
                     return D.Ok(relation)
+```
 
+## Intersections and windows
+
+Two intervals intersect in
+
+$$a \cap b = [\max(a_0, b_0),\ \min(a_1, b_1)),$$
+
+which exists when its first endpoint is less than its second. Intervals that only meet thus have no intersection.
+
+A window $w$ restricts a stream in one of two ways. `clip` applies to held values and keeps the part of each interval that lies in $w$, so that the values at every moment of the window are unchanged. `within` applies to any stream and keeps the entries that lie wholly in $w$, as when an analysis excludes fixations that cross the edge of a trial. Both restrict a declared extent to $w$ as well.
+
+```qvr
 export define intersect(a : Real * Real, b : Real * Real) : D.Option[Real * Real] !{} =
     let first <- valid(a)
     let second <- valid(b)
@@ -163,7 +189,13 @@ where
                 return start <= time && time < stop
             (T.Held(a, b, _), (start, stop)) =>
                 return start <= a && b <= stop
+```
 
+## Example
+
+The test checks seven pairs, each in both directions, and the intersections of two intervals that overlap and of two that meet.
+
+```qvr
 define relation_is(a : Real * Real, b : Real * Real, expected : Relation) : Bool !{} =
     let forward <- relate(a, b)
     let backward <- relate(b, a)
@@ -193,3 +225,7 @@ define relation_checks() : Bool !{} =
 test "interval relations enumerate all thirteen cases up to converse" [numbers=float64] =
     expect relation_checks()
 ```
+
+## References
+
+- Allen, J. F. (1983). Maintaining knowledge about temporal intervals. *Communications of the ACM*, 26(11), 832–843. [doi:10.1145/182.358434](https://doi.org/10.1145/182.358434)

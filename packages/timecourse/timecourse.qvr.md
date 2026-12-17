@@ -1,10 +1,36 @@
 # Streams on typed clocks
 
-A *stream* is a list of timed payloads on one metric clock. Its support index determines what each payload asserts about the axis. An event of real amplitude $v$ at $t$ contributes $v\delta_t$. A held value on $[t,t')$ contributes $v$ throughout the interval. A sample of $v$ at $t$ constrains the signal at that instant.
+A *stream* is a list of timed values on one [metric clock](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks.qvr.md). Word onsets, fixations, and the samples of an amplifier can all be stored as lists of times and values, but they say different things about the time between the entries. This module records which of these is meant in the type of the stream, and it records, for values derived from linguistic input, how much of that input they depend on.
 
-A stream may also declare an *extent* $[a,b)$, the part of the axis over which it was observed. An empty point stream on a declared extent asserts that there were no events in that interval. Construction permits an undeclared extent. Validation checks each time against the extent when it is declared, including the closing bound of a held interval.
+## What an entry asserts
 
-An *evidence mark* keeps an occurrence, an ordinal availability, and a value. The evidence cut at tick $k$ keeps the entries available by $k$. Admissibility compares an entry's time $t$ with the time $\pi(k)$ at which its availability tick was placed. The check accepts $t\geq\pi(k)-\epsilon$, including at a held entry's onset.
+A stream has one of three kinds of support, each with its own kind of entry:
+
+| Support | Entry | What the entry asserts |
+|---|---|---|
+| `Point` | `Event(t, v)` | an event at $t$; for real $v$, the measure $v\,\delta_t$, where $\delta_t$ is the [Dirac measure](https://en.wikipedia.org/wiki/Dirac_measure) at $t$ |
+| `Interval` | `Held(t, t', v)` | the value $v$ throughout $[t, t')$ |
+| `Sampled` | `Sample(t, v)` | a signal whose value at $t$ is $v$, with nothing said about other times |
+
+A function that needs a value at every moment, for instance, can require interval support, and a sampled stream must first be converted by a stated rule, such as those of [`timecourse.series`](timecourse/series.qvr.md).
+
+A stream may also declare its *extent* $[a, b)$, the part of the axis over which it was observed. The extent distinguishes the absence of an event from the absence of an observation: an empty point stream with a declared extent says that no event occurred in $[a, b)$, while one with an undeclared extent says nothing.
+
+## Evidence and availability
+
+A value computed from language input has two times. One is where it is placed on the clock, and the other is how much of the input it was computed from. A parser's probability for the third word, for instance, depends on three words, and it cannot explain a response recorded before the third word appeared.
+
+A `Mark` thus carries an occurrence identifier, a value, and an availability $k$, a tick of an ordinal *evidence* clock such as word position. Two operations use it. First, the *evidence cut* at $k$ keeps the entries that were available by $k$:
+
+$$\mathsf{through}(S, k) = \{e \in S : \mathsf{available}(e) \leq k\}.$$
+
+Cuts are nested, since $\mathsf{through}(\mathsf{through}(S, k), k') = \mathsf{through}(S, \min(k, k'))$. Second, given a [placement](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks/grids.qvr.md#placements) $\pi$ of evidence ticks on the metric clock, an entry that starts at $t$ is *admissible* when
+
+$$t \geq \pi(\mathsf{available}(e)) - \epsilon$$
+
+for a tolerance $\epsilon \geq 0$. `admissible` returns the stream if every entry meets this condition, and otherwise names the occurrence that anticipates its evidence.
+
+## Definitions
 
 ```qvr
 import clocks as C
@@ -39,7 +65,11 @@ export family Problem : Type deriving (Eq)
     constructor InvalidAllocation : String -> Problem
     constructor Anticipates : String -> Problem
     constructor OutsideSeries : Problem
+```
 
+## Reading a stream
+
+```qvr
 export define clock_of[P : Type, C0 : Type, s : Support](stream : Stream[P, C0, s]) : C.Clock[C0](C.Metric) !{} =
     case stream
         Stream(clock, _, _) =>
@@ -72,7 +102,13 @@ export define payload_of[P : Type, s : Support](entry : Timed[P](s)) : P !{} =
             return payload
         Held(_, _, payload) =>
             return payload
+```
 
+## Validation
+
+`validate` checks that the clock has a positive unit, that all times are finite, that each interval has positive length, and that every entry lies inside a declared extent. A held interval may end exactly at the extent's closing bound. The constructors do not perform these checks, so that a stream can be built from entries one at a time.
+
+```qvr
 define interval_issue(start : Real, stop : Real) : D.Option[Problem] !{} =
     let first <- C.finite(start)
     let last <- C.finite(stop)
@@ -152,7 +188,13 @@ export define validate[P : Type, C0 : Type, s : Support](source : Stream[P, C0, 
                                 return D.Ok(source)
                             D.Some(problem) =>
                                 return D.Err(problem)
+```
 
+## Changing values and clocks
+
+`map_payload` applies a function to every payload, and `map_values` applies one to the value inside a mark, leaving its occurrence and availability alone. `convert` moves a stream to another clock by a [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks/maps.qvr.md), which is applied to the endpoints of each entry and to the extent. Since clock maps are increasing, conversion preserves the order of entries, and it commutes with evidence cuts, which do not depend on the metric clock.
+
+```qvr
 export define map_payload[P : Type, Q : Type, C0 : Type, s : Support](f : P -> Q !{}, source : Stream[P, C0, s]) : Stream[Q, C0, s] !{} =
     case source
         Stream(clock, extent, entries) =>
@@ -223,7 +265,13 @@ where
                 let a <- M.at[C0, C1](mapping, start)
                 let b <- M.at[C0, C1](mapping, stop)
                 return Declared(a, b)
+```
 
+## Deriving and merging streams
+
+`onsets` and `offsets` give the point streams at which intervals begin and end. An interval may end at the closing bound of a half-open extent, where no event may lie, and in that case `offsets` returns a stream with an undeclared extent. `merge` joins the entries of two streams. When both extents are declared and they meet or overlap, the result declares their union. Otherwise its extent is undeclared, since one interval cannot express a gap between two observations.
+
+```qvr
 export define onsets[P : Type, C0 : Type](source : Stream[P, C0, Interval]) : Stream[P, C0, Point] !{} =
     case source
         Stream(clock, extent, entries) =>
@@ -281,7 +329,11 @@ export define merge[P : Type, C0 : Type, s : Support](a : Stream[P, C0, s], b : 
             return D.Err(problem)
         (_, D.Err(problem)) =>
             return D.Err(problem)
+```
 
+## Cuts and admissibility
+
+```qvr
 export define through[A : Type, V : Type, C0 : Type, s : Support](source : Stream[Mark[A, V], C0, s], cut : C.Tick[V]) : Stream[Mark[A, V], C0, s] !{} =
     case source
         Stream(clock, extent, entries) =>
@@ -334,7 +386,9 @@ where
                             return D.Err(Anticipates(mark.occurrence))
 ```
 
-Conversion maps the payloads' endpoints and the stream's extent. Merging retains the union of two declared extents when they meet or overlap. A single extent cannot express the gap between disjoint observations. A stream of interval offsets retains its extent when all offsets lie inside it, since an offset can occur at the closing bound.
+## Examples
+
+The first test marks three words with availabilities 1, 2, and 3. The second mark lies at 0.5, though its evidence arrives only at 0.6, and `admissible` names it. The second test converts a held value through a piecewise affine map, which moves its two ends by different amounts and leaves its value alone.
 
 ```qvr
 family Recording : Type
@@ -391,3 +445,5 @@ test "evidence cuts and admissibility use ordinal placements" [numbers=float64] 
 test "a piecewise clock map preserves held payloads" [numbers=float64] =
     expect interval_tests()
 ```
+
+[`timecourse.alignment`](timecourse/alignment.qvr.md) turns marks into events at recorded times, and [`timecourse.intervals`](timecourse/intervals.qvr.md) relates and restricts intervals.
