@@ -1,22 +1,26 @@
 # Linear transfer and output spectra
 
-Let $A$ advance the state, $B$ map an input into state coordinates, and
-$C$ read the state in output coordinates. In continuous time, an input
-with time dependence $e^{i\omega t}$ gives the transfer
+A linear system responds to an oscillating input with an oscillation at the same frequency, whose amplitude and phase depend on the frequency. The transfer function describes this dependence, and it predicts the spectrum that a model would produce without simulating the model.
 
-$$H(\omega)=C(i\omega I-A)^{-1}B.$$
+## The transfer function
 
-Here $\omega$ is in radians per time unit. For a discrete state with
-$x_{t+1}=Ax_t+Bu_t$, substituting $e^{i\omega t}$ gives
-$H(\omega)=C(e^{i\omega}I-A)^{-1}B$, with $\omega$ in radians per step.
-Both calculations solve for the forced state response. Frequencies
-where the system matrix is singular raise the linear solve's error.
+Let the state follow $\dot x = Ax + Bu$ and let $y = Cx$ be the output. For the input $u(t) = \hat{u}\, e^{i\omega t}$, substituting a state of the same form gives $y(t) = H(\omega)\, \hat u\, e^{i\omega t}$ with
 
-If a stationary drive has cross-spectrum $S_u(\omega)$ and the sensor
-noise is independent with cross-spectrum $S_e(\omega)$, the output
-cross-spectrum is $H S_u H^\ast + S_e$. This calculation allows a full
-matrix for each spectrum. The caller chooses the units and spectral
-normalization used by both.
+$$H(\omega)=C(i\omega I-A)^{-1}B,$$
+
+where $\omega$ is in radians per unit of time. For a system in discrete time, $x_{t+1} = Ax_t + Bu_t$, the same substitution gives
+
+$$H(\omega)=C(e^{i\omega}I-A)^{-1}B,$$
+
+with $\omega$ in radians per step. These describe the response once the effect of the initial state has died out, which requires $A$ to be stable. If the matrix to be inverted is singular, the linear solve raises an error.
+
+## Spectra
+
+If the input is random with cross-spectrum $S_u(\omega)$ and the measurement adds independent noise with cross-spectrum $S_e(\omega)$, then the output has cross-spectrum
+
+$$S_y(\omega) = H(\omega)\, S_u(\omega)\, H(\omega)^{*} + S_e(\omega).$$
+
+The off-diagonal entries predict the coherence and phase difference between pairs of outputs. The two input spectra must use the same units and normalization.
 
 ```qvr
 define resolvent[State : Nat, Drive : Nat, Output : Nat](
@@ -47,12 +51,9 @@ export define output_spectrum[Output : Nat, Drive : Nat](
     return matmul(matmul(transfer, drive), adjoint(transfer)) + noise
 ```
 
-## Tests
+## Examples
 
-With continuous dynamics $A=-1$ and $B=C=1$, the transfer at zero
-frequency is one and its squared magnitude at $\omega=1$ is one half.
-With discrete dynamics $A=1/2$ the transfer is two at zero frequency
-and $-2/3$ at the Nyquist frequency.
+With $A = -1$ and $B = C = 1$ in continuous time, $H(\omega) = 1/(1 + i\omega)$, so $H(0) = 1$ and $|H(1)|^2 = 1/2$. Adding noise of power $1/4$ to an input of unit power gives an output of $3/4$ at $\omega = 1$. With $A = 1/2$ in discrete time, $H(0) = 2$ and $H(\pi) = -2/3$.
 
 ```qvr
 define spectra_example() : Bool !{} =

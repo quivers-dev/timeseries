@@ -1,16 +1,18 @@
 # Continuous neural dynamics
 
-A linear network with state $z$, input $u$, dynamics matrix $A$ and drive
-matrix $C$ has derivative $Az+Cu$. A bilinear model lets each $u_j$
-modulate the dynamics through an additional matrix $B_j$. A state-modulated
-model adds a matrix $D_k$ multiplied by the state coordinate $z_k$:
+This module gives rates of change for a set of interacting regions. Let $z$ be the state, with one entry per region, and $u$ the input. In the simplest model, each region's activity changes as a linear function of the activity everywhere and of the input,
 
-$$\dot z = Az+Cu+\sum_j u_j B_j z+\sum_k z_k D_k z.$$
+$$\dot z = Az + Cu,$$
 
-Setting the modulation arrays to zero gives the simpler networks, with
-the same input and state axes. A fixed input has a linear equilibrium
-$z_*=-A^{-1}Cu$ when $A$ is invertible. Stability requires the real parts
-of the eigenvalues of $A$ to be negative.
+where $A_{ik}$ is the effect of region $k$ on region $i$ and $C_{ij}$ the effect of input $j$.
+
+An experiment may also change how regions affect one another. The bilinear model ([Friston et al., 2003](https://doi.org/10.1016/S1053-8119(03)00202-7)) adds a matrix $B_j$ for each input, and the nonlinear model ([Stephan et al., 2008](https://doi.org/10.1016/j.neuroimage.2008.04.262)) a matrix $D_k$ for each region, whose activity then changes the connections between others:
+
+$$\dot z = Az + Cu + \sum_j u_j B_j z + \sum_k z_k D_k z.$$
+
+These are `linear`, `bilinear`, and `nonlinear`, each of which adds a term to the one before. `modulated_matrix` gives the connections in effect at a state and input, $A + \sum_j u_j B_j + \sum_k z_k D_k$.
+
+Under a constant input, the linear model is at rest where $Az + Cu = 0$, and `equilibrium` returns $z_* = -A^{-1} C u$. The state approaches this point from any start if every eigenvalue of $A$ has a negative real part. The function solves for the point without checking this condition.
 
 ```qvr
 export define linear[State : Nat, Input : Nat](
@@ -58,9 +60,9 @@ export define equilibrium[State : Nat, Input : Nat](
     return solve(dynamics, 0.0 - matmul(drive, input))
 ```
 
-For scalar dynamics $-2$ and constant drive 3, the equilibrium is 1.5.
-The derivative at state 1 is 1. The bilinear and nonlinear laws at zero
-modulation must recover that derivative.
+## Example
+
+With $A = -2$, $C = 3$, and $u = 1$, the rate at $z = 1$ is $-2 + 3 = 1$, and the equilibrium is $3/2$. With zero modulation, the bilinear and nonlinear models give the same rate.
 
 ```qvr
 define nested_models() : Bool !{} =
@@ -73,3 +75,8 @@ define nested_models() : Bool !{} =
 test "zero modulation recovers the linear network" [numbers=float64] =
     expect nested_models()
 ```
+
+## References
+
+- Friston, K. J., Harrison, L., & Penny, W. (2003). Dynamic causal modelling. *NeuroImage*, 19(4), 1273–1302. [doi:10.1016/S1053-8119(03)00202-7](https://doi.org/10.1016/S1053-8119(03)00202-7)
+- Stephan, K. E., Kasper, L., Harrison, L. M., Daunizeau, J., den Ouden, H. E. M., Breakspear, M., & Friston, K. J. (2008). Nonlinear dynamic causal models for fMRI. *NeuroImage*, 42(2), 649–662. [doi:10.1016/j.neuroimage.2008.04.262](https://doi.org/10.1016/j.neuroimage.2008.04.262)

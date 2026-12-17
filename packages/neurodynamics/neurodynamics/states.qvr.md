@@ -1,12 +1,14 @@
 # Switching states
 
-Let $p$ be the initial state probability vector, $A_{ij}$ the probability
-of moving from state $i$ to state $j$, and $e_t(j)$ the observation
-likelihood in state $j$. The forward recursion multiplies the predicted
-state probabilities by $e_t$ and divides by their sum $c_t$. This
-normalization gives the next filtered state, and the accumulated evidence
-is $\sum_t \log c_t$. A zero total means the model assigns the
-observations zero probability.
+Some models describe neural activity as a sequence of discrete states, each lasting for some time and producing its own pattern of measurements. Because the states are not observed, the likelihood of a recording sums over every sequence of states. This module computes the sum in a hidden Markov model ([Rabiner, 1989](https://doi.org/10.1109/5.18626)).
+
+Let $\pi$ be the distribution over the first state, $A_{ij}$ the probability of moving from state $i$ to state $j$, and $e_t(j)$ the likelihood of the observation at time $t$ in state $j$. With $S$ states and $T$ times, there are $S^T$ sequences. The forward algorithm avoids enumerating them by carrying the distribution of the current state given the observations so far. Starting from $q_1 = \pi$,
+
+$$c_t = \sum_j q_t(j)\, e_t(j), \qquad q_{t+1}(j) = \sum_i \frac{q_t(i)\, e_t(i)}{c_t}\, A_{ij}.$$
+
+Each $c_t$ is the probability, or density, of observation $t$ given the earlier ones, so the log likelihood of the recording is $\sum_t \log c_t$. Dividing by $c_t$ at each step also keeps the numbers from underflowing in a long recording.
+
+The argument `likelihoods` lists the vectors $e_t$, which can come from any measurement model. If some $c_t$ is zero, then the observations are impossible under the model, and the result is $-\infty$.
 
 ```qvr
 import std.data as D
@@ -36,9 +38,11 @@ export define forward_log_likelihood[State : Nat](
     forward[State](likelihoods, initial, transition, 0.0)
 ```
 
-With an initial distribution $(0.5,0.5)$, probability 0.9 of staying in
-either state, and emissions $(0.8,0.2)$ then $(0.2,0.8)$, summing all four
-paths gives probability 0.178.
+## Example
+
+Let the two states be equally likely at first and persist with probability $0.9$, and let the observations have likelihoods $(0.8, 0.2)$ and then $(0.2, 0.8)$. Summing over the four sequences gives
+
+$$\tfrac12\big(0.8 \cdot 0.9 \cdot 0.2 + 0.8 \cdot 0.1 \cdot 0.8 + 0.2 \cdot 0.1 \cdot 0.2 + 0.2 \cdot 0.9 \cdot 0.8\big) = 0.178.$$
 
 ```qvr
 define hidden_fixture() : Real !{} =
@@ -49,3 +53,7 @@ define hidden_fixture() : Real !{} =
 test "forward evidence equals summation over two-state paths" [numbers=float64] =
     expect hidden_fixture() == 0.178 within 1e-12
 ```
+
+## References
+
+- Rabiner, L. R. (1989). A tutorial on hidden Markov models and selected applications in speech recognition. *Proceedings of the IEEE*, 77(2), 257–286. [doi:10.1109/5.18626](https://doi.org/10.1109/5.18626)

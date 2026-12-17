@@ -1,9 +1,13 @@
-# Neural states through time
+# Neural dynamics
 
-Neural dynamics describes the evolution of a state that a measurement model
-reads. For a continuous state, a vector field describes its rate of change.
-For a discrete regime, a transition kernel and the evidence at each time point
-describe which states are likely to have occurred.
+A recording of the brain is usually modeled as a function of a neural state that changes over time, such as the activity of several regions or the membrane potential of a population of neurons. The same model of the state can be paired with different measurements. This package provides models of the state, and a measurement model, such as those in [`eeg`](https://github.com/quivers-dev/timeseries/blob/main/packages/eeg/eeg.qvr.md), [`meg`](https://github.com/quivers-dev/timeseries/blob/main/packages/meg/meg.qvr.md), or [`fmri`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/fmri.qvr.md), reads it.
+
+- [`neurodynamics.dynamics`](neurodynamics/dynamics.qvr.md) gives differential equations for interacting regions.
+- [`neurodynamics.synapses`](neurodynamics/synapses.qvr.md) gives the response of a population of neurons to its input.
+- [`neurodynamics.transfer`](neurodynamics/transfer.qvr.md) gives the response of a linear model at each frequency.
+- [`neurodynamics.states`](neurodynamics/states.qvr.md) gives the likelihood of a model that switches among discrete states.
+
+The [Jansen–Rit example](neurodynamics/examples/jansen_rit.qvr.md) combines synaptic filters into a model of a cortical column.
 
 ```qvr
 export import neurodynamics.dynamics

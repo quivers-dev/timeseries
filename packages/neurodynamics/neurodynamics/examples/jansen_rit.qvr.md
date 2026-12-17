@@ -1,16 +1,17 @@
-# A cortical column with separately driven populations
+# The Jansen–Rit cortical column
 
-Four synaptic filters describe this form of the Jansen–Rit model. Two
-excitatory filters carry the pyramidal output to spiny stellate and
-inhibitory populations. The other two filters return excitatory and
-inhibitory input to the pyramidal population. Its voltage is the
-excitatory contribution minus the inhibitory contribution. The
-parameters distinguish all four connection strengths and permit
-external drive into both the stellate and pyramidal populations. The
-drive into the stellate population can be zero if input targets only
-the pyramidal population. The same rate function accepts drive from
-other columns, including a caller's delayed input.
-[Aburn et al. (2012, equations 4–8 and table 1)](https://doi.org/10.3389/fphys.2012.00331)
+[Jansen and Rit (1995)](https://doi.org/10.1007/BF00199471) model a cortical column as three populations: pyramidal cells, whose activity dominates the electroencephalogram, and the excitatory (spiny stellate) and inhibitory interneurons that they project to and receive input from. This example builds the model from the [synaptic filters](../synapses.qvr.md), in the form given in equations 4–8 of [Aburn et al. (2012)](https://doi.org/10.3389/fphys.2012.00331).
+
+Let $v_s$ and $v_i$ be the potentials of the stellate and inhibitory cells. The potential of the pyramidal cells is the difference $v_p = v_e - v_h$ between an excitatory and an inhibitory contribution, and each of the four follows a filter $F$ with the gain and rate constant of its synapse, where $\dot x = F(x, r)$ for input rate $r$:
+
+$$
+\begin{aligned}
+\dot x_s &= F_e\big(x_s,\; c_1 S(v_p) + d_s\big) & \dot x_e &= F_e\big(x_e,\; c_2 S(v_s) + d_p\big)\\
+\dot x_i &= F_e\big(x_i,\; c_3 S(v_p)\big) & \dot x_h &= F_i\big(x_h,\; c_4 S(v_i)\big).
+\end{aligned}
+$$
+
+Here, $x$ is a potential with its velocity, $F_e$ and $F_i$ are the excitatory and inhibitory filters, and $S$ is the sigmoid. The constants $c_1$ to $c_4$ are the strengths of the connections, in the order `to_stellate`, `from_stellate`, `to_interneuron`, and `from_interneuron`. Input from outside the column can reach the stellate cells ($d_s$), the pyramidal cells ($d_p$), or both. The parameters are those of table 1 of Aburn et al. (2012), with potentials in millivolts and time in seconds.
 
 ```qvr
 import neurodynamics.synapses as S
@@ -45,17 +46,13 @@ define drive_rates(p : ColumnParameters, drive : ColumnDrive) : ColumnState !{} 
     return {stellate = stellate, pyramidal_excitation = pyramidal, pyramidal_inhibition = zero, interneuron = zero}
 ```
 
-`column_rates` gives the deterministic drift for an ODE or SDE.
-For additive stochastic drive, `drive_rates` injects an input noise
-amplitude into the same first-order state coordinates. For correlated
-input noise, compose this injection with a factor of the covariance
-of the two input rates.
+`column_rates` gives the rates of all eight components and can be passed to a solver for ordinary differential equations. If the external input includes noise, `drive_rates` gives the coefficients with which the noise enters those components.
 
-## Checks
+## Examples
 
-Starting every synaptic filter at zero, a midpoint of zero gives a
-firing rate of 2.5 per second. The four accelerations then follow
-directly from the four connection strengths and the external drive.
+With the sigmoid's midpoint at zero and all potentials at zero, every population fires at half its maximum of 5, and each acceleration is the product of gain, rate constant, and input. For the stellate cells, with $d_s = 3$, it is $3.25 \times 100 \times (135 \times 2.5 + 3) = 110662.5$.
+
+The excitatory impulse response peaks at $1/\kappa = 0.01$ seconds with height $3.25/e \approx 1.196$ millivolts, and it is zero before the input.
 
 ```qvr
 define stationary_fixture() : Bool !{} =
@@ -80,3 +77,8 @@ test "the synaptic impulse peaks at one time constant" [numbers=float64] =
 test "a synaptic impulse cannot precede its drive" [numbers=float64] =
     expect excitatory_impulse(-0.01) == 0.0 within 1e-15
 ```
+
+## References
+
+- Aburn, M. J., Holmes, C. A., Roberts, J. A., Boonstra, T. W., & Breakspear, M. (2012). Critical fluctuations in cortical models near instability. *Frontiers in Physiology*, 3, 331. [doi:10.3389/fphys.2012.00331](https://doi.org/10.3389/fphys.2012.00331)
+- Jansen, B. H., & Rit, V. G. (1995). Electroencephalogram and visual evoked potential generation in a mathematical model of coupled cortical columns. *Biological Cybernetics*, 73(4), 357–366. [doi:10.1007/BF00199471](https://doi.org/10.1007/BF00199471)
