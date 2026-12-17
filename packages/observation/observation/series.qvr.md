@@ -18,7 +18,7 @@ The process is stationary, with variance $\sigma^2/(1 - \rho^2)$, when its first
 
 $$r_i \sim \begin{cases} \mathcal{N}\big(0,\ \sigma^2/(1 - \rho^2)\big) & i \text{ starts a segment}\\ \mathcal{N}(\rho\, r_{i-1},\ \sigma^2) & \text{otherwise.}\end{cases}$$
 
-`gaussian_ar1_log_scores` returns the log of each factor as a vector. The argument `predecessor` gives the row that precedes each row, as computed by [`layout`](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/timecourse/series.qvr.md#segments-and-predecessors), and every sample must be observed.
+`gaussian_ar1_log_scores` returns the log of each factor as a vector. The argument `predecessor` gives the row that precedes each row, as a vector of reals. It follows the convention of [`layout`](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/timecourse/series.qvr.md#segments-and-predecessors), whose integer rows must be converted to reals, and every sample must be observed.
 
 ```qvr
 import observation as O

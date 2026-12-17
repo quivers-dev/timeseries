@@ -2,7 +2,7 @@
 
 Where readers look, and for how long, is among the most detailed evidence about how language is understood over time. `reading` provides [QVR](https://quivers.dev/reference/qvr/) programs with the standard measures of eye movements and self-paced reading, likelihoods for fixations, and parts of models that generate them. Two examples apply these to SWIFT and E-Z Reader.
 
-Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose examples `qvr test` checks.
+Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/), and `qvr test` checks the package's examples.
 
 ## Add to a QVR project
 

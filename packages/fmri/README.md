@@ -2,7 +2,7 @@
 
 Functional magnetic resonance imaging (fMRI) measures neural activity through its effect on blood oxygenation, which is delayed, spread over several seconds, and mixed with noise that is correlated over time. `fmri` provides models of that process in [QVR](https://quivers.dev/reference/qvr/) programs, from standard response functions and regressions to differential equations for blood flow, so that a hypothesis about neural activity can be scored against recorded volumes.
 
-Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose examples `qvr test` checks.
+Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/), and `qvr test` checks the package's examples.
 
 ## Add to a QVR project
 

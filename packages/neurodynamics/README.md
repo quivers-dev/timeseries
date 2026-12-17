@@ -2,7 +2,7 @@
 
 A model of a brain recording usually has two parts: how neural activity changes over time, and how the instrument measures it. `neurodynamics` provides the first part for [QVR](https://quivers.dev/reference/qvr/) programs, with differential equations for interacting regions and populations of neurons, their responses at each frequency, and models that switch among discrete states.
 
-Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose examples `qvr test` checks.
+Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/), and `qvr test` checks the package's examples.
 
 ## Add to a QVR project
 
