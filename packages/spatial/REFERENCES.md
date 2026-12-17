@@ -1,4 +1,10 @@
 # References
 
-- The edge-difference term in PyMC's intrinsic conditional autoregression gives the unweighted quadratic form used in `spatial.priors.icar_precision`. The QVR function returns the graph precision, with each edge contributing its declared weight. [PyMC ICAR documentation](https://www.pymc.io/projects/docs/en/stable/api/distributions/generated/pymc.ICAR.html)
-- The derivation of the mass-weighted precision conditions on an explicit graph and a positive mass for each unit. The same page gives a two-unit check of the resulting precision. [Spatial precisions](spatial/priors.qvr.md)
+- Lindgren, F., Rue, H., & Lindström, J. (2011). An explicit link between Gaussian fields and Gaussian Markov random fields: The stochastic partial differential equation approach. *Journal of the Royal Statistical Society Series B: Statistical Methodology*, 73(4), 423–498. [doi:10.1111/j.1467-9868.2011.00777.x](https://doi.org/10.1111/j.1467-9868.2011.00777.x)
+  Cited in [`spatial.priors`](spatial/priors.qvr.md).
+- Rue, H., & Held, L. (2005). *Gaussian Markov random fields*. [doi:10.1201/9780203492024](https://doi.org/10.1201/9780203492024)
+  Cited in [`spatial.priors`](spatial/priors.qvr.md).
+
+## Software
+
+- PyMC's [`ICAR`](https://www.pymc.io/projects/docs/en/stable/api/distributions/generated/pymc.ICAR.html) distribution uses the same quadratic form as `spatial.priors.icar_precision`, with unit weights.

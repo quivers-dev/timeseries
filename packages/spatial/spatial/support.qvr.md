@@ -1,9 +1,12 @@
-# Units, edges, and aggregation
+# Locations and regions
 
-A volume, a surface, and a collection of parcels each have one coordinate
-triplet per unit. An edge joins two distinct units and carries a
-nonnegative finite weight. Repeated edges contribute their weights
-additively.
+The locations at which a quantity is measured or estimated may be voxels in a volume, vertices on the cortical surface, or parcels that each combine many of these. This module represents them in one way, so that the [priors](priors.qvr.md) do not depend on which is used.
+
+## Locations and neighbors
+
+A `SpatialSupport` gives three coordinates for each of $n$ locations and a list of $m$ edges. An edge $e$ joins two different locations and has a finite weight $w_e \geq 0$, which states how strongly the two should resemble each other. If a pair is listed more than once, the weights add. The type records whether the support is a volume, a surface, or a set of parcels.
+
+`valid_edges` checks that every edge satisfies these conditions.
 
 ```qvr
 import std.data as D
@@ -29,10 +32,13 @@ export define valid_edges[n : Nat, m : Nat](edges : Edges[m]) : Bool !{} =
     return count == real(length(edges.first))
 ```
 
-A membership matrix has one row per region and one column per unit. Each
-included unit receives weight $1/n_r$ in a region of size $n_r$. The
-weighted sum thus gives the region mean, and a unit may contribute to
-more than one region. An empty region has no mean.
+## Averages over regions
+
+Let $M_{ri}$ be true if location $i$ belongs to region $r$, and let $n_r$ be the number of locations in the region. `aggregation_matrix` returns
+
+$$W_{ri} = \frac{M_{ri}}{n_r},$$
+
+so that $(Wy)_r$ is the mean of $y$ over region $r$. `aggregate` applies it to a value at each location and time. Regions may overlap, and they need not cover every location. A region without any locations has no mean, and the functions then return the error `EmptyRegion`.
 
 ```qvr
 export define aggregation_matrix[r : Nat, n : Nat](members : Bool[Fin r, Fin n]) : D.Result[Problem, Real[Fin r, Fin n]] !{} =
@@ -55,11 +61,9 @@ export define aggregate[r : Nat, n : Nat, t : Nat](
             return D.Err(problem)
 ```
 
-## Tests
+## Example
 
-The first two units give the first regional mean, and the last two give
-the second. The second unit belongs to both regions. Each row of the
-aggregation matrix sums to one.
+Of three locations, the first two form one region and the last two another, so the middle location contributes to both means.
 
 ```qvr
 define regional_means() : Bool !{} =
