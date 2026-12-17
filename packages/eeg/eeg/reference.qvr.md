@@ -1,17 +1,24 @@
 # Electrode references
 
-A reference is a linear map $R$ applied to the right of a row of electrode
-values. The common average reference is $I-\mathbf{1}\mathbf{1}^\top/C$.
-A common electrode reference subtracts one electrode from each output.
-A bipolar channel subtracts its negative electrode from its positive electrode.
-The ordered integer electrode labels identify the input columns. The contrast
-array gives the output axis of the range basis.
+Only differences of electric potential can be measured, so every EEG channel is defined relative to a reference. A change of reference is a linear map. If $v$ is a row of electrode potentials, the channels are $vR$, and each column of $R$ sums to zero, so that a potential common to all electrodes has no effect.
 
-The average reference removes the direction $\mathbf 1$. For $C=K+1$
-electrodes, the $k$th Helmert contrast, indexed from 1, has its first $k$
-entries equal to $1/\sqrt{k(k+1)}$, entry $k+1$ equal to
-$-k/\sqrt{k(k+1)}$, and the remaining entries equal to zero. These columns
-form an orthonormal basis for the retained noise.
+## Reference maps
+
+For $C$ electrodes, the module constructs three such maps.
+
+- The average reference subtracts the mean of all electrodes, $R = I - \mathbf{1}\mathbf{1}^{\mathsf T}/C$.
+- A common reference subtracts one electrode $r$ from each, $R = I - e_r \mathbf{1}^{\mathsf T}$. The channel for the reference itself is zero.
+- A bipolar montage gives each channel a positive and a negative electrode, so that the column for a channel is $e_{+} - e_{-}$.
+
+Electrodes are identified by integer labels, whose order is the order of the columns in the data.
+
+## Directions retained by the average reference
+
+The average reference is an orthogonal projection of rank $C - 1$, since it removes the direction $\mathbf{1}$. A noise density for average-referenced data needs an orthonormal basis of the remaining directions, as [`electrophysiology.noise`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/electrophysiology/noise.qvr.md) explains. `average_basis` gives the Helmert basis, whose column $k$, for $k = 1, \ldots, C - 1$, compares electrode $k + 1$ with the mean of the electrodes before it:
+
+$$U_{jk} = \frac{1}{\sqrt{k(k+1)}} \times \begin{cases} 1 & j \leq k\\ -k & j = k + 1\\ 0 & j > k + 1.\end{cases}$$
+
+Each column sums to zero and has unit length, and distinct columns are orthogonal. The argument `contrasts` is an array whose length gives the number of columns.
 
 ```qvr
 export define average[Channel : Nat](electrodes : Int[Fin Channel]) : Real[Fin Channel, Fin Channel] !{} =
@@ -41,9 +48,9 @@ export define average_basis[Channel : Nat, Rank : Nat](
 
 ```
 
-Subtracting the mean of $(1,2,4)$ gives $(-4/3,-1/3,5/3)$. Relative to its
-first electrode, the same input gives $(0,1,3)$. The first two electrodes
-of a three-electrode reference basis have equal and opposite first entries.
+## Example
+
+For potentials $(1, 2, 4)$, the average reference gives $(-4/3, -1/3, 5/3)$, and referencing to the first electrode gives $(0, 1, 3)$. The bipolar channel of the second electrode minus the first is $1$. The test also checks that the first column of the Helmert basis sums to zero.
 
 ```qvr
 define reference_example() : Bool !{} =

@@ -1,21 +1,17 @@
 # Spherical spline montages
 
-An electrode location is a direction from the declared center of the head.
-The spline projects each nonzero location onto the unit sphere. It uses the
-kernel
+Electrodes sample the potential at a limited number of sites. Estimating it elsewhere serves two purposes: replacing a channel that failed during a recording, and computing the surface Laplacian, a spatial derivative that does not depend on the reference. This module does both with the spherical splines of [Perrin et al. (1989)](https://doi.org/10.1016/0013-4694(89)90180-6).
 
-$$
-g_m(x) = \frac{1}{4\pi} \sum_{n=1}^{N}
-  \frac{2n+1}{[n(n+1)]^m} P_n(x).
-$$
+## Spherical splines
 
-The static `Degree` extent includes degree zero, whose weight is zero.
-Use `Degree = 51` for 50 terms, `order = 4` for the spline order, and a
-nonnegative smoothing constant. For the surface Laplacian, each term is
-multiplied by the eigenvalue $-n(n+1)/r^2$. Current source density (CSD)
-uses the opposite sign. The radius $r$ is positive and determines the
-length unit of the derivative.
-[Kayser and Tenke (2006, §2.4 and Appendix A2)](https://doi.org/10.1016/j.clinph.2005.08.034)
+Electrode positions are measured from the center of the head and projected onto a unit sphere, so that electrode $i$ is a unit vector $e_i$. The interpolant is a constant plus a weighted sum of functions centered at the electrodes,
+
+$$V(x) = b + \sum_i c_i\, g_m(x \cdot e_i), \qquad
+g_m(x) = \frac{1}{4\pi} \sum_{n=1}^{N} \frac{2n+1}{[n(n+1)]^m} P_n(x),$$
+
+where $P_n$ is the Legendre polynomial of degree $n$. A larger order $m$ suppresses the higher degrees and gives a smoother surface.
+
+The parameter `Degree` is $N + 1$, since it counts degree zero, whose weight is zero. An order of 4 with $N = 50$, for instance, is `Degree = 51` and `order = 4.0`.
 
 ```qvr
 define kernel_table[Left : Nat, Right : Nat, Degree : Nat](
@@ -36,14 +32,21 @@ define unit_directions[Site : Nat](positions : Real[Fin Site, Fin 3]) : Real[Fin
     return map(positions, point -> point / sqrt(sum(point * point)))
 ```
 
-Let $A=G+\lambda I$ be the smoothed Gram matrix of the recorded montage.
-The spline coefficients solve $Ac+b\mathbf 1=y$ with $\mathbf 1^\top c=0$.
-Adding $\mathbf 1\mathbf 1^\top/C$ to $A$ preserves the constrained system
-while allowing a Cholesky solve when only the constant mode is singular.
-Each column of the returned matrix is the weight vector for one target.
-Apply the matrix on the right of a recording with channel columns. To
-fill bad channels, use the retained electrodes as inputs and the missing
-locations as targets.
+## Weights
+
+Let $G_{ij} = g_m(e_i \cdot e_j)$, and let $\lambda \geq 0$ be a smoothing constant. Given potentials $y$ at the electrodes, the coefficients solve ([Kayser & Tenke, 2006, §2.4 and Appendix A2](https://doi.org/10.1016/j.clinph.2005.08.034))
+
+$$(G + \lambda I)\, c + b\,\mathbf{1} = y, \qquad \mathbf{1}^{\mathsf T} c = 0.$$
+
+The solution is linear in $y$, so the interpolated potentials are $yW$ for a matrix $W$ that depends only on the positions. `interpolate` returns $W$, with a row for each electrode and a column for each target. To replace failed channels, the working electrodes are passed as `electrodes` and the positions of the failed ones as `targets`.
+
+The spherical Laplacian of $P_n(x \cdot e_i)$ on a sphere of radius $r$ is $-n(n+1)/r^2$ times the function itself. Applying it to the interpolant removes $b$ and lowers the order of each kernel by one,
+
+$$\nabla^2 V(x) = -\frac{1}{r^2} \sum_i c_i\, g_{m-1}(x \cdot e_i).$$
+
+A change of reference adds the same constant to every electrode, which changes only $b$, so the Laplacian does not depend on the reference. `surface_laplacian` returns its weights, and `current_source_density` returns their negatives, following the convention that current flowing outward through the scalp is positive. The result is in units of potential per squared unit of $r$.
+
+The implementation adds $\mathbf{1}\mathbf{1}^{\mathsf T}/C$ to $G + \lambda I$, for $C$ electrodes. This does not change the solution, since $\mathbf{1}^{\mathsf T} c = 0$, and it allows a Cholesky factorization when the constant vector is the only direction in which $G$ is singular.
 
 ```qvr
 define weights[Channel : Nat, Site : Nat, Degree : Nat](
@@ -83,10 +86,9 @@ export define current_source_density[Channel : Nat, Site : Nat, Degree : Nat](
     return -matrix
 ```
 
-With only degree one and electrodes at the two poles, the interpolant of
-$(2,4)$ is $3-z$. Its value at the equator is 3. The Laplacian of the
-nonconstant part multiplies it by $-2/r^2$, so a shift in the voltages
-leaves the Laplacian unchanged.
+## Examples
+
+With electrodes at the two poles and $N = 1$, the interpolant of potentials $(2, 4)$ is $V = 3 - z$, so its value at the equator is $3$. On a sphere of radius 2, its Laplacian is $-2/r^2 = -1/2$ times $-z$, or $z/2$. The second test also checks that adding 10 to both potentials leaves the Laplacian unchanged.
 
 ```qvr
 define interpolation_example() : Bool !{} =
@@ -110,3 +112,8 @@ test "spherical interpolation recovers the measured values and a missing locatio
 test "the Laplacian follows the harmonic eigenvalue and removes any constant reference" [numbers=float64] =
     expect laplacian_example()
 ```
+
+## References
+
+- Kayser, J., & Tenke, C. E. (2006). Principal components analysis of Laplacian waveforms as a generic method for identifying ERP generator patterns: I. Evaluation with auditory oddball tasks. *Clinical Neurophysiology*, 117(2), 348–368. [doi:10.1016/j.clinph.2005.08.034](https://doi.org/10.1016/j.clinph.2005.08.034)
+- Perrin, F., Pernier, J., Bertrand, O., & Echallier, J. F. (1989). Spherical splines for scalp potential and current density mapping. *Electroencephalography and Clinical Neurophysiology*, 72(2), 184–187. [doi:10.1016/0013-4694(89)90180-6](https://doi.org/10.1016/0013-4694(89)90180-6)
