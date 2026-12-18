@@ -24,6 +24,13 @@ continuous, so that ties have probability zero.
 belong to one family. An accumulator can race against an exponential clock
 that represents lapses of attention, for instance.
 
+Since the laws may differ in family, they are a list of distributions rather
+than a vector of parameters. `score` folds over this list once, carrying the
+position of the current clock and the running log score. A clock adds its log
+density if it is the winner and its log survival otherwise. A race with no
+clocks has no alternatives, and a winner beyond the last clock, a negative
+winner or a time that is not positive is an invalid observation.
+
 ```qvr
 import chronometry as C
 import observation as O
@@ -33,6 +40,22 @@ import std.math as M
 export family Record : Type
     constructor Finish : Int * Real -> Record
     constructor Deadline : Real -> Record
+
+record Race {position : Int, total : Real}
+
+# winner is the position of the winning clock, or -1 when the deadline passed.
+define score_clocks(laws : D.List[Sampleable[Real]], time : Real, winner : Int) : Race !{} =
+    let start : Race = {position = 0, total = 0.0}
+    D.fold_left[Sampleable[Real], Race](add_clock, start, laws)
+where
+    define add_clock(race : Race, law : Sampleable[Real]) : Race !{} =
+        if race.position == winner then
+            let density = log_prob(law, time)
+            return {position = race.position + 1, total = race.total + weight_value(density)}
+        else
+            let upper <- M.inf()
+            let survival = log_mass(Restrict(base=law, low=time, high=upper))
+            return {position = race.position + 1, total = race.total + weight_value(survival)}
 
 export define score(
     laws : D.List[Sampleable[Real]], observation : Record,
@@ -45,37 +68,20 @@ export define score(
                 Deadline(time) =>
                     let valid <- C.positive(time)
                     if valid then
-                        let upper <- M.inf()
-                        score_clocks(laws, time, upper, D.None, 0.0)
+                        let race <- score_clocks(laws, time, -1)
+                        return D.Ok(race.total)
                     else
                         return D.Err(O.InvalidObservation)
                 Finish(index, time) =>
                     let valid <- C.positive(time)
                     if valid && index >= 0 then
-                        let upper <- M.inf()
-                        score_clocks(laws, time, upper, D.Some(index), 0.0)
+                        let race <- score_clocks(laws, time, index)
+                        if index < race.position then
+                            return D.Ok(race.total)
+                        else
+                            return D.Err(O.InvalidObservation)
                     else
                         return D.Err(O.InvalidObservation)
-
-define score_clocks(
-    laws : D.List[Sampleable[Real]], time : Real, upper : Real,
-    winner : D.Option[Int], total : Real,
-) : D.Result[O.Problem, Real] !{} =
-    case (laws, winner)
-        (D.Nil, D.None) =>
-            return D.Ok(total)
-        (D.Nil, D.Some(_)) =>
-            return D.Err(O.InvalidObservation)
-        (D.Cons(law, rest), D.None) =>
-            let survival = log_mass(Restrict(base=law, low=time, high=upper))
-            score_clocks(rest, time, upper, D.None, total + weight_value(survival))
-        (D.Cons(law, rest), D.Some(index)) =>
-            if index == 0 then
-                let density = log_prob(law, time)
-                score_clocks(rest, time, upper, D.None, total + weight_value(density))
-            else
-                let survival = log_mass(Restrict(base=law, low=time, high=upper))
-                score_clocks(rest, time, upper, D.Some(index - 1), total + weight_value(survival))
 ```
 
 ## Example

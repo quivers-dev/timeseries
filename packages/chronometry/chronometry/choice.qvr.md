@@ -9,10 +9,14 @@ choosing $k$ is
 
 $$\log P(k) = \eta_k - \log \sum_{j=1}^{K} e^{\eta_j}.$$
 
-The alternatives are a list, so their number may differ from trial to trial,
-as when a reader chooses the next word to fixate. An alternative with a logit
-of $-\infty$ is never chosen. `choice` reports a problem if the selected position
-was not offered or if no alternative has positive probability.
+The logits are a vector whose length is a static argument, so the number of
+alternatives may differ from trial to trial, as when a reader chooses the next
+word to fixate. An alternative with a logit of $-\infty$ is never chosen.
+`choice` computes the normalizer with the log-sum-exp reduction, which never
+exponentiates a large logit. It reports `InvalidObservation` if the selected
+position was not offered, then `InvalidParameters` if a logit is $+\infty$ or
+not a number, and then `NoAlternatives` if no alternative has positive
+probability.
 
 For two alternatives, `bernoulli_logit` scores an array of Boolean outcomes
 $y_i$ given the logit $\eta_i$ of *true*. With $m = -\eta$ for a true outcome
@@ -35,32 +39,20 @@ export define bernoulli_logit[n : Nat](
     let positive = select(signed > 0.0, signed, 0.0)
     return 0.0 - positive - log1p(exp(0.0 - abs(signed)))
 
-define log_total(logits : D.List[Real], total : Real, infinity : Real) : D.Result[O.Problem, Real] !{} =
-    case logits
-        D.Nil =>
+export define choice[k : Nat](logits : Real[Fin k], selected : Int) : D.Result[O.Problem, Real] !{} =
+    if selected < 0 || selected >= length(logits) then
+        return D.Err(O.InvalidObservation)
+    else
+        let infinity <- M.inf()
+        let invalid = sum(select(logits < infinity, 0, 1))
+        if invalid > 0 then
+            return D.Err(O.InvalidParameters)
+        else
+            let total = logsumexp(logits)
             if total > -infinity then
-                return D.Ok(total)
+                return D.Ok(logits[selected] - total)
             else
                 return D.Err(O.NoAlternatives)
-        D.Cons(value, rest) =>
-            if value < infinity then
-                log_total(rest, log_add(total, value), infinity)
-            else
-                return D.Err(O.InvalidParameters)
-
-export define choice(logits : D.List[Real], selected : Int) : D.Result[O.Problem, Real] !{} =
-    let chosen <- D.nth[Real](logits, selected)
-    case chosen
-        D.None =>
-            return D.Err(O.InvalidObservation)
-        D.Some(value) =>
-            let infinity <- M.inf()
-            let normalization <- log_total(logits, -infinity, infinity)
-            case normalization
-                D.Err(problem) =>
-                    return D.Err(problem)
-                D.Ok(total) =>
-                    return D.Ok(value - total)
 ```
 
 ## Example
@@ -72,7 +64,7 @@ of 800 scores $-800$.
 ```qvr
 define odds_example() : Bool !{} =
     let binary <- bernoulli_logit[2]([true, false], [1.2, 800.0])
-    let result <- choice(D.Cons(0.0, D.Cons(1.2, D.Nil)), 1)
+    let result <- choice[2]([0.0, 1.2], 1)
     case result
         D.Ok(score) =>
             return abs(score - binary[0]) < 1e-12 && binary[1] == -800.0
@@ -81,4 +73,27 @@ define odds_example() : Bool !{} =
 
 test "two offered positions agree with binary scoring" [numbers=float64] =
     expect odds_example()
+```
+
+A position outside the offered alternatives is reported before any problem with
+the logits, and an alternative with a logit of $-\infty$ contributes nothing to
+the normalizer.
+
+```qvr
+define problem_order() : Bool !{} =
+    let infinity <- M.inf()
+    let undefined <- M.nan()
+    let outside <- choice[2]([undefined, 0.0], 2)
+    let negative <- choice[2]([0.0, 0.0], -1)
+    let invalid <- choice[2]([0.0, infinity], 0)
+    let excluded <- choice[2]([-infinity, -infinity], 0)
+    let excluded_partner <- choice[2]([-infinity, 0.5], 1)
+    case (outside, negative, invalid, excluded, excluded_partner)
+        (D.Err(O.InvalidObservation), D.Err(O.InvalidObservation), D.Err(O.InvalidParameters), D.Err(O.NoAlternatives), D.Ok(score)) =>
+            return abs(score) < 1e-12
+        _ =>
+            return false
+
+test "positions are checked before logits, and excluded alternatives carry no mass" [numbers=float64] =
+    expect problem_order()
 ```
