@@ -17,7 +17,7 @@ $$(Y,\ G,\ \Sigma) \mapsto (YP,\ GP,\ P^{\mathsf T} \Sigma P).$$
 
 The recording and the geometry often come from different files, so a program cannot assume that the same steps were applied to both. Each thus carries a history of its steps, with the latest first. A `Stage` identifies a step by a name and by a digest of the map that was used. Two steps called "average" that were computed from different sets of electrodes have different digests.
 
-`pair` returns the recording and geometry together if their histories agree and `MismatchedHistory` otherwise, and `apply` makes the same check before it transforms them. `MissingStageIdentity` reports a step without a name or a digest.
+`pair` returns the recording and geometry together if their histories agree and `MismatchedHistory` otherwise, and `apply` makes the same check before it transforms them. Two histories agree when they have the same length and the same name and digest at each position. `pair` decides this with the structural equality that [`std.data`](https://quivers.dev/reference/stdlib/data/) derives for lists, given the comparison of two stages. `MissingStageIdentity` reports a step without a name or a digest.
 
 ```qvr
 import std.data as D
@@ -34,22 +34,13 @@ export family Geometry[Source : Nat, Channel : Nat] : Type = {field : Real[Fin S
 
 export family Measurement[Time : Nat, Source : Nat, Channel : Nat] : Type = Recording[Time, Channel] * Geometry[Source, Channel]
 
-define agree(left : D.List[Stage], right : D.List[Stage]) : Bool !{} =
-    case (left, right)
-        (D.Nil, D.Nil) =>
-            return true
-        (D.Cons(a, more_left), D.Cons(b, more_right)) =>
-            if a.name == b.name && a.digest == b.digest then
-                agree(more_left, more_right)
-            else
-                return false
-        _ =>
-            return false
+define same_stage(a : Stage, b : Stage) : Bool !{} =
+    return a.name == b.name && a.digest == b.digest
 
 export define pair[Time : Nat, Source : Nat, Channel : Nat](
     recording : Recording[Time, Channel], geometry : Geometry[Source, Channel],
 ) : D.Result[Problem, Measurement[Time, Source, Channel]] !{} =
-    let matched <- agree(recording.history, geometry.history)
+    let matched <- D.List.eq[Stage](same_stage, recording.history, geometry.history)
     if matched then
         return D.Ok((recording, geometry))
     else
@@ -97,4 +88,57 @@ define together() : Bool !{} =
 
 test "one linear stage moves all sensor arrays and mixed histories are refused" [numbers=float64] =
     expect together()
+```
+
+A history that extends another by one stage does not agree with it, though the stages they share are identical. Two stages applied in turn act as one stage whose operator is their product, $(YP)Q = Y(PQ)$ and $Q^{\mathsf T} P^{\mathsf T} \Sigma P Q = (PQ)^{\mathsf T} \Sigma (PQ)$. The property checks this identity in floating point on drawn arrays.
+
+```qvr
+define prefix_refused() : Bool !{} =
+    let stage : Stage = {name = "average", digest = "electrodes"}
+    let recording : Recording[1, 1] = {data = [[1.0]], history = D.Cons(stage, D.Cons(stage, D.Nil))}
+    let geometry : Geometry[1, 1] = {field = [[1.0]], covariance = [[1.0]], history = D.Cons(stage, D.Nil)}
+    let longer <- pair[1, 1, 1](recording, geometry)
+    let matching : Geometry[1, 1] = {field = [[1.0]], covariance = [[1.0]], history = recording.history}
+    let same <- pair[1, 1, 1](recording, matching)
+    case (longer, same)
+        (D.Err(MismatchedHistory), D.Ok(_)) =>
+            return true
+        _ =>
+            return false
+
+test "histories of different lengths do not agree" =
+    expect prefix_refused()
+
+define difference[Row : Nat, Column : Nat](a : Real[Fin Row, Fin Column], b : Real[Fin Row, Fin Column]) : Real !{} =
+    return sum(sum(abs(a - b)))
+
+define stages_compose(
+    data : Real[Fin 1, Fin 2], field : Real[Fin 1, Fin 2], covariance : Real[Fin 2, Fin 2],
+    first : Real[Fin 2, Fin 2], second : Real[Fin 2, Fin 1],
+) : Bool !{} =
+    let recording : Recording[1, 2] = {data = data, history = D.Nil}
+    let geometry : Geometry[1, 2] = {field = field, covariance = covariance, history = D.Nil}
+    let one : Stage = {name = "first", digest = "p"}
+    let two : Stage = {name = "second", digest = "q"}
+    let both : Stage = {name = "product", digest = "pq"}
+    let once <- apply[1, 1, 2, 2](recording, geometry, one, first)
+    let direct <- apply[1, 1, 2, 1](recording, geometry, both, matmul(first, second))
+    case (once, direct)
+        (D.Ok((r1, g1)), D.Ok((r, g))) =>
+            let twice <- apply[1, 1, 2, 1](r1, g1, two, second)
+            case twice
+                D.Ok((r2, g2)) =>
+                    let data_gap <- difference[1, 1](r2.data, r.data)
+                    let field_gap <- difference[1, 1](g2.field, g.field)
+                    let covariance_gap <- difference[1, 1](g2.covariance, g.covariance)
+                    let scale = 1.0 + sum(sum(abs(data))) + sum(sum(abs(field))) + sum(sum(abs(covariance)))
+                    let size = scale * (1.0 + sum(sum(abs(first)))) * (1.0 + sum(sum(abs(second))))
+                    return data_gap <= 1e-12 * size && field_gap <= 1e-12 * size && covariance_gap <= 1e-12 * size * size
+                D.Err(_) =>
+                    return false
+        _ =>
+            return false
+
+property "two stages applied in turn act as their product" [numbers=float64, cases=50, seed=3] forall (data : Real[Fin 1, Fin 2], field : Real[Fin 1, Fin 2], covariance : Real[Fin 2, Fin 2], first : Real[Fin 2, Fin 2], second : Real[Fin 2, Fin 1]) =
+    expect stages_compose(data, field, covariance, first, second)
 ```

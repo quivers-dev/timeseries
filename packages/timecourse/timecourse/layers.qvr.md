@@ -141,34 +141,36 @@ export define equally[r : Nat](
                 return D.Ok({uri = uri, target = target, anchors = D.Nil})
             else
                 let share = 1.0 / real(n)
-                let start : D.Result[Problem, D.List[A.Anchor]] = D.Ok(D.Nil)
-                let stamped <- D.fold_left[Int, D.Result[Problem, D.List[A.Anchor]]](stamp, start, matches)
+                let empty : D.List[A.Anchor] = D.Nil
+                let none : D.Result[Problem, D.List[A.Anchor]] = D.Ok(empty)
+                let start : Real * D.Result[Problem, D.List[A.Anchor]] = (share, none)
+                let stamped <- D.fold_left[Int, Real * D.Result[Problem, D.List[A.Anchor]]](stamp, start, matches)
                 case stamped
-                    D.Err(problem) =>
+                    (_, D.Err(problem)) =>
                         return D.Err(problem)
-                    D.Ok(reversed) =>
+                    (_, D.Ok(reversed)) =>
                         let points <- D.reverse[A.Anchor](reversed)
                         return D.Ok({uri = uri, target = target, anchors = points})
 where
-    define stamp(state : D.Result[Problem, D.List[A.Anchor]], position : Int) : D.Result[Problem, D.List[A.Anchor]] !{} =
+    define stamp(state : Real * D.Result[Problem, D.List[A.Anchor]], position : Int) : Real * D.Result[Problem, D.List[A.Anchor]] !{} =
         case state
-            D.Err(_) =>
+            (_, D.Err(_)) =>
                 return state
-            D.Ok(anchors) =>
+            (share, D.Ok(anchors)) =>
                 let rows = for i : Fin r. target_positions[i] == position
                 let count = sum(for i : Fin r. int(rows[i]))
                 if count == 0 then
-                    return D.Err(MissingTime(position))
+                    return (share, D.Err[Problem, D.List[A.Anchor]](MissingTime(position)))
                 else
                     if count > 1 then
-                        return D.Err(DuplicateTime(position))
+                        return (share, D.Err[Problem, D.List[A.Anchor]](DuplicateTime(position)))
                     else
                         let at = sum(for i : Fin r. select(rows[i], target_times[i], 0.0))
                         let valid <- C.finite(at)
                         if valid then
-                            return D.Ok(D.Cons({occurrence = occurrence, time = at, share = share}, anchors))
+                            return (share, D.Ok[Problem, D.List[A.Anchor]](D.Cons({occurrence = occurrence, time = at, share = share}, anchors)))
                         else
-                            return D.Err(InvalidTime(position))
+                            return (share, D.Err[Problem, D.List[A.Anchor]](InvalidTime(position)))
 ```
 
 ## Tests

@@ -107,7 +107,8 @@ define check_knots[k : Nat](used : Int, xs : Real[Fin k], ys : Real[Fin k], sour
         let next = for j : Fin k. min(int(j) + 1, size - 1)
         let finite = for j : Fin k. -bound < xs[j] && xs[j] < bound && -bound < ys[j] && ys[j] < bound && -bound < xs[next[j]] && xs[next[j]] < bound && -bound < ys[next[j]] && ys[next[j]] < bound
         let increasing = for j : Fin k. xs[j] < xs[next[j]] && ys[j] < ys[next[j]]
-        let slopes = for j : Fin k. (ys[next[j]] - ys[j]) / (xs[next[j]] - xs[j])
+        let gaps = for j : Fin k. xs[next[j]] - xs[j]
+        let slopes = for j : Fin k. (ys[next[j]] - ys[j]) / select(gaps[j] != 0.0, gaps[j], 1.0)
         let positive = for j : Fin k. -bound < slopes[j] && slopes[j] < bound && slopes[j] > 0.0
         let within = for j : Fin k. not limits[0] || abs(slopes[j] * target / source - 1.0) <= limits[2]
         let code = for j : Fin k. select(int(j) >= used - 1, 0, select(not finite[j], 1, select(not increasing[j], 2, select(not positive[j] || not limits[1], 1, select(not within[j], 3, 0)))))

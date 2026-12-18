@@ -13,7 +13,7 @@ $$\{x_i\} \cup \{f^{-1}(x'_j)\},$$
 
 where the $x_i$ are the source coordinates of $f$'s knots and the $x'_j$ those of $g$'s. The two maps must agree on the run and the unit of the intermediate clock.
 
-`compose` places the knots of $f$ and the preimages of the knots of $g$ in one column whose capacity is the sum of the two numbers of knots. It sorts the column, keeps one entry from each run of equal readings, and moves the entries it keeps to the front with a second sort. The composite is then evaluated at each kept reading.
+`compose` places the knots of $f$ and the preimages of the knots of $g$ in one column whose capacity is the sum of the capacities of their columns. An affine map contributes a column of one unused row. It sorts the column, keeps one entry from each run of equal readings, and moves the entries it keeps to the front with a second sort. The composite is then evaluated at each kept reading.
 
 ```qvr
 import clocks as C
@@ -26,8 +26,10 @@ define composed[C0 : Type, C1 : Type, C2 : Type, k1 : Nat, k2 : Nat](g : M.Clock
     let target <- M.target_of[C1, C2](g)
     let bound <- Math.inf()
     let pulled <- traverse(gx, x -> preimage(x))
-    let candidates = concat(fx, pulled)
-    let valid = concat(for i : Fin k1. int(i) < used_f, for j : Fin k2. int(j) < used_g)
+    let first = length(fx)
+    let second = length(gx)
+    let candidates = for i : Fin nat_add(k1, k2). select(int(i) < first, fx[min(int(i), first - 1)], pulled[min(max(int(i) - first, 0), second - 1)])
+    let valid = for i : Fin nat_add(k1, k2). (int(i) < first && int(i) < used_f) || (int(i) >= first && int(i) - first < used_g)
     let ordered = sort(for i : Fin nat_add(k1, k2). select(valid[i], candidates[i], bound))
     let size = length(ordered)
     let keep = for i : Fin nat_add(k1, k2). ordered[i] < bound && (int(i) == size - 1 || ordered[i] != ordered[min(int(i) + 1, size - 1)])
@@ -68,9 +70,9 @@ export define compose[C0 : Type, C1 : Type, C2 : Type](g : M.ClockMap[C1, C2], f
                         (M.Affine(source, _, a, b), M.Affine(_, target, c, d)) =>
                             M.affine[C0, C2](source, target, c * a, c * b + d, D.None)
                         (M.Affine(_, _, _, _), M.Piecewise[k](_, _, used, xs, _)) =>
-                            composed[C0, C1, C2, 0, k](g, f, 0, for i : Fin 0. 0.0, used, xs)
+                            composed[C0, C1, C2, 1, k](g, f, 0, [0.0], used, xs)
                         (M.Piecewise[k](_, _, used, xs, _), M.Affine(_, _, _, _)) =>
-                            composed[C0, C1, C2, k, 0](g, f, used, xs, 0, for j : Fin 0. 0.0)
+                            composed[C0, C1, C2, k, 1](g, f, used, xs, 0, [0.0])
                         (M.Piecewise[k1](_, _, used_f, fx, _), M.Piecewise[k2](_, _, used_g, gx, _)) =>
                             composed[C0, C1, C2, k1, k2](g, f, used_f, fx, used_g, gx)
 ```

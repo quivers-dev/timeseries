@@ -73,9 +73,13 @@ The repeated median of [Siegel (1982)](https://doi.org/10.1093/biomet/69.1.242) 
 
 $$a = \operatorname*{med}_i\ \operatorname*{med}_{j\,:\,x_j \neq x_i} \frac{y_j - y_i}{x_j - x_i}, \qquad b = \operatorname*{med}_i\,(y_i - a x_i).$$
 
-Pairs with equal source readings have no slope and are left out of the inner median. A median of an even number of values averages the two central ones. `pairwise_slope_medians` computes the inner medians, and the axis builtin `median` the outer one and the median of the intercepts.
+Pairs with equal source readings have no slope and are left out of the inner median. A median of an even number of values averages the two central ones.
 
 ```qvr
+# The axis builtin `median` has no exact rational evaluation, and a perfect fit must preserve exact readings.
+define sorted_median[n : Nat](entries : Real[Fin n], size : Int) : Real !{} =
+    return 0.5 * entries[(size - 1) / 2] + 0.5 * entries[size / 2]
+
 export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{} =
     let size <- G.count[n]()
     let valid_x <- finite_vector[n](x)
@@ -90,8 +94,8 @@ export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Res
                 return D.Err(C.TooFewPairs)
             else
                 let medians = pairwise_slope_medians(x, y)
-                let scale = median(medians)
-                let offset = median(y - scale * x)
+                let scale <- sorted_median[n](sort(medians), size)
+                let offset <- sorted_median[n](sort(y - scale * x), size)
                 summarize[n](x, y, scale, offset)
 ```
 

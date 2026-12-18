@@ -193,7 +193,7 @@ export define decimate[C0 : Type, n : Nat, m : Nat, k : Nat](source : Series[C0,
                         let new_values = for i : Fin m. for channel : Fin k. values[offset + int(i) * stride, channel]
                         let new_observed = for i : Fin m. for channel : Fin k. observed[offset + int(i) * stride, channel]
                         let counts = cumsum(for i : Fin n. real(int(starts[i])))
-                        let new_starts = for i : Fin m. select(int(i) == 0, true, counts[offset + int(i) * stride] - counts[max(offset + (int(i) - 1) * stride, 0)] > 0.0)
+                        let new_starts = for i : Fin m. int(i) == 0 || counts[offset + int(i) * stride] - counts[max(offset + (int(i) - 1) * stride, 0)] > 0.0
                         let recorded <- D.append[Step](steps, D.Cons(Resampled(old_rate, rate, "decimate"), D.Nil))
                         series[C0, m, k](new_grid, new_values, new_observed, new_starts, recorded)
 

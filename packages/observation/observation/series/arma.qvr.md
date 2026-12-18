@@ -17,7 +17,7 @@ and $\eta_i$ has covariance $Q$ with $Q_{11} = \sigma^2$ and zeros elsewhere. Ea
 
 A prediction is a `Filter` value: the predicted mean and variance of the next residual together with the function that conditions on that residual and advances. `filter_score` folds over the residuals, carrying the next prediction and the running score, and it returns to the stationary prediction at each segment start. The filter is held as a function because its state has $p$ coordinates, and `Ar.Parameters` must be one type for every order.
 
-The coefficients must define a stationary process. `Ar.parameters` checks this with the recursion of [Barndorff-Nielsen and Schou (1973)](https://doi.org/10.1016/0047-259X(73)90030-4), which converts the coefficients to partial autocorrelations. The process is stationary exactly when all of them lie in $(-1, 1)$.
+The coefficients must define a stationary process. `Ar.parameters` checks this with the recursion of [Barndorff-Nielsen and Schou (1973)](https://doi.org/10.1016/0047-259X(73)90030-4), which converts the coefficients to partial autocorrelations. The process is stationary exactly when all of them lie in $(-1, 1)$. `stable_ar` folds the recursion over the orders from $p$ down to one, carrying the lowered coefficients and whether every reflection coefficient so far lay in $(-1, 1)$.
 
 The ARMA(1,1) process adds a multiple of the previous innovation,
 
@@ -70,23 +70,20 @@ define filter_score[n : Nat](initial : Filter, residual : Real[Fin n], observed 
     let final <- fold(residual, start, state -> value -> filter_step(state, initial, value, observed[state.position], first[state.position], density))
     return final.score
 
-define stable_ar[p : Nat](coefficients : Real[Fin p], order : Int) : Bool !{} =
-    if order == 0 then
-        return true
-    else
-        let reflection = coefficients[order - 1]
-        if abs(reflection) < 1.0 then
-            let indices = for j : Fin p. j
-            let smaller <- traverse(indices, j -> lower_coefficient(coefficients, j, order, reflection))
-            stable_ar[p](smaller, order - 1)
-        else
-            return false
+# Step k lowers the order from p - k to p - k - 1. The coefficients past the
+# current order are zero, and an index below zero reads entry zero, whose
+# value the selection then discards.
+define stable_ar[p : Nat](coefficients : Real[Fin p]) : Bool !{} =
+    let order = length(coefficients)
+    let steps = for k : Fin p. k
+    let start = (coefficients, true)
+    let final = fold(steps, start, state -> k -> lower_order(state[0], state[1], order - k))
+    return final[1]
 
-define lower_coefficient[p : Nat](coefficients : Real[Fin p], j : Int, order : Int, reflection : Real) : Real !{} =
-    if j < order - 1 then
-        return (coefficients[j] + reflection * coefficients[order - 2 - j]) / (1.0 - reflection * reflection)
-    else
-        return 0.0
+define lower_order[p : Nat](coefficients : Real[Fin p], stable : Bool, current : Int) : (Real[Fin p]) * Bool !{} =
+    let reflection = coefficients[current - 1]
+    let lowered = for j : Fin p. select(j < current - 1, (coefficients[j] + reflection * coefficients[select(current - 2 - j >= 0, current - 2 - j, 0)]) / (1.0 - reflection * reflection), 0.0)
+    return (lowered, stable && abs(reflection) < 1.0)
 
 define ar_filter[p : Nat](coefficients : Real[Fin p], scale : Real) : Filter !{} =
     let order = length(coefficients)
@@ -106,7 +103,7 @@ export module Ar
     export define parameters[p : Nat](innovation_sd : Real, coefficients : Real[Fin p]) : Parameters !{} =
         let order = length(coefficients)
         let scale_ok <- S.positive_sd(innovation_sd)
-        let stationary <- stable_ar[p](coefficients, order)
+        let stationary <- stable_ar[p](coefficients)
         if scale_ok && innovation_sd * innovation_sd > 0.0 && stationary && order > 0 then
             let filter <- ar_filter[p](coefficients, innovation_sd)
             return D.Some(filter)
@@ -194,6 +191,23 @@ define stationary_examples() : Bool !{} =
 
 test "AR two and ARMA one-one start from their stationary autocovariances" [numbers=float64] =
     expect stationary_examples()
+```
+
+The stationarity check must reach the lowest order. The AR(2) coefficients $(1/2, 3/5)$ have reflection coefficient $3/5$ at order two, but lowering gives $1.25$ at order one, so $\phi_1 + \phi_2 > 1$ is detected there. The coefficients $(3/2, -3/5)$ give $-3/5$ and then $0.9375$, a stationary process, and a reflection coefficient of one at the top order is refused at once.
+
+```qvr
+define validity(coefficients : Real[Fin 2]) : Bool !{} =
+    let p <- Ar.parameters[2](1.0, coefficients)
+    Ar.valid(p)
+
+define stationarity_examples() : Bool !{} =
+    let explosive <- validity([0.5, 0.6])
+    let oscillating <- validity([1.5, -0.6])
+    let unit <- validity([0.0, 1.0])
+    return not explosive && oscillating && not unit
+
+test "stationarity is checked at every order" [numbers=float64] =
+    expect stationarity_examples()
 ```
 
 ## References

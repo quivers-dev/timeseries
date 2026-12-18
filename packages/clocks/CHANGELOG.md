@@ -12,6 +12,6 @@
 - Estimate affine and segmentwise calibrations from matched readings. Recover
   an affine map from a recorded offset and drift.
 - Fit segmentwise calibrations with segment sums over the start mask.
-- Fit a repeated median with bounded slope selection and the `median` builtin. Exclude duplicate
+- Fit a repeated median with bounded slope selection. Exclude duplicate
   source readings from each row and average the middle two slopes in
   even-length rows.

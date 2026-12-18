@@ -71,3 +71,22 @@ define reference_example() : Bool !{} =
 test "reference maps preserve their specified differences" [numbers=float64] =
     expect reference_example()
 ```
+
+Each map's columns sum to zero, so adding a constant $c$ to every electrode leaves the channels unchanged, $(v + c\mathbf{1})R = vR$. The property checks this in floating point for the three maps on drawn potentials, at every choice of reference electrode and bipolar pair among three electrodes.
+
+```qvr
+define constant_removed(potentials : Real[Fin 3], shift : Real, reference : Int, positive : Int, negative : Int) : Bool !{} =
+    let labels = [0, 1, 2]
+    let shifted = potentials + shift
+    let averaged <- average[3](labels)
+    let fixed <- common[3](labels, reference)
+    let pair <- bipolar[3, 1](labels, [positive], [negative])
+    let mean_gap = sum(abs(matmul([shifted], averaged) - matmul([potentials], averaged)))
+    let common_gap = sum(abs(matmul([shifted], fixed) - matmul([potentials], fixed)))
+    let pair_gap = sum(abs(matmul([shifted], pair) - matmul([potentials], pair)))
+    let scale = 1.0 + sum(abs(potentials)) + abs(shift)
+    return sum(mean_gap) <= 1e-12 * scale && sum(common_gap) <= 1e-12 * scale && sum(pair_gap) <= 1e-12 * scale
+
+property "a potential common to all electrodes leaves every reference unchanged" [numbers=float64, cases=60, seed=11] forall (potentials : Real[Fin 3], shift : Real, reference : Int in [0, 1, 2], positive : Int in [0, 1, 2], negative : Int in [0, 1, 2]) =
+    expect constant_removed(potentials, shift, reference, positive, negative)
+```
