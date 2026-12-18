@@ -42,9 +42,9 @@ A correlation lies between $-1$ and $1$, and it does not change when either resp
 
 ```qvr
 define affine_invariant(first : Real[Fin 4], second : Real[Fin 4], scale : Real, shift : Real) : Bool !{} =
-    let factor = abs(scale) + 1.0
+    let positive_scale = abs(scale) + 1.0
     let original <- correlation[4](first, second)
-    let moved = factor * second + shift
+    let moved = positive_scale * second + shift
     let changed <- correlation[4](first, moved)
     case (original, changed)
         (D.Some(r), D.Some(s)) =>
