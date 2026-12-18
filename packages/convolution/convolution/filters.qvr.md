@@ -36,55 +36,45 @@ export define filtered[n : Nat, q : Nat](taps : Real[Fin q], phase : S.Phase, x 
 `conditioned` applies the steps recorded for a series to a prediction at the same times, in their original order. A shift of the clock has already been taken into account when the prediction was evaluated at those times, so it leaves the values alone. Resampling cannot be repeated, since it would require the prediction on the original grid, and `conditioned` then returns `Unreproducible`. An analysis can avoid this by predicting the signal at its original rate and reducing the rate of both.
 
 ```qvr
-define valid_taps(taps : D.List[Real]) : Bool !{} =
-    case taps
-        D.Nil =>
-            return true
-        D.Cons(tap, tail) =>
-            let finite <- Math.finite(tap)
-            if finite then
-                valid_taps(tail)
-            else
-                return false
-
 family TapVector[n : Nat] : Type = {values : Real[Fin n], count : Int}
 
-define tap_vector[n : Nat](taps : D.List[Real], values : Real[Fin n], count : Int) : TapVector[n] !{} =
-    if count == length(values) then
-        return {values = values, count = count}
-    else
-        case taps
-            D.Nil =>
-                return {values = values, count = count}
-            D.Cons(tap, tail) =>
-                let next = for i : Fin n. select(i == count, tap, values[i])
-                tap_vector[n](tail, next, count + 1)
-
 define filter_list[n : Nat, k : Nat](taps : D.List[Real], phase : S.Phase, x : Real[Fin n, Fin k], first : Bool[Fin n]) : Real[Fin n, Fin k] !{} =
-    let zeros = for i : Fin n. 0.0
-    let coefficients <- tap_vector[n](taps, zeros, 0)
+    let empty : TapVector[n] = {values = for i : Fin n. 0.0, count = 0}
+    let coefficients <- D.fold_left[Real, TapVector[n]](place, empty, taps)
     case phase
         S.Causal =>
             return segmented_fir(x, coefficients.values, first, coefficients.count, axis=0)
         S.ZeroPhase =>
             let forward = segmented_fir(x, coefficients.values, first, coefficients.count, axis=0)
             return segmented_fir(forward, coefficients.values, first, coefficients.count, axis=0, transpose=true)
+where
+    define place(filled : TapVector[n], tap : Real) : TapVector[n] !{} =
+        if filled.count == length(filled.values) then
+            return filled
+        else
+            return {values = for i : Fin n. select(i == filled.count, tap, filled.values[i]), count = filled.count + 1}
 
 define apply_steps[n : Nat, k : Nat](steps : D.List[S.Step], x : Real[Fin n, Fin k], first : Bool[Fin n]) : D.Result[Cv.Problem, Real[Fin n, Fin k]] !{} =
-    case steps
-        D.Nil =>
-            return D.Ok(x)
-        D.Cons(S.Shifted(_), rest) =>
-            apply_steps[n, k](rest, x, first)
-        D.Cons(S.Resampled(_, _, _), _) =>
-            return D.Err(Cv.Unreproducible)
-        D.Cons(S.Filtered(taps, phase), rest) =>
-            let valid <- valid_taps(taps)
-            if valid then
-                let next <- filter_list[n, k](taps, phase, x, first)
-                apply_steps[n, k](rest, next, first)
-            else
-                return D.Err(Cv.InvalidParameters)
+    let start : D.Result[Cv.Problem, Real[Fin n, Fin k]] = D.Ok(x)
+    D.fold_left[S.Step, D.Result[Cv.Problem, Real[Fin n, Fin k]]](apply_step, start, steps)
+where
+    define apply_step(state : D.Result[Cv.Problem, Real[Fin n, Fin k]], step : S.Step) : D.Result[Cv.Problem, Real[Fin n, Fin k]] !{} =
+        case state
+            D.Err(_) =>
+                return state
+            D.Ok(current) =>
+                case step
+                    S.Shifted(_) =>
+                        return state
+                    S.Resampled(_, _, _) =>
+                        return D.Err(Cv.Unreproducible)
+                    S.Filtered(taps, phase) =>
+                        let valid <- D.all[Real](Math.finite, taps)
+                        if valid then
+                            let next <- filter_list[n, k](taps, phase, current, first)
+                            return D.Ok(next)
+                        else
+                            return D.Err(Cv.InvalidParameters)
 
 export define conditioned[C0 : Type, n : Nat, k : Nat](reference : S.Series[C0, n, k], prediction : Real[Fin n, Fin k]) : D.Result[Cv.Problem, Real[Fin n, Fin k]] !{} =
     case reference
