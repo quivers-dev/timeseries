@@ -52,7 +52,7 @@ def entries():
 
 def _value(run) -> torch.Tensor:
     status, value = run.value
-    assert float(status) == 0.0, "the computation reported a problem"
+    assert float(status.detach()) == 0.0, "the computation reported a problem"
     return value
 
 

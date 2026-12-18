@@ -13,7 +13,9 @@ With missing samples, a prediction needs the joint uncertainty about all $p$ of 
 
 $$A = \begin{pmatrix} \phi_1 & \phi_2 & \cdots & \phi_p\\ 1 & & & 0\\ & \ddots & & \vdots\\ & & 1 & 0 \end{pmatrix}$$
 
-and $\eta_i$ has covariance $Q$ with $Q_{11} = \sigma^2$ and zeros elsewhere. Each segment starts from the stationary covariance $P$, the solution of $P = A P A^{\mathsf T} + Q$. When sample $i$ is observed, the filter conditions on the first coordinate of the state. Otherwise it only advances.
+and $\eta_i$ has covariance $Q$ with $Q_{11} = \sigma^2$ and zeros elsewhere. Each segment starts from the stationary covariance $P$, the solution of $P = A P A^{\mathsf T} + Q$. When sample $i$ is observed, the filter conditions on the first coordinate of the state. Otherwise it only advances. The conditioning step is `kalman_update` with loading $(1, 0, \ldots, 0)$, no measurement noise and weight one for an observed sample or zero for a missing one, and the advance is `kalman_predict` with transition $A$ and noise $Q$.
+
+A prediction is a `Filter` value: the predicted mean and variance of the next residual together with the function that conditions on that residual and advances. `filter_score` folds over the residuals, carrying the next prediction and the running score, and it returns to the stationary prediction at each segment start. The filter is held as a function because its state has $p$ coordinates, and `Ar.Parameters` must be one type for every order.
 
 The coefficients must define a stationary process. `Ar.parameters` checks this with the recursion of [Barndorff-Nielsen and Schou (1973)](https://doi.org/10.1016/0047-259X(73)90030-4), which converts the coefficients to partial autocorrelations. The process is stationary exactly when all of them lie in $(-1, 1)$.
 
@@ -37,19 +39,14 @@ define predict[p : Nat](transition : Real[Fin p, Fin p], noise : Real[Fin p, Fin
     return Predict(mean[0], covariance[0, 0], advance)
 where
     define advance(value : Real, keep : Bool) : Filter !{} =
-        if keep then
-            let variance = covariance[0, 0]
-            let column = for i : Fin p. covariance[i, 0]
-            let posterior = mean + ((value - mean[0]) / variance) * column
-            let uncertainty = for i : Fin p. for j : Fin p. covariance[i, j] - column[i] * column[j] / variance
-            propagate[p](transition, noise, posterior, uncertainty)
-        else
-            propagate[p](transition, noise, mean, covariance)
+        let loading = for i : Fin 1. for j : Fin p. select(j == 0, 1.0, 0.0)
+        let conditioned = kalman_update(mean, covariance, [value], loading, [0.0], [[0.0]], select(keep, 1.0, 0.0))
+        propagate[p](transition, noise, conditioned.mean, conditioned.covariance)
 
 define propagate[p : Nat](transition : Real[Fin p, Fin p], noise : Real[Fin p, Fin p], mean : Real[Fin p], covariance : Real[Fin p, Fin p]) : Filter !{} =
-    let location = matmul(transition, mean)
-    let dispersed = matmul(matmul(transition, covariance), adjoint(transition)) + noise
-    predict[p](transition, noise, location, dispersed)
+    let zero = for i : Fin p. 0.0
+    let predicted = kalman_predict(mean, covariance, transition, zero, noise)
+    predict[p](transition, noise, predicted.mean, predicted.covariance)
 
 define filter_step(state : FilterRun, initial : Filter, residual : Real, observed : Bool, first : Bool, density : Real * Real -> Real !{}) : FilterRun !{} =
     if first then
