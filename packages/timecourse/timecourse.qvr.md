@@ -15,7 +15,7 @@ A stream has one of three kinds of support, each with its own kind of entry:
 | `Interval` | `Held(t, t', v)` | the value $v$ throughout $[t, t')$ |
 | `Sampled` | `Sample(t, v)` | a signal whose value at $t$ is $v$, with nothing said about other times |
 
-A function that needs a value at every moment, for instance, can require interval support, and a sampled stream must first be converted by a stated rule, such as those of [`timecourse.series`](timecourse/series.qvr.md).
+A function that needs a value at every moment, for instance, can require interval support, and a sampled stream must first be converted by a stated rule, such as those of [`timecourse.reconstruction`](timecourse/reconstruction.qvr.md).
 
 A stream may also declare its *extent* $[a, b)$, the part of the axis over which it was observed. The extent distinguishes the absence of an event from the absence of an observation: an empty point stream with a declared extent says that no event occurred in $[a, b)$, while one with an undeclared extent says nothing.
 
@@ -38,7 +38,6 @@ for a tolerance $\epsilon \geq 0$. `admissible` returns the stream if every entr
 ```qvr
 import clocks as C
 import clocks.grids as G
-import clocks.maps as M
 import std.data as D
 
 export index Support = Point | Interval | Sampled
@@ -109,7 +108,7 @@ export define payload_of[P : Type, s : Support](entry : Timed[P](s)) : P !{} =
 
 ## Validation
 
-`validate` checks that the clock has a positive unit, that all times are finite, that each interval has positive length, and that every entry lies inside a declared extent. A held interval may end exactly at the extent's closing bound. The constructors do not perform these checks, so that a stream can be built from entries one at a time.
+`validate` checks that the clock has a positive unit, that all times are finite, that each interval has positive length, and that every entry lies inside a declared extent. It folds over the entries in order and keeps the first problem it finds. `first_issue` is that fold, which [`timecourse.conversion`](timecourse/conversion.qvr.md) also uses. A held interval may end exactly at the extent's closing bound. The constructors do not perform these checks, so that a stream can be built from entries one at a time.
 
 ```qvr
 define interval_issue(start : Real, stop : Real) : D.Option[Problem] !{} =
@@ -153,17 +152,16 @@ define entry_issue[P : Type, s : Support](entry : Timed[P](s), extent : Extent) 
                     else
                         return D.Some(OutsideExtent)
 
-define first_issue[P : Type, s : Support](entries : D.List[Timed[P](s)], extent : Extent) : D.Option[Problem] !{} =
-    case entries
-        D.Nil =>
-            return D.None
-        D.Cons(head, rest) =>
-            let issue <- entry_issue[P, s](head, extent)
-            case issue
-                D.Some(_) =>
-                    return issue
-                D.None =>
-                    first_issue[P, s](rest, extent)
+export define first_issue[P : Type, s : Support](entries : D.List[Timed[P](s)], extent : Extent) : D.Option[Problem] !{} =
+    let none : D.Option[Problem] = D.None
+    D.fold_left[Timed[P](s), D.Option[Problem]](step, none, entries)
+where
+    define step(found : D.Option[Problem], entry : Timed[P](s)) : D.Option[Problem] !{} =
+        case found
+            D.Some(_) =>
+                return found
+            D.None =>
+                entry_issue[P, s](entry, extent)
 
 define extent_issue(extent : Extent) : D.Option[Problem] !{} =
     case extent
@@ -195,7 +193,7 @@ export define validate[P : Type, C0 : Type, s : Support](source : Stream[P, C0, 
 
 ## Changing values and clocks
 
-`map_payload` applies a function to every payload, and `map_values` applies one to the value inside a mark, leaving its occurrence and availability alone. `convert` moves a stream to another clock by a [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks/maps.qvr.md), which is applied to the endpoints of each entry and to the extent. Since clock maps are increasing, conversion preserves the order of entries, and it commutes with evidence cuts, which do not depend on the metric clock.
+`map_payload` applies a function to every payload, and `map_values` applies one to the value inside a mark, leaving its occurrence and availability alone. [`timecourse.conversion`](timecourse/conversion.qvr.md) moves streams between clocks, derives point streams from intervals, and merges streams.
 
 ```qvr
 export define map_payload[P : Type, Q : Type, C0 : Type, s : Support](f : P -> Q !{}, source : Stream[P, C0, s]) : Stream[Q, C0, s] !{} =
@@ -222,116 +220,6 @@ where
     define change(payload : Mark[A, V]) : Mark[B, V] !{} =
         let value <- f(payload.value)
         return {occurrence = payload.occurrence, available = payload.available, value = value}
-
-export define convert[P : Type, C0 : Type, C1 : Type, s : Support](mapping : M.ClockMap[C0, C1], source : Stream[P, C0, s]) : D.Result[Problem, Stream[P, C1, s]] !{} =
-    case source
-        Stream(clock, extent, entries) =>
-            let source_clock <- M.source_of[C0, C1](mapping)
-            let same <- C.same_run[C0, C0, C.Metric, C.Metric](source_clock, clock)
-            let units <- C.same_metric[C0](source_clock, clock)
-            if not same then
-                return D.Err(TimeProblem(C.WrongRun))
-            else
-                if not units then
-                    return D.Err(TimeProblem(C.UnitMismatch))
-                else
-                    let valid <- validate[P, C0, s](source)
-                    let checked <- M.validate[C0, C1](mapping)
-                    case (valid, checked)
-                        (D.Err(problem), _) =>
-                            return D.Err(problem)
-                        (_, D.Err(problem)) =>
-                            return D.Err(TimeProblem(problem))
-                        (D.Ok(_), D.Ok(_)) =>
-                            let target <- M.target_of[C0, C1](mapping)
-                            let moved <- D.List.map[Timed[P](s), Timed[P](s)](entry_on_target, entries)
-                            let range <- extent_on_target(extent)
-                            validate[P, C1, s](Stream(target, range, moved))
-where
-    define entry_on_target(entry : Timed[P](s)) : Timed[P](s) !{} =
-        case entry
-            Event(time, payload) =>
-                let mapped <- M.at[C0, C1](mapping, time)
-                return Event(mapped, payload)
-            Sample(time, payload) =>
-                let mapped <- M.at[C0, C1](mapping, time)
-                return Sample(mapped, payload)
-            Held(start, stop, payload) =>
-                let a <- M.at[C0, C1](mapping, start)
-                let b <- M.at[C0, C1](mapping, stop)
-                return Held(a, b, payload)
-    define extent_on_target(extent : Extent) : Extent !{} =
-        case extent
-            Undeclared =>
-                return Undeclared
-            Declared(start, stop) =>
-                let a <- M.at[C0, C1](mapping, start)
-                let b <- M.at[C0, C1](mapping, stop)
-                return Declared(a, b)
-```
-
-## Deriving and merging streams
-
-`onsets` and `offsets` give the point streams at which intervals begin and end. An interval may end at the closing bound of a half-open extent, where no event may lie, and in that case `offsets` returns a stream with an undeclared extent. `merge` joins the entries of two streams. When both extents are declared and they meet or overlap, the result declares their union. Otherwise its extent is undeclared, since one interval cannot express a gap between two observations.
-
-```qvr
-export define onsets[P : Type, C0 : Type](source : Stream[P, C0, Interval]) : Stream[P, C0, Point] !{} =
-    case source
-        Stream(clock, extent, entries) =>
-            let points <- D.List.map[Timed[P](Interval), Timed[P](Point)](onset, entries)
-            return Stream(clock, extent, points)
-where
-    define onset(entry : Timed[P](Interval)) : Timed[P](Point) !{} =
-        case entry
-            Held(start, _, payload) =>
-                return Event(start, payload)
-
-export define offsets[P : Type, C0 : Type](source : Stream[P, C0, Interval]) : Stream[P, C0, Point] !{} =
-    case source
-        Stream(clock, extent, entries) =>
-            let points <- D.List.map[Timed[P](Interval), Timed[P](Point)](offset, entries)
-            let issue <- first_issue[P, Point](points, extent)
-            case issue
-                D.None =>
-                    return Stream(clock, extent, points)
-                D.Some(_) =>
-                    return Stream(clock, Undeclared, points)
-where
-    define offset(entry : Timed[P](Interval)) : Timed[P](Point) !{} =
-        case entry
-            Held(_, stop, payload) =>
-                return Event(stop, payload)
-
-define combined_extent(left : Extent, right : Extent) : Extent !{} =
-    case (left, right)
-        (Declared(a, b), Declared(c, d)) =>
-            if a <= d && c <= b then
-                return Declared(min(a, c), max(b, d))
-            else
-                return Undeclared
-        _ =>
-            return Undeclared
-
-export define merge[P : Type, C0 : Type, s : Support](a : Stream[P, C0, s], b : Stream[P, C0, s]) : D.Result[Problem, Stream[P, C0, s]] !{} =
-    let first <- validate[P, C0, s](a)
-    let second <- validate[P, C0, s](b)
-    case (first, second)
-        (D.Ok(Stream(clock, e, left)), D.Ok(Stream(other, f, right))) =>
-            let run <- C.same_run[C0, C0, C.Metric, C.Metric](clock, other)
-            let same <- C.same_metric[C0](clock, other)
-            if not run then
-                return D.Err(TimeProblem(C.WrongRun))
-            else
-                if not same then
-                    return D.Err(TimeProblem(C.UnitMismatch))
-                else
-                    let extent <- combined_extent(e, f)
-                    let both <- D.append[Timed[P](s)](left, right)
-                    return D.Ok(Stream(clock, extent, both))
-        (D.Err(problem), _) =>
-            return D.Err(problem)
-        (_, D.Err(problem)) =>
-            return D.Err(problem)
 ```
 
 ## Cuts and admissibility
@@ -369,13 +257,19 @@ export define admissible[A : Type, V : Type, C0 : Type, s : Support](source : St
                     D.Err(problem) =>
                         return D.Err(problem)
                     D.Ok(Stream(_, _, entries)) =>
-                        check(entries)
+                        let start : D.Result[Problem, Bool] = D.Ok(true)
+                        let checked <- D.fold_left[Timed[Mark[A, V]](s), D.Result[Problem, Bool]](check, start, entries)
+                        case checked
+                            D.Err(problem) =>
+                                return D.Err(problem)
+                            D.Ok(_) =>
+                                return D.Ok(source)
 where
-    define check(entries : D.List[Timed[Mark[A, V]](s)]) : D.Result[Problem, Stream[Mark[A, V], C0, s]] !{} =
-        case entries
-            D.Nil =>
-                return D.Ok(source)
-            D.Cons(entry, rest) =>
+    define check(state : D.Result[Problem, Bool], entry : Timed[Mark[A, V]](s)) : D.Result[Problem, Bool] !{} =
+        case state
+            D.Err(_) =>
+                return state
+            D.Ok(_) =>
                 let mark <- payload_of[Mark[A, V], s](entry)
                 let time <- start_of[Mark[A, V], s](entry)
                 let available <- G.placed[V, C0](placement, mark.available)
@@ -384,14 +278,14 @@ where
                         return D.Err(TimeProblem(problem))
                     D.Ok(when) =>
                         if time + tolerance >= when then
-                            check(rest)
+                            return D.Ok(true)
                         else
                             return D.Err(Anticipates(mark.occurrence))
 ```
 
 ## Examples
 
-The first test marks three words with availabilities 1, 2, and 3. The second mark lies at 0.5, though its evidence arrives only at 0.6, and `admissible` names it. The second test converts a held value through a piecewise affine map, which moves its two ends by different amounts and leaves its value alone.
+The test marks three words with availabilities 1, 2, and 3. The second mark lies at 0.5, though its evidence arrives only at 0.6, and `admissible` names it.
 
 ```qvr
 family Recording : Type
@@ -410,7 +304,7 @@ define evidence_tests() : Bool !{} =
     let outside = Stream(recording, Declared(0.0, 0.5), D.Cons(Event(0.5, b), D.Nil))
     let visible <- through[Int, Parsed, Recording, Point](source, C.Tick[Parsed](2))
     let first <- through[Int, Parsed, Recording, Point](visible, C.Tick[Parsed](1))
-    let plan <- G.placement[Parsed, Recording](ordinal, recording, D.Cons((1, 0.3), D.Cons((2, 0.6), D.Cons((3, 0.9), D.Nil))))
+    let plan <- G.placement[Parsed, Recording, 3](ordinal, recording, [1, 2, 3], [0.3, 0.6, 0.9])
     let validity <- validate[Mark[Int, Parsed], Recording, Point](outside)
     case (visible, first, plan, validity)
         (Stream(_, _, D.Cons(Event(_, m1), D.Cons(Event(_, m2), D.Nil))), Stream(_, _, D.Cons(Event(_, m3), D.Nil)), D.Ok(ticks), D.Err(OutsideExtent)) =>
@@ -424,29 +318,8 @@ define evidence_tests() : Bool !{} =
         _ =>
             return false
 
-define interval_tests() : Bool !{} =
-    let run : C.Run = {session = "s", run = "1"}
-    let recording = C.MetricClock(Recording, run, "recording", 1.0)
-    let mapping <- M.piecewise[Recording, Recording](recording, recording, D.Cons((0.0, 0.0), D.Cons((1.0, 2.0), D.Cons((3.0, 3.0), D.Nil))), D.None)
-    let x = Stream(recording, Declared(0.0, 3.0), D.Cons(Held(0.5, 2.0, 4), D.Nil))
-    let starts <- onsets[Int, Recording](x)
-    let stops <- offsets[Int, Recording](x)
-    case (mapping, starts, stops)
-        (D.Ok(f), Stream(_, _, D.Cons(Event(a, _), D.Nil)), Stream(_, _, D.Cons(Event(b, _), D.Nil))) =>
-            let moved <- convert[Int, Recording, Recording, Interval](f, x)
-            case moved
-                D.Ok(Stream(_, Declared(lo, hi), D.Cons(Held(c, d, 4), D.Nil))) =>
-                    return a == 0.5 && b == 2.0 && c == 1.0 && d == 2.5 && lo == 0.0 && hi == 3.0
-                _ =>
-                    return false
-        _ =>
-            return false
-
 test "evidence cuts and admissibility use ordinal placements" [numbers=float64] =
     expect evidence_tests()
-
-test "a piecewise clock map preserves held payloads" [numbers=float64] =
-    expect interval_tests()
 ```
 
 [`timecourse.alignment`](timecourse/alignment.qvr.md) turns marks into events at recorded times, and [`timecourse.intervals`](timecourse/intervals.qvr.md) relates and restricts intervals.

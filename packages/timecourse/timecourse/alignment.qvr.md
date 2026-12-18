@@ -121,55 +121,56 @@ export family Allocated[A : Type] : Type = {value : A, share : Real}
 export define place[A : Type, V : Type, C0 : Type](
     clock : C.Clock[C0](C.Metric), marks : D.List[T.Mark[A, V]], anchors : D.List[Anchor],
 ) : D.Result[T.Problem, T.Stream[T.Mark[Allocated[A], V], C0, T.Point]] !{} =
-    let events <- place_all[A, V](marks, anchors, D.Nil)
+    let start : D.Result[T.Problem, D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)]] = D.Ok(D.Nil)
+    let events <- D.fold_left[T.Mark[A, V], D.Result[T.Problem, D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)]]](allocate, start, marks)
     case events
         D.Err(problem) =>
             return D.Err(problem)
-        D.Ok(entries) =>
-            T.validate[T.Mark[Allocated[A], V], C0, T.Point](T.Stream(clock, T.Undeclared, entries))
-
-define place_all[A : Type, V : Type](
-    marks : D.List[T.Mark[A, V]], anchors : D.List[Anchor], reversed : D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)],
-) : D.Result[T.Problem, D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)]] !{} =
-    case marks
-        D.Nil =>
+        D.Ok(reversed) =>
             let entries <- D.reverse[T.Timed[T.Mark[Allocated[A], V]](T.Point)](reversed)
-            return D.Ok(entries)
-        D.Cons(mark, remaining) =>
-            let placed <- matches[A, V](mark, anchors, reversed, false, 0.0)
-            case placed
-                D.Err(problem) =>
-                    return D.Err(problem)
-                D.Ok(entries) =>
-                    place_all[A, V](remaining, anchors, entries)
+            T.validate[T.Mark[Allocated[A], V], C0, T.Point](T.Stream(clock, T.Undeclared, entries))
+where
+    define allocate(state : D.Result[T.Problem, D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)]], mark : T.Mark[A, V]) : D.Result[T.Problem, D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)]] !{} =
+        case state
+            D.Err(_) =>
+                return state
+            D.Ok(reversed) =>
+                let first : Share[A, V] = {mark = mark, status = D.Ok(false), mass = 0.0, reversed = reversed}
+                let shared <- D.fold_left[Anchor, Share[A, V]](share_of, first, anchors)
+                case shared.status
+                    D.Err(problem) =>
+                        return D.Err(problem)
+                    D.Ok(false) =>
+                        return D.Err(T.MissingAnchor(mark.occurrence))
+                    D.Ok(true) =>
+                        if abs(shared.mass - 1.0) > 1e-9 then
+                            return D.Err(T.InvalidAllocation(mark.occurrence))
+                        else
+                            return D.Ok(shared.reversed)
 
-define matches[A : Type, V : Type](
-    mark : T.Mark[A, V], anchors : D.List[Anchor],
-    reversed : D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)], found : Bool, mass : Real,
-) : D.Result[T.Problem, D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)]] !{} =
-    case anchors
-        D.Nil =>
-            if not found then
-                return D.Err(T.MissingAnchor(mark.occurrence))
-            else
-                if abs(mass - 1.0) > 1e-9 then
-                    return D.Err(T.InvalidAllocation(mark.occurrence))
-                else
-                    return D.Ok(reversed)
-        D.Cons(anchor, rest) =>
+# The anchors read so far for one mark: the first refusal or whether any matched, their total share, and the events in reverse order.
+family Share[A : Type, V : Type] : Type = {mark : T.Mark[A, V], status : D.Result[T.Problem, Bool], mass : Real, reversed : D.List[T.Timed[T.Mark[Allocated[A], V]](T.Point)]}
+
+define share_of[A : Type, V : Type](state : Share[A, V], anchor : Anchor) : Share[A, V] !{} =
+    let mark = state.mark
+    case state.status
+        D.Err(_) =>
+            return state
+        D.Ok(_) =>
             if anchor.occurrence != mark.occurrence then
-                matches[A, V](mark, rest, reversed, found, mass)
+                return state
             else
                 let valid_time <- C.finite(anchor.time)
                 let valid_share <- C.finite(anchor.share)
                 if not valid_time then
-                    return D.Err(T.InvalidTime)
+                    return {mark = mark, status = D.Err(T.InvalidTime), mass = state.mass, reversed = state.reversed}
                 else
                     if not valid_share || anchor.share < 0.0 || anchor.share > 1.0 then
-                        return D.Err(T.InvalidAllocation(mark.occurrence))
+                        return {mark = mark, status = D.Err(T.InvalidAllocation(mark.occurrence)), mass = state.mass, reversed = state.reversed}
                     else
                         let payload = {occurrence = mark.occurrence, available = mark.available, value = {value = mark.value, share = anchor.share}}
-                        matches[A, V](mark, rest, D.Cons(T.Event[T.Mark[Allocated[A], V]](anchor.time, payload), reversed), true, mass + anchor.share)
+                        let event = T.Event[T.Mark[Allocated[A], V]](anchor.time, payload)
+                        return {mark = mark, status = D.Ok(true), mass = state.mass + anchor.share, reversed = D.Cons(event, state.reversed)}
 
 export define amplitudes[V : Type, C0 : Type](source : T.Stream[T.Mark[Allocated[Real], V], C0, T.Point]) : T.Stream[T.Mark[Real, V], C0, T.Point] !{} =
     T.map_values[Allocated[Real], Real, V, C0, T.Point](apply_share, source)

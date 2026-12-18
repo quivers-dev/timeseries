@@ -5,10 +5,13 @@ quivers = ">=0.90"
 modules = [
     "timecourse",
     "timecourse.alignment",
+    "timecourse.conversion",
     "timecourse.epochs",
     "timecourse.intervals",
     "timecourse.layers",
+    "timecourse.reconstruction",
     "timecourse.series",
+    "timecourse.sessions",
 ]
 
 [dependencies]

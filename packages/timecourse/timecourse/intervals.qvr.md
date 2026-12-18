@@ -229,6 +229,46 @@ test "interval relations enumerate all thirteen cases up to converse" [numbers=f
     expect relation_checks()
 ```
 
+## Laws
+
+Two of the claims above hold for every input, and the compiler checks both. First, `converse` is an [involution](https://en.wikipedia.org/wiki/Involution_(mathematics)) on the thirteen relations. The theory `Involution` states the law, and the model `AllenConverse` interprets it by `Relation` and `converse`, so that the law is checked at each of the thirteen relations when the module is compiled. Second, $\mathsf{relate}(b, a) = \mathsf{converse}(\mathsf{relate}(a, b))$. Endpoints range over the reals, which no model can enumerate, and so this law is a property, checked at every assignment of the endpoints $0, 1, 2, 3$. These 256 assignments include every relation, every pair with an empty or reversed interval, and every coincidence of endpoints that the conditions above distinguish.
+
+```qvr
+theory Involution
+    sorts S
+    operations
+        inverse : S -> S
+    equations
+        involutive : inverse(inverse(x)) = x
+
+model AllenConverse of Involution
+    S = Relation
+    inverse = converse
+
+define converse_result(result : D.Result[T.Problem, Relation]) : D.Result[T.Problem, Relation] !{} =
+    case result
+        D.Ok(relation) =>
+            let flipped <- converse(relation)
+            return D.Ok(flipped)
+        D.Err(problem) =>
+            return D.Err(problem)
+
+define exchanged(a0 : Real, a1 : Real, b0 : Real, b1 : Real) : Bool !{} =
+    let forward <- relate((a0, a1), (b0, b1))
+    let backward <- relate((b0, b1), (a0, a1))
+    let expected <- converse_result(forward)
+    case (backward, expected)
+        (D.Ok(r), D.Ok(s)) =>
+            return r == s
+        (D.Err(T.InvalidInterval), D.Err(T.InvalidInterval)) =>
+            return true
+        _ =>
+            return false
+
+property "exchanging two intervals gives the converse relation" [numbers=float64] forall (a0 : Real in [0, 1, 2, 3], a1 : Real in [0, 1, 2, 3], b0 : Real in [0, 1, 2, 3], b1 : Real in [0, 1, 2, 3]) =
+    expect exchanged(a0, a1, b0, b1)
+```
+
 ## References
 
 - Allen, J. F. (1983). Maintaining knowledge about temporal intervals. *Communications of the ACM*, 26(11), 832–843. [doi:10.1145/182.358434](https://doi.org/10.1145/182.358434)

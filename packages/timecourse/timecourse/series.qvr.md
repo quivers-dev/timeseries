@@ -5,7 +5,7 @@ description: "Masked multichannel arrays on a sampling grid with segment restart
 
 Recordings at a constant rate are usually stored as arrays, with a row for each sample and a column for each channel. A *series* is such an array together with what is needed to interpret it: the [grid](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks/grids.qvr.md) that gives each row a time, a mask of the values that were observed, the rows at which the recording restarts, and the processing steps that the values have undergone.
 
-This module constructs series, converts between series and [sampled streams](../timecourse.qvr.md), and gives two rules, holding and linear interpolation, for assigning values to the times between samples.
+This module constructs series, converts between series and [sampled streams](../timecourse.qvr.md), decimates them and restricts them. [Reconstruction](reconstruction.qvr.md) gives two rules, holding and linear interpolation, for assigning values to the times between samples.
 
 ## Series
 
@@ -82,15 +82,18 @@ export define layout[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k]) : L
 `onto` goes in the other direction. It puts each sample at the nearest grid position, provided that the rounding error is within a tolerance and that no other sample has taken the position. Positions without a sample are marked missing.
 
 ```qvr
-define sample_entries[n : Nat, k : Nat](times : Real[Fin n], values : Real[Fin n, Fin k], observed : Bool[Fin n, Fin k], channel : Int, row : Int, size : Int) : D.List[T.Timed[Real](T.Sampled)] !{} =
-    if row == size then
-        return D.Nil
-    else
-        let tail <- sample_entries[n, k](times, values, observed, channel, row + 1, size)
+define sample_entries[n : Nat, k : Nat](times : Real[Fin n], values : Real[Fin n, Fin k], observed : Bool[Fin n, Fin k], channel : Int) : D.List[T.Timed[Real](T.Sampled)] !{} =
+    let last = length(times) - 1
+    let rows = for i : Fin n. last - int(i)
+    let empty : D.List[T.Timed[Real](T.Sampled)] = D.Nil
+    let entries <- fold(rows, empty, entries -> row -> prepend(entries, row))
+    return entries
+where
+    define prepend(entries : D.List[T.Timed[Real](T.Sampled)], row : Int) : D.List[T.Timed[Real](T.Sampled)] !{} =
         if observed[row, channel] then
-            return D.Cons(T.Sample(times[row], values[row, channel]), tail)
+            return D.Cons(T.Sample(times[row], values[row, channel]), entries)
         else
-            return tail
+            return entries
 
 export define to_samples[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k], channel : Int) : D.Result[T.Problem, T.Stream[Real, C0, T.Sampled]] !{} =
     let channels <- G.count[k]()
@@ -103,7 +106,7 @@ export define to_samples[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k],
                 let schedule <- G.times[C0, n](grid)
                 case (grid, schedule)
                     (G.Grid(_, origin, rate), G.Times(clock, times)) =>
-                        let entries <- sample_entries[n, k](times, values, observed, channel, 0, size)
+                        let entries <- sample_entries[n, k](times, values, observed, channel)
                         if size == 0 then
                             return D.Ok(T.Stream(clock, T.Undeclared, entries))
                         else
@@ -111,41 +114,8 @@ export define to_samples[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k],
                             let extent = T.Declared(origin, origin + period * real(size))
                             return D.Ok(T.Stream(clock, extent, entries))
 
-define sample_at(values : D.List[Int * Real], index : Int) : Real !{} =
-    case values
-        D.Nil =>
-            return 0.0
-        D.Cons((row, value), rest) =>
-            if row == index then
-                return value
-            else
-                sample_at(rest, index)
-
-define represented(values : D.List[Int * Real], index : Int) : Bool !{} =
-    case values
-        D.Nil =>
-            return false
-        D.Cons((row, _), rest) =>
-            if row == index then
-                return true
-            else
-                represented(rest, index)
-
-define place_samples[C0 : Type, n : Nat](entries : D.List[T.Timed[Real](T.Sampled)], grid : G.Grid[C0, n], tolerance : Real, located : D.List[Int * Real]) : D.Result[T.Problem, D.List[Int * Real]] !{} =
-    case entries
-        D.Nil =>
-            return D.Ok(located)
-        D.Cons(T.Sample(time, payload), rest) =>
-            let nearest <- G.nearest[C0, n](grid, time)
-            case nearest
-                D.Err(problem) =>
-                    return D.Err(T.TimeProblem(problem))
-                D.Ok((index, residual)) =>
-                    let duplicate <- represented(located, index)
-                    if abs(residual) > tolerance || duplicate then
-                        return D.Err(T.TimeProblem(C.OffGrid))
-                    else
-                        place_samples[C0, n](rest, grid, tolerance, D.Cons((index, payload), located))
+# The samples placed so far on a grid of n rows: the first refusal, the value at each row, and which rows hold a sample.
+family Placed[n : Nat] : Type = {status : D.Result[T.Problem, Bool], values : Real[Fin n], present : Bool[Fin n]}
 
 export define onto[C0 : Type, n : Nat](source : T.Stream[Real, C0, T.Sampled], grid : G.Grid[C0, n], tolerance : Real) : D.Result[T.Problem, Series[C0, n, 1]] !{} =
     let valid <- T.validate[Real, C0, T.Sampled](source)
@@ -165,168 +135,44 @@ export define onto[C0 : Type, n : Nat](source : T.Stream[Real, C0, T.Sampled], g
                     if not finite || tolerance < 0.0 then
                         return D.Err(T.InvalidTime)
                     else
-                        let found <- place_samples[C0, n](entries, grid, tolerance, D.Nil)
-                        case found
+                        let empty : Placed[n] = {status = D.Ok(true), values = for i : Fin n. 0.0, present = for i : Fin n. false}
+                        let found <- D.fold_left[T.Timed[Real](T.Sampled), Placed[n]](place, empty, entries)
+                        case found.status
                             D.Err(problem) =>
                                 return D.Err(problem)
-                            D.Ok(located) =>
-                                let indices = for i : Fin n. int(i)
-                                let samples <- traverse(indices, i -> sample_at(located, i))
-                                let present <- traverse(indices, i -> represented(located, i))
-                                let values = for i : Fin n. for j : Fin 1. samples[i]
-                                let observed = for i : Fin n. for j : Fin 1. present[i]
+                            D.Ok(_) =>
+                                let values = for i : Fin n. for j : Fin 1. found.values[i]
+                                let observed = for i : Fin n. for j : Fin 1. found.present[i]
                                 let starts = for i : Fin n. int(i) == 0
                                 series[C0, n, 1](grid, values, observed, starts, D.Nil)
-```
-
-## Holding samples
-
-Holding reconstructs a signal from samples $(t_0, v_0), \ldots, (t_m, v_m)$ by keeping each value until the next sample,
-
-$$v(t) = v_i, \qquad t_i \leq t < t_{i+1}.$$
-
-The last value is held until an end time that must be supplied, since the samples do not determine it. `hold` takes the end as an argument, and `held` uses the end of the stream's declared extent.
-
-```qvr
-define held_entries[P : Type](entries : D.List[T.Timed[P](T.Sampled)], end : Real) : D.Result[T.Problem, D.List[T.Timed[P](T.Interval)]] !{} =
-    case entries
-        D.Nil =>
-            return D.Ok(D.Nil)
-        D.Cons(T.Sample(time, payload), D.Nil) =>
-            if time < end then
-                return D.Ok(D.Cons(T.Held(time, end, payload), D.Nil))
-            else
-                return D.Err(T.InvalidInterval)
-        D.Cons(T.Sample(time, payload), D.Cons(T.Sample(next, value), rest)) =>
-            if time >= next then
-                return D.Err(T.NonIncreasingSamples)
-            else
-                let tail <- held_entries[P](D.Cons(T.Sample(next, value), rest), end)
-                case tail
-                    D.Err(problem) =>
-                        return D.Err(problem)
-                    D.Ok(intervals) =>
-                        return D.Ok(D.Cons(T.Held(time, next, payload), intervals))
-
-export define hold[P : Type, C0 : Type](source : T.Stream[P, C0, T.Sampled], end : Real) : D.Result[T.Problem, T.Stream[P, C0, T.Interval]] !{} =
-    let checked <- T.validate[P, C0, T.Sampled](source)
-    let finite <- C.finite(end)
-    if not finite then
-        return D.Err(T.InvalidTime)
-    else
-        case checked
-            D.Err(problem) =>
-                return D.Err(problem)
-            D.Ok(T.Stream(clock, extent, entries)) =>
-                let reconstructed <- held_entries[P](entries, end)
-                case reconstructed
-                    D.Err(problem) =>
-                        return D.Err(problem)
-                    D.Ok(held) =>
-                        case (extent, held)
-                            (T.Declared(start, _), _) =>
-                                let range = T.Declared(start, end)
-                                T.validate[P, C0, T.Interval](T.Stream(clock, range, held))
-                            (T.Undeclared, D.Cons(T.Held(start, _, _), _)) =>
-                                return D.Ok(T.Stream(clock, T.Declared(start, end), held))
-                            (T.Undeclared, D.Nil) =>
-                                return D.Ok(T.Stream[P, C0, T.Interval](clock, T.Undeclared, D.Nil))
-
-export define held[P : Type, C0 : Type](source : T.Stream[P, C0, T.Sampled]) : D.Result[T.Problem, T.Stream[P, C0, T.Interval]] !{} =
-    case source
-        T.Stream(_, T.Undeclared, _) =>
-            return D.Err(T.UndeclaredExtent)
-        T.Stream(_, T.Declared(_, end), _) =>
-            hold[P, C0](source, end)
-```
-
-## Linear interpolation
-
-For a time between two samples, `interpolate` returns
-
-$$v(t) = v_i + (v_{i+1} - v_i)\,\frac{t - t_i}{t_{i+1} - t_i}, \qquad t_i \leq t \leq t_{i+1}.$$
-
-A time outside the span of the samples is refused.
-
-```qvr
-define ordered(src : D.List[T.Timed[Real](T.Sampled)]) : Bool !{} =
-    case src
-        D.Cons(T.Sample(first, _), D.Cons(T.Sample(second, value), rest)) =>
-            if first < second then
-                ordered(D.Cons(T.Sample(second, value), rest))
-            else
-                return false
-        _ =>
-            return true
-
-define interpolate_value(src : D.List[T.Timed[Real](T.Sampled)], time : Real) : Real !{} =
-    case src
-        D.Nil =>
-            return 0.0
-        D.Cons(T.Sample(_, value), D.Nil) =>
-            return value
-        D.Cons(T.Sample(a, x), D.Cons(T.Sample(b, y), rest)) =>
-            if time <= b then
-                return x + (y - x) * (time - a) / (b - a)
-            else
-                interpolate_value(D.Cons(T.Sample(b, y), rest), time)
-
-export define interpolate[C0 : Type, n : Nat](source : T.Stream[Real, C0, T.Sampled], at : G.Times[C0, n]) : D.Result[T.Problem, Real[Fin n]] !{} =
-    let valid <- T.validate[Real, C0, T.Sampled](source)
-    case (valid, at)
-        (D.Err(problem), _) =>
-            return D.Err(problem)
-        (D.Ok(T.Stream(clock, _, entries)), G.Times(reference, times)) =>
-            let match <- C.same_metric[C0](clock, reference)
-            let same <- C.same_run[C0, C0, C.Metric, C.Metric](clock, reference)
-            let increasing <- ordered(entries)
-            let first <- D.head[T.Timed[Real](T.Sampled)](entries)
-            let last <- D.last[T.Timed[Real](T.Sampled)](entries)
-            if not same then
-                return D.Err(T.TimeProblem(C.WrongRun))
-            else
-                if not match then
-                    return D.Err(T.TimeProblem(C.UnitMismatch))
-                else
-                    if not increasing then
-                        return D.Err(T.NonIncreasingSamples)
-                    else
-                        case (first, last)
-                            (D.Some(T.Sample(a, _)), D.Some(T.Sample(b, _))) =>
-                                let size <- G.count[n]()
-                                let in_span = for i : Fin n. int((a <= times[i]) && (times[i] <= b))
-                                if sum(in_span) == size then
-                                    let values <- traverse(times, time -> interpolate_value(entries, time))
-                                    return D.Ok(values)
+where
+    define place(state : Placed[n], entry : T.Timed[Real](T.Sampled)) : Placed[n] !{} =
+        case state.status
+            D.Err(_) =>
+                return state
+            D.Ok(_) =>
+                case entry
+                    T.Sample(time, payload) =>
+                        let nearest <- G.nearest[C0, n](grid, time)
+                        case nearest
+                            D.Err(problem) =>
+                                return {status = D.Err(T.TimeProblem(problem)), values = state.values, present = state.present}
+                            D.Ok((index, residual)) =>
+                                if abs(residual) > tolerance || state.present[index] then
+                                    return {status = D.Err(T.TimeProblem(C.OffGrid)), values = state.values, present = state.present}
                                 else
-                                    return D.Err(T.OutsideSeries)
-                            _ =>
-                                return D.Err(T.OutsideSeries)
+                                    let values = for i : Fin n. select(int(i) == index, payload, state.values[i])
+                                    let present = for i : Fin n. int(i) == index || state.present[i]
+                                    return {status = D.Ok(true), values = values, present = present}
 ```
 
 ## Decimation and restriction
 
-`decimate` retains the rows $r, r + m, r + 2m, \ldots$ and records the new rate $p/(qm)$. If any of the rows between two retained rows starts a segment, then the later retained row starts one. Decimation does not smooth the signal, so components above half of the new rate are aliased unless a low-pass filter has been applied first.
+`decimate` retains the rows $r, r + m, r + 2m, \ldots$ and records the new rate $p/(qm)$. If any of the rows between two retained rows starts a segment, then the later retained row starts one. With $c_i$ the number of segment starts among rows $0, \ldots, i$, retained row $r + jm$ thus starts a segment when $j = 0$ or $c_{r + jm} - c_{r + (j-1)m} > 0$. Decimation does not smooth the signal, so components above half of the new rate are aliased unless a low-pass filter has been applied first.
 
 `restrict` marks rows as missing without removing them, as when artifacts are excluded, and so preserves the timing of the rows that remain.
 
 ```qvr
-define segment_in[n : Nat](starts : Bool[Fin n], first : Int, last : Int) : Bool !{} =
-    if first > last then
-        return false
-    else
-        if starts[first] then
-            return true
-        else
-            segment_in[n](starts, first + 1, last)
-
-define restart_at[n : Nat](starts : Bool[Fin n], position : Int, base : Int, stride : Int) : Bool !{} =
-    if position == 0 then
-        return true
-    else
-        let end = base + position * stride
-        segment_in[n](starts, end - stride + 1, end)
-
 export define decimate[C0 : Type, n : Nat, m : Nat, k : Nat](source : Series[C0, n, k], stride : Int, offset : Int) : D.Result[T.Problem, Series[C0, m, k]] !{} =
     let orig_count <- G.count[n]()
     let size <- G.count[m]()
@@ -346,8 +192,8 @@ export define decimate[C0 : Type, n : Nat, m : Nat, k : Nat](source : Series[C0,
                     D.Ok(new_grid) =>
                         let new_values = for i : Fin m. for channel : Fin k. values[offset + int(i) * stride, channel]
                         let new_observed = for i : Fin m. for channel : Fin k. observed[offset + int(i) * stride, channel]
-                        let indices = for i : Fin m. int(i)
-                        let new_starts <- traverse(indices, i -> restart_at(starts, i, offset, stride))
+                        let counts = cumsum(for i : Fin n. real(int(starts[i])))
+                        let new_starts = for i : Fin m. select(int(i) == 0, true, counts[offset + int(i) * stride] - counts[max(offset + (int(i) - 1) * stride, 0)] > 0.0)
                         let recorded <- D.append[Step](steps, D.Cons(Resampled(old_rate, rate, "decimate"), D.Nil))
                         series[C0, m, k](new_grid, new_values, new_observed, new_starts, recorded)
 
@@ -360,7 +206,7 @@ export define restrict[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k], k
 
 ## Examples
 
-The first test decimates five samples by a factor of two. The fourth row starts a segment and is not retained, so the restart passes to the fifth. The second holds two samples until a given end, refuses an end that does not follow the last sample, and interpolates between two others.
+The test decimates five samples by a factor of two. The fourth row starts a segment and is not retained, so the restart passes to the fifth. It also places two samples on a grid and checks which rows are observed.
 
 ```qvr
 family Recording : Type
@@ -387,23 +233,6 @@ define series_tests() : Bool !{} =
         _ =>
             return false
 
-define reconstruction_tests() : Bool !{} =
-    let run : C.Run = {session = "s", run = "1"}
-    let clock = C.MetricClock(Recording, run, "recording", 1.0)
-    let samples = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.25, 2.0), D.Cons(T.Sample(0.5, 4.0), D.Nil)))
-    let line = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.0, 0.0), D.Cons(T.Sample(1.0, 2.0), D.Nil)))
-    let good <- hold[Real, Recording](samples, 1.0)
-    let bad <- hold[Real, Recording](samples, 0.5)
-    let value <- interpolate[Recording, 1](line, G.Times(clock, [0.25]))
-    case (good, bad, value)
-        (D.Ok(T.Stream(_, _, D.Cons(T.Held(a, b, u), D.Cons(T.Held(c, d, v), D.Nil)))), D.Err(T.InvalidInterval), D.Ok(estimate)) =>
-            return abs(estimate[0] - 0.5) < 1.0e-12 && a == 0.25 && b == 0.5 && u == 2.0 && c == 0.5 && d == 1.0 && v == 4.0
-        _ =>
-            return false
-
 test "sample placement and decimation preserve missingness and restart boundaries" [numbers=float64] =
     expect series_tests()
-
-test "held and interpolated values agree with their reconstructions" [numbers=float64] =
-    expect reconstruction_tests()
 ```

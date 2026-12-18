@@ -9,8 +9,16 @@
   extents and entries through checked maps from that package.
 - Add sampled series, interval relations and windows, and event-locked
   epochs with a baseline operation.
-- Read Layers temporal annotations and session stream calibrations. Keep
-  token matching and equal-share allocation available through `equally`.
+- Read Layers temporal annotations and session stream calibrations in
+  `timecourse.sessions`. Derive equal-share anchors in `timecourse.layers`
+  from token matches and a table of acquisition times held as two columns.
+- Convert, derive and merge streams in `timecourse.conversion`, and hold or
+  interpolate samples in `timecourse.reconstruction`.
+- Check that the Allen converse is an involution with a finite model, and
+  that exchanging two intervals gives the converse relation with a property.
+- Validate streams, allocate marks, hold and interpolate samples with folds
+  that keep the first problem, and compute epoch checks, baselines and
+  decimated segment starts with tensor reductions.
 
 ## 0.1.0
 

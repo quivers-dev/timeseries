@@ -19,6 +19,8 @@ and lag $j$ lies at time $(j - p)\,\Delta$ relative to the event's row. The roun
 
 All of the rows of a window must exist. A row that was not observed remains missing in the epoch, and a row that belongs to another [segment](series.qvr.md#segments-and-predecessors) of the recording is marked missing too, so that an epoch never joins data from two sides of a break.
 
+`epochs` checks all of the events at once. If any fails, it reports the problem of the first failing event in the order given, and for that event a rounding error beyond the tolerance takes precedence over a window that leaves the series.
+
 The times of an epoch are relative to its event, and so they are readings of a different clock. Its grid has the domain `Locked[C]`, which keeps a latency from being used as a recording time. `lock` gives the [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event.
 
 ```qvr
@@ -26,6 +28,7 @@ import clocks as C
 import clocks.grids as G
 import clocks.maps as M
 import std.data as D
+import std.math as Math
 import timecourse as T
 import timecourse.series as S
 
@@ -41,24 +44,24 @@ export define lock[C0 : Type](clock : C.Clock[C0](C.Metric), tag : C0, at : Real
             let locked = C.MetricClock(Locked(tag), run, name, seconds)
             return M.Affine(clock, locked, 1.0, -at)
 
-define window_checks[e : Nat](centers : Int[Fin e], errors : Real[Fin e], event : Int, count : Int, size : Int, lead : Int, width : Int, tolerance : Real) : D.Result[T.Problem, Bool] !{} =
-    if event == count then
+# The first event, in order, whose rounding error is not finite or exceeds the tolerance
+# (OffGrid), or whose window leaves the series (OutsideSeries).
+define window_checks[e : Nat](centers : Int[Fin e], errors : Real[Fin e], size : Int, lead : Int, width : Int, tolerance : Real) : D.Result[T.Problem, Bool] !{} =
+    let bound <- Math.inf()
+    let off_grid = for i : Fin e. not (-bound < errors[i] && errors[i] < bound) || abs(errors[i]) > tolerance
+    let outside = for i : Fin e. centers[i] < 0 || centers[i] >= size || centers[i] - lead < 0 || centers[i] - lead + width - 1 >= size
+    let code = for i : Fin e. select(off_grid[i], 1, select(outside[i], 2, 0))
+    if sum(code) == 0 then
         return D.Ok(true)
     else
-        let center = centers[event]
-        let first = center - lead
-        let last = first + width - 1
-        let finite <- C.finite(errors[event])
-        if not finite || abs(errors[event]) > tolerance then
+        let failing = for i : Fin e. real(int(code[i] > 0))
+        let first = argmax(failing)
+        if code[first] == 1 then
             return D.Err(T.TimeProblem(C.OffGrid))
         else
-            if center < 0 || center >= size || first < 0 || last >= size then
-                return D.Err(T.OutsideSeries)
-            else
-                window_checks[e](centers, errors, event + 1, count, size, lead, width, tolerance)
+            return D.Err(T.OutsideSeries)
 
 export define epochs[C0 : Type, n : Nat, k : Nat, e : Nat, l : Nat](source : S.Series[C0, n, k], events : Real[Fin e], lead : Int, tolerance : Real) : D.Result[T.Problem, Epochs[C0, e, l, k]] !{} =
-    let count <- G.count[e]()
     let size <- G.count[n]()
     let width <- G.count[l]()
     let valid <- C.finite(tolerance)
@@ -71,7 +74,7 @@ export define epochs[C0 : Type, n : Nat, k : Nat, e : Nat, l : Nat](source : S.S
                 let positions = round((events - origin) / period)
                 let errors = events - (origin + period * positions)
                 let centers = for i : Fin e. int(positions[i])
-                let checked <- window_checks[e](centers, errors, 0, count, size, lead, width, tolerance)
+                let checked <- window_checks[e](centers, errors, size, lead, width, tolerance)
                 case checked
                     D.Err(problem) =>
                         return D.Err(problem)
@@ -91,50 +94,9 @@ For a baseline of the first $b$ lags, let $B_c \subseteq \{0, \ldots, b - 1\}$ b
 
 $$z'_{j,c} = z_{j,c} - \frac{1}{|B_c|} \sum_{j' \in B_c} z_{j',c}.$$
 
-When $B_c$ is empty the mean does not exist, and the channel is marked missing throughout that epoch. Subtraction gives the samples of an epoch a shared error, the error of the baseline mean, which a noise model for the corrected values should take into account.
+`baseline` computes $|B_c|$ and the sum over $B_c$ as masked reductions along the lag axis of every epoch and channel at once. When $B_c$ is empty the mean does not exist, and the channel is marked missing throughout that epoch. Subtraction gives the samples of an epoch a shared error, the error of the baseline mean, which a noise model for the corrected values should take into account.
 
 ```qvr
-record Baseline {total : Real, count : Int}
-
-define baseline_for[e : Nat, l : Nat, k : Nat](values : Real[Fin e, Fin l, Fin k], observed : Bool[Fin e, Fin l, Fin k], event : Int, channel : Int, next : Int, count : Int) : Baseline !{} =
-    if next == count then
-        return {total = 0.0, count = 0}
-    else
-        let remaining <- baseline_for[e, l, k](values, observed, event, channel, next + 1, count)
-        if observed[event, next, channel] then
-            return {total = remaining.total + values[event, next, channel], count = remaining.count + 1}
-        else
-            return remaining
-
-define baseline_at[e : Nat, l : Nat, k : Nat](values : Real[Fin e, Fin l, Fin k], observed : Bool[Fin e, Fin l, Fin k], event : Int, channel : Int, lags : Int) : Real * Bool !{} =
-    let stats <- baseline_for[e, l, k](values, observed, event, channel, 0, lags)
-    if stats.count > 0 then
-        return (stats.total / real(stats.count), true)
-    else
-        return (0.0, false)
-
-define center_channel[e : Nat, l : Nat, k : Nat](values : Real[Fin e, Fin l, Fin k], observed : Bool[Fin e, Fin l, Fin k], event : Int, channel : Int, lags : Int) : Real[Fin l] !{} =
-    let estimate <- baseline_at[e, l, k](values, observed, event, channel, lags)
-    case estimate
-        (mean, _) =>
-            return for j : Fin l. values[event, j, channel] - mean
-
-define keep_channel[e : Nat, l : Nat, k : Nat](values : Real[Fin e, Fin l, Fin k], observed : Bool[Fin e, Fin l, Fin k], event : Int, channel : Int, lags : Int) : Bool[Fin l] !{} =
-    let estimate <- baseline_at[e, l, k](values, observed, event, channel, lags)
-    case estimate
-        (_, usable) =>
-            return for j : Fin l. observed[event, j, channel] && usable
-
-define center_epoch[e : Nat, l : Nat, k : Nat](values : Real[Fin e, Fin l, Fin k], observed : Bool[Fin e, Fin l, Fin k], event : Int, lags : Int) : Real[Fin l, Fin k] !{} =
-    let channels = for channel : Fin k. int(channel)
-    let centered <- traverse(channels, channel -> center_channel(values, observed, event, channel, lags))
-    return for j : Fin l. for channel : Fin k. centered[channel,j]
-
-define keep_epoch[e : Nat, l : Nat, k : Nat](values : Real[Fin e, Fin l, Fin k], observed : Bool[Fin e, Fin l, Fin k], event : Int, lags : Int) : Bool[Fin l, Fin k] !{} =
-    let channels = for channel : Fin k. int(channel)
-    let kept <- traverse(channels, channel -> keep_channel(values, observed, event, channel, lags))
-    return for j : Fin l. for channel : Fin k. kept[channel,j]
-
 export define baseline[C0 : Type, e : Nat, l : Nat, k : Nat](source : Epochs[C0, e, l, k], lags : Int) : D.Result[T.Problem, Epochs[C0, e, l, k]] !{} =
     let width <- G.count[l]()
     if lags < 1 || lags > width then
@@ -142,9 +104,13 @@ export define baseline[C0 : Type, e : Nat, l : Nat, k : Nat](source : Epochs[C0,
     else
         case source
             Epochs(grid, values, observed, errors) =>
-                let events = for i : Fin e. int(i)
-                let corrected <- traverse(events, i -> center_epoch(values, observed, i, lags))
-                let mask <- traverse(events, i -> keep_epoch(values, observed, i, lags))
+                let lead = for j : Fin l. int(j) < lags
+                let counted = for i : Fin e. for channel : Fin k. sum(for j : Fin l. int(lead[j] && observed[i, j, channel]))
+                let totals = for i : Fin e. for channel : Fin k. sum(for j : Fin l. select(lead[j] && observed[i, j, channel], values[i, j, channel], 0.0))
+                let usable = for i : Fin e. for channel : Fin k. counted[i, channel] > 0
+                let means = for i : Fin e. for channel : Fin k. select(usable[i, channel], totals[i, channel] / real(max(counted[i, channel], 1)), 0.0)
+                let corrected = for i : Fin e. for j : Fin l. for channel : Fin k. values[i, j, channel] - means[i, channel]
+                let mask = for i : Fin e. for j : Fin l. for channel : Fin k. observed[i, j, channel] && usable[i, channel]
                 return D.Ok(Epochs(grid, corrected, mask, errors))
 ```
 
