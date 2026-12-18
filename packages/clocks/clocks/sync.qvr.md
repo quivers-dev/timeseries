@@ -73,12 +73,9 @@ The repeated median of [Siegel (1982)](https://doi.org/10.1093/biomet/69.1.242) 
 
 $$a = \operatorname*{med}_i\ \operatorname*{med}_{j\,:\,x_j \neq x_i} \frac{y_j - y_i}{x_j - x_i}, \qquad b = \operatorname*{med}_i\,(y_i - a x_i).$$
 
-Pairs with equal source readings have no slope and are left out of the inner median. A median of an even number of values averages the two central ones.
+Pairs with equal source readings have no slope and are left out of the inner median. A median of an even number of values averages the two central ones. `pairwise_slope_medians` computes the inner medians, and the axis builtin `median` the outer one and the median of the intercepts.
 
 ```qvr
-define sorted_median[n : Nat](entries : Real[Fin n], size : Int) : Real !{} =
-    return 0.5 * entries[(size - 1) / 2] + 0.5 * entries[size / 2]
-
 export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{} =
     let size <- G.count[n]()
     let valid_x <- finite_vector[n](x)
@@ -93,8 +90,8 @@ export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Res
                 return D.Err(C.TooFewPairs)
             else
                 let medians = pairwise_slope_medians(x, y)
-                let scale <- sorted_median[n](sort(medians), size)
-                let offset <- sorted_median[n](sort(y - scale * x), size)
+                let scale = median(medians)
+                let offset = median(y - scale * x)
                 summarize[n](x, y, scale, offset)
 ```
 
@@ -136,45 +133,9 @@ export define from_drift[C0 : Type, C1 : Type](stream : C.Clock[C0](C.Metric), s
 
 When a device is restarted or corrected during a run, one line does not describe the whole of it. `segmentwise` takes a mask that marks the first pair of each segment, fits each segment by least squares, and uses the fitted values at the segment's first and last readings as knots. The map between two segments interpolates from the end of one to the start of the next. If the fitted knots do not increase, including across a join, the map is refused.
 
+The segments are numbered by a cumulative sum of the start mask, in which the first pair always starts a segment. Segment sums of the readings, their squares and their products then give every segment's coefficients at once, and segment minima and maxima of the row positions give its first and last rows. A segment with fewer than two pairs, or with a single source reading, is refused with `TooFewPairs`. The knots fill the first $2S$ rows of two columns of capacity $2n$, for $S$ segments.
+
 ```qvr
-define next_start[n : Nat](starts : Bool[Fin n], position : Int, size : Int) : Int !{} =
-    if position == size then
-        return size
-    else
-        if starts[position] then
-            return position
-        else
-            next_start[n](starts, position + 1, size)
-
-define segment_knots[n : Nat](x : Real[Fin n], y : Real[Fin n], starts : Bool[Fin n], first : Int, size : Int) : D.Result[C.Problem, D.List[Real * Real]] !{} =
-    if first == size then
-        return D.Ok(D.Nil)
-    else
-        let end <- next_start[n](starts, first + 1, size)
-        if end - first < 2 then
-            return D.Err(C.TooFewPairs)
-        else
-            let mask = for i : Fin n. real(i >= first && i < end)
-            let length = real(end - first)
-            let mean_x = sum(mask * x) / length
-            let mean_y = sum(mask * y) / length
-            let dx = x - mean_x
-            let dy = y - mean_y
-            let v = sum(mask * dx * dx)
-            if v == 0.0 then
-                return D.Err(C.TooFewPairs)
-            else
-                let a = sum(mask * dx * dy) / v
-                let b = mean_y - a * mean_x
-                let x0 = x[first]
-                let x1 = x[end - 1]
-                let rest <- segment_knots[n](x, y, starts, end, size)
-                case rest
-                    D.Ok(tail) =>
-                        return D.Ok(D.Cons((x0, a * x0 + b), D.Cons((x1, a * x1 + b), tail)))
-                    D.Err(problem) =>
-                        return D.Err(problem)
-
 export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), x : Real[Fin n], y : Real[Fin n], segment_start : Bool[Fin n], drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
     let size <- G.count[n]()
     let valid_x <- finite_vector[n](x)
@@ -185,12 +146,32 @@ export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.
         if size < 2 then
             return D.Err(C.TooFewPairs)
         else
-            let knots <- segment_knots[n](x, y, segment_start, 0, size)
-            case knots
-                D.Err(problem) =>
-                    return D.Err(problem)
-                D.Ok(values) =>
-                    M.piecewise[C0, C1](source, target, values, drift_bound)
+            let starts = cumsum(for i : Fin n. real(int(int(i) == 0 || segment_start[i])))
+            let ids = for i : Fin n. int(starts[i]) - 1
+            let segments = int(starts[size - 1])
+            let counts = segment_sum(for i : Fin n. 1.0, ids, count=n)
+            let present = for s : Fin n. counts[s] > 0.0
+            let divisor = for s : Fin n. max(counts[s], 1.0)
+            let mean_x = segment_sum(x, ids, count=n) / divisor
+            let mean_y = segment_sum(y, ids, count=n) / divisor
+            let dx = for i : Fin n. x[i] - mean_x[ids[i]]
+            let dy = for i : Fin n. y[i] - mean_y[ids[i]]
+            let spread = segment_sum(dx * dx, ids, count=n)
+            let cross = segment_sum(dx * dy, ids, count=n)
+            let refused = for s : Fin n. int(present[s] && (counts[s] < 2.0 || spread[s] == 0.0))
+            if sum(refused) > 0 then
+                return D.Err(C.TooFewPairs)
+            else
+                let positions = for i : Fin n. real(i)
+                let firsts = segment_min(positions, ids, count=n)
+                let lasts = segment_max(positions, ids, count=n)
+                let slope = for s : Fin n. select(present[s], cross[s] / select(present[s], spread[s], 1.0), 0.0)
+                let intercept = for s : Fin n. mean_y[s] - slope[s] * mean_x[s]
+                let x0 = for s : Fin n. select(present[s], x[int(select(present[s], firsts[s], 0.0))], 0.0)
+                let x1 = for s : Fin n. select(present[s], x[int(select(present[s], lasts[s], 0.0))], 0.0)
+                let xs = flatten(for s : Fin n. [x0[s], x1[s]])
+                let ys = flatten(for s : Fin n. [slope[s] * x0[s] + intercept[s], slope[s] * x1[s] + intercept[s]])
+                M.piecewise_prefix[C0, C1, nat_mul(n, 2)](source, target, 2 * segments, xs, ys, drift_bound)
 ```
 
 ## Examples

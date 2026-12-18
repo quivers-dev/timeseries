@@ -18,8 +18,9 @@ qvr add clocks
 | Module | Provides | Mathematical content |
 |---|---|---|
 | [`clocks`](clocks.qvr.md) | `Clock`, `Tick`, `Run`, `metric`, `same_run` | metric clocks with a unit in seconds; ordinal clocks |
-| [`clocks.maps`](clocks/maps.qvr.md) | `affine`, `piecewise`, `at`, `invert`, `compose` | increasing affine and piecewise affine maps, closed under inversion and composition |
-| [`clocks.grids`](clocks/grids.qvr.md) | `grid`, `times`, `nearest`, `subgrid`, `placement`, `cumulative` | rational-rate grids $t_i = t_0 + iq/p$; order-preserving placements of ordinal ticks |
+| [`clocks.maps`](clocks/maps.qvr.md) | `ClockMap`, `affine`, `piecewise`, `piecewise_prefix`, `at`, `invert` | increasing affine and piecewise affine maps with knots held in columns, closed under inversion |
+| [`clocks.composition`](clocks/composition.qvr.md) | `compose`, `agree` | composition of maps, with the composite's knots $\{x_i\} \cup \{f^{-1}(x'_j)\}$; agreement at given readings |
+| [`clocks.grids`](clocks/grids.qvr.md) | `grid`, `times`, `nearest`, `subgrid`, `placement`, `cumulative` | rational-rate grids $t_i = t_0 + iq/p$; order-preserving placements of ordinal ticks held as columns of ticks and times |
 | [`clocks.sync`](clocks/sync.qvr.md) | `least_squares`, `repeated_median`, `from_offsets`, `from_drift`, `segmentwise` | linear and repeated-median fits to matched readings |
 
 ## Related packages

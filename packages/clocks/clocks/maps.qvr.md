@@ -17,6 +17,8 @@ $$f(t) = y_i + \frac{y_{i+1} - y_i}{x_{i+1} - x_i}\,(t - x_i), \qquad x_i \leq t
 
 Outside the knots, the map extends its first and last segments.
 
+A piecewise map holds its knots in two columns of some length $k$ together with the number $c \le k$ of knots in use, which are the first $c$ rows. The constructors here fill both columns, so that $c = k$. Composition and segmentwise fits in [`clocks.sync`](sync.qvr.md) produce a number of knots that is known only at run time, and they hold it in columns of a fixed capacity, as `compact` and `filter` do for a run-time count. Since the length of the columns belongs to the constructor and not to the type, a map with any number of knots has the type `ClockMap[C0, C1]`.
+
 The slope of a map is not free when both clocks keep physical time. If the source has a unit of $u$ seconds and the target a unit of $v$ seconds, then $a = u/v$ up to the relative drift of the two devices. The constructors thus take an optional tolerance $\epsilon \geq 0$ and require each slope to satisfy
 
 $$\left|\frac{a\,v}{u} - 1\right| \leq \epsilon.$$
@@ -27,29 +29,30 @@ With the tolerance, a map in milliseconds cannot be mistaken for one in seconds.
 import clocks as C
 import clocks.grids as G
 import std.data as D
+import std.math as Math
 
 export family ClockMap[C0 : Type, C1 : Type] : Type
     constructor Affine : C.Clock[C0](C.Metric) * C.Clock[C1](C.Metric) * Real * Real -> ClockMap[C0, C1]
-    constructor Piecewise : C.Clock[C0](C.Metric) * C.Clock[C1](C.Metric) * D.List[Real * Real] -> ClockMap[C0, C1]
+    constructor Piecewise[k : Nat] : C.Clock[C0](C.Metric) * C.Clock[C1](C.Metric) * Int * Real[Fin k] * Real[Fin k] -> ClockMap[C0, C1]
 
 export define source_of[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : C.Clock[C0](C.Metric) !{} =
     case m
         Affine(source, _, _, _) =>
             return source
-        Piecewise(source, _, _) =>
+        Piecewise(source, _, _, _, _) =>
             return source
 
 export define target_of[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : C.Clock[C1](C.Metric) !{} =
     case m
         Affine(_, target, _, _) =>
             return target
-        Piecewise(_, target, _) =>
+        Piecewise(_, target, _, _, _) =>
             return target
 ```
 
 ## Checked construction
 
-`affine` and `piecewise` check that the clocks share a run, that all numbers are finite, that each slope is positive, and that each slope meets the tolerance if there is one. `validate` repeats every check except the tolerance on a map that already exists. The constructors `Affine` and `Piecewise` are exported so that a program can match on them, and a map built with them directly should be validated before use, since `at` and `invert` assume its conditions.
+`affine` and `piecewise` check that the clocks share a run, that all numbers are finite, that each slope is positive, and that each slope meets the tolerance if there is one. `piecewise` checks every adjacent pair of knots at once and reports the problem of the first pair that fails: a coordinate that is not finite or a slope that is not finite and positive is `InvalidClockMap`, coordinates that do not both increase are `NonIncreasingKnots`, and a slope outside the tolerance is `UnitMismatch`. `piecewise_prefix` builds a map from the first `used` rows of two knot columns, for callers that hold a run-time number of knots in columns of fixed capacity. `validate` repeats every check except the tolerance on a map that already exists. The constructors `Affine` and `Piecewise` are exported so that a program can match on them, and a map built with them directly should be validated before use, since `at` and `invert` assume its conditions.
 
 ```qvr
 define valid_units(source : Real, target : Real) : Bool !{} =
@@ -94,30 +97,42 @@ export define affine[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), targe
                 D.Err(problem) =>
                     return D.Err(problem)
 
-define check_segments(previous : Real * Real, rest : D.List[Real * Real], source : Real, target : Real, bound : D.Option[Real]) : D.Result[C.Problem, Bool] !{} =
-    case (previous, rest)
-        (_, D.Nil) =>
+define check_knots[k : Nat](used : Int, xs : Real[Fin k], ys : Real[Fin k], source : Real, target : Real, tolerance : D.Option[Real]) : D.Result[C.Problem, Bool] !{} =
+    let size <- G.count[k]()
+    if used < 2 || used > size then
+        return D.Err(C.NonIncreasingKnots)
+    else
+        let bound <- Math.inf()
+        let limits <- tolerance_of(tolerance)
+        let next = for j : Fin k. min(int(j) + 1, size - 1)
+        let finite = for j : Fin k. -bound < xs[j] && xs[j] < bound && -bound < ys[j] && ys[j] < bound && -bound < xs[next[j]] && xs[next[j]] < bound && -bound < ys[next[j]] && ys[next[j]] < bound
+        let increasing = for j : Fin k. xs[j] < xs[next[j]] && ys[j] < ys[next[j]]
+        let slopes = for j : Fin k. (ys[next[j]] - ys[j]) / (xs[next[j]] - xs[j])
+        let positive = for j : Fin k. -bound < slopes[j] && slopes[j] < bound && slopes[j] > 0.0
+        let within = for j : Fin k. not limits[0] || abs(slopes[j] * target / source - 1.0) <= limits[2]
+        let code = for j : Fin k. select(int(j) >= used - 1, 0, select(not finite[j], 1, select(not increasing[j], 2, select(not positive[j] || not limits[1], 1, select(not within[j], 3, 0)))))
+        if sum(code) == 0 then
             return D.Ok(true)
-        ((x0, y0), D.Cons((x1, y1), tail)) =>
-            let fx0 <- C.finite(x0)
-            let fy0 <- C.finite(y0)
-            let fx1 <- C.finite(x1)
-            let fy1 <- C.finite(y1)
-            if not (fx0 && fy0 && fx1 && fy1) then
-                return D.Err(C.InvalidClockMap)
+        else
+            let first = argmax(for j : Fin k. real(int(code[j] > 0)))
+            if code[first] == 2 then
+                return D.Err(C.NonIncreasingKnots)
             else
-                if x0 >= x1 || y0 >= y1 then
-                    return D.Err(C.NonIncreasingKnots)
+                if code[first] == 3 then
+                    return D.Err(C.UnitMismatch)
                 else
-                    let slope = (y1 - y0) / (x1 - x0)
-                    let checked <- slope_ok(slope, source, target, bound)
-                    case checked
-                        D.Err(problem) =>
-                            return D.Err(problem)
-                        D.Ok(_) =>
-                            check_segments((x1, y1), tail, source, target, bound)
+                    return D.Err(C.InvalidClockMap)
 
-export define piecewise[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), knots : D.List[Real * Real], drift_bound : D.Option[Real]) : D.Result[C.Problem, ClockMap[C0, C1]] !{} =
+# Whether a tolerance is given, whether it is valid, and its value.
+define tolerance_of(tolerance : D.Option[Real]) : Bool * Bool * Real !{} =
+    case tolerance
+        D.None =>
+            return (false, true, 0.0)
+        D.Some(value) =>
+            let valid <- C.finite(value)
+            return (true, valid && value >= 0.0, select(valid, value, 0.0))
+
+export define piecewise_prefix[C0 : Type, C1 : Type, k : Nat](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), used : Int, xs : Real[Fin k], ys : Real[Fin k], drift_bound : D.Option[Real]) : D.Result[C.Problem, ClockMap[C0, C1]] !{} =
     let same <- C.same_run[C0, C1, C.Metric, C.Metric](source, target)
     let source_unit <- C.seconds_per_unit[C0](source)
     let target_unit <- C.seconds_per_unit[C1](target)
@@ -128,187 +143,55 @@ export define piecewise[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), ta
         if not units then
             return D.Err(C.InvalidClockMap)
         else
-            case knots
-                D.Cons(first, D.Cons(second, rest)) =>
-                    let checked <- check_segments(first, D.Cons(second, rest), source_unit, target_unit, drift_bound)
-                    case checked
-                        D.Ok(_) =>
-                            return D.Ok(Piecewise(source, target, knots))
-                        D.Err(problem) =>
-                            return D.Err(problem)
-                _ =>
-                    return D.Err(C.NonIncreasingKnots)
+            let checked <- check_knots[k](used, xs, ys, source_unit, target_unit, drift_bound)
+            case checked
+                D.Ok(_) =>
+                    return D.Ok(Piecewise(source, target, used, xs, ys))
+                D.Err(problem) =>
+                    return D.Err(problem)
+
+export define piecewise[C0 : Type, C1 : Type, k : Nat](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), xs : Real[Fin k], ys : Real[Fin k], drift_bound : D.Option[Real]) : D.Result[C.Problem, ClockMap[C0, C1]] !{} =
+    let size <- G.count[k]()
+    piecewise_prefix[C0, C1, k](source, target, size, xs, ys, drift_bound)
 
 export define validate[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : D.Result[C.Problem, ClockMap[C0, C1]] !{} =
     case m
         Affine(source, target, scale, offset) =>
             affine[C0, C1](source, target, scale, offset, D.None)
-        Piecewise(source, target, knots) =>
-            piecewise[C0, C1](source, target, knots, D.None)
+        Piecewise[k](source, target, used, xs, ys) =>
+            piecewise_prefix[C0, C1, k](source, target, used, xs, ys, D.None)
 ```
 
 ## Evaluation and inversion
 
-`at` evaluates a map at a reading of its source clock. `invert` gives the map in the other direction. The inverse of $t \mapsto a t + b$ has slope $1/a$ and offset $-b/a$, and the inverse of a piecewise map exchanges the coordinates of each knot. `shift` translates a clock by a constant.
+`at` evaluates a map at a reading of its source clock. For a piecewise map, the segment that contains $t$ is found by counting the interior knots $x_1, \ldots, x_{c-2}$ that do not exceed $t$, which also selects the first or last segment for a reading outside the knots. `invert` gives the map in the other direction. The inverse of $t \mapsto a t + b$ has slope $1/a$ and offset $-b/a$, and the inverse of a piecewise map exchanges the coordinates of each knot. `shift` translates a clock by a constant.
 
 ```qvr
-define segment(knots : D.List[Real * Real], x : Real) : Real !{} =
-    case knots
-        D.Cons((x0, y0), D.Cons((x1, y1), D.Nil)) =>
-            return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-        D.Cons((x0, y0), D.Cons((x1, y1), rest)) =>
-            if x < x1 then
-                return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-            else
-                segment(D.Cons((x1, y1), rest), x)
-        _ =>
-            return x
+define segment[k : Nat](used : Int, xs : Real[Fin k], ys : Real[Fin k], x : Real) : Real !{} =
+    let i = sum(for j : Fin k. int(int(j) >= 1 && int(j) <= used - 2 && xs[j] <= x))
+    return ys[i] + (ys[i + 1] - ys[i]) * (x - xs[i]) / (xs[i + 1] - xs[i])
 
 export define at[C0 : Type, C1 : Type](m : ClockMap[C0, C1], time : Real) : Real !{} =
     case m
         Affine(_, _, scale, offset) =>
             return scale * time + offset
-        Piecewise(_, _, knots) =>
-            segment(knots, time)
-
-define swap_knots(knots : D.List[Real * Real]) : D.List[Real * Real] !{} =
-    case knots
-        D.Nil =>
-            return D.Nil
-        D.Cons((x, y), rest) =>
-            let tail <- swap_knots(rest)
-            return D.Cons((y, x), tail)
+        Piecewise[k](_, _, used, xs, ys) =>
+            segment[k](used, xs, ys, time)
 
 export define invert[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : ClockMap[C1, C0] !{} =
     case m
         Affine(source, target, scale, offset) =>
             return Affine(target, source, 1.0 / scale, -offset / scale)
-        Piecewise(source, target, knots) =>
-            let swapped <- swap_knots(knots)
-            return Piecewise(target, source, swapped)
+        Piecewise[k](source, target, used, xs, ys) =>
+            return Piecewise[C1, C0, k](target, source, used, ys, xs)
 
 export define shift[C0 : Type](clock : C.Clock[C0](C.Metric), by : Real) : ClockMap[C0, C0] !{} =
     return Affine(clock, clock, 1.0, by)
 ```
 
-## Composition
-
-For $f : C_0 \to C_1$ and $g : C_1 \to C_2$, `compose(g, f)` is $g \circ f$. When both are affine with coefficients $(a, b)$ and $(c, d)$, the composite has coefficients $(ca,\ cb + d)$. Otherwise the composite is piecewise affine, and its slope can change only at a knot of $f$ or at a point that $f$ sends to a knot of $g$. Its knots are thus
-
-$$\{x_i\} \cup \{f^{-1}(x'_j)\},$$
-
-where the $x_i$ are the source coordinates of $f$'s knots and the $x'_j$ those of $g$'s. The two maps must agree on the run and the unit of the intermediate clock.
-
-```qvr
-define knots_of[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : D.List[Real * Real] !{} =
-    case m
-        Affine(_, _, _, _) =>
-            return D.Nil
-        Piecewise(_, _, knots) =>
-            return knots
-
-define knot_x(knots : D.List[Real * Real]) : D.List[Real] !{} =
-    case knots
-        D.Nil =>
-            return D.Nil
-        D.Cons((x, _), rest) =>
-            let tail <- knot_x(rest)
-            return D.Cons(x, tail)
-
-define inverse_knots[C0 : Type, C1 : Type](inverse : ClockMap[C0, C1], knots : D.List[Real * Real], xs : D.List[Real]) : D.List[Real] !{} =
-    case knots
-        D.Nil =>
-            return xs
-        D.Cons((x, _), rest) =>
-            let source <- at[C0, C1](inverse, x)
-            inverse_knots[C0, C1](inverse, rest, D.Cons(source, xs))
-
-define order_time(a : Real, b : Real) : Int !{} =
-    if a < b then
-        return -1
-    else
-        if a > b then
-            return 1
-        else
-            return 0
-
-define composed_knots[C0 : Type, C1 : Type, C2 : Type](g : ClockMap[C1, C2], f : ClockMap[C0, C1], times : D.List[Real]) : D.List[Real * Real] !{} =
-    case times
-        D.Nil =>
-            return D.Nil
-        D.Cons(x, rest) =>
-            let tail <- composed_knots[C0, C1, C2](g, f, rest)
-            let middle <- at[C0, C1](f, x)
-            let y <- at[C1, C2](g, middle)
-            case tail
-                D.Cons((next, _), _) =>
-                    if x == next then
-                        return tail
-                    else
-                        return D.Cons((x, y), tail)
-                D.Nil =>
-                    return D.Cons((x, y), D.Nil)
-
-export define compose[C0 : Type, C1 : Type, C2 : Type](g : ClockMap[C1, C2], f : ClockMap[C0, C1]) : D.Result[C.Problem, ClockMap[C0, C2]] !{} =
-    let first <- validate[C0, C1](f)
-    let second <- validate[C1, C2](g)
-    case (first, second)
-        (D.Err(problem), _) =>
-            return D.Err(problem)
-        (_, D.Err(problem)) =>
-            return D.Err(problem)
-        (D.Ok(_), D.Ok(_)) =>
-            let middle <- target_of[C0, C1](f)
-            let following <- source_of[C1, C2](g)
-            let run <- C.same_run[C1, C1, C.Metric, C.Metric](middle, following)
-            let matches <- C.same_metric[C1](middle, following)
-            if not run then
-                return D.Err(C.WrongRun)
-            else
-                if not matches then
-                    return D.Err(C.UnitMismatch)
-                else
-                    case (f, g)
-                        (Affine(source, _, a, b), Affine(_, target, c, d)) =>
-                            affine[C0, C2](source, target, c * a, c * b + d, D.None)
-                        _ =>
-                            let source <- source_of[C0, C1](f)
-                            let target <- target_of[C1, C2](g)
-                            let inverse <- invert[C0, C1](f)
-                            let f_knots <- knots_of[C0, C1](f)
-                            let g_knots <- knots_of[C1, C2](g)
-                            let f_x <- knot_x(f_knots)
-                            let locations <- inverse_knots[C1, C0](inverse, g_knots, f_x)
-                            let ordered <- D.sort[Real](order_time, locations)
-                            let knots <- composed_knots[C0, C1, C2](g, f, ordered)
-                            piecewise[C0, C2](source, target, knots, D.None)
-```
-
-## Comparing maps
-
-`agree` checks whether two maps agree to within a tolerance at each of the given readings.
-
-```qvr
-define agree_over[C0 : Type, C1 : Type, n : Nat](f : ClockMap[C0, C1], g : ClockMap[C0, C1], times : Real[Fin n], position : Int, size : Int, tolerance : Real) : Bool !{} =
-    if position == size then
-        return true
-    else
-        let a <- at[C0, C1](f, times[position])
-        let b <- at[C0, C1](g, times[position])
-        if abs(a - b) <= tolerance then
-            agree_over[C0, C1, n](f, g, times, position + 1, size, tolerance)
-        else
-            return false
-
-export define agree[C0 : Type, C1 : Type, n : Nat](f : ClockMap[C0, C1], g : ClockMap[C0, C1], times : Real[Fin n], tolerance : Real) : Bool !{} =
-    let size <- G.count[n]()
-    agree_over[C0, C1, n](f, g, times, 0, size, tolerance)
-
-```
-
 ## Examples
 
-The first test checks that a millisecond clock maps to a seconds clock with a slope of $0.001$, and that each kind of invalid map is refused with the corresponding problem. The second composes two affine maps and inverts a map with three knots, checking that $f \circ f^{-1}$ is the identity at points inside and outside the knots.
+The test checks that a millisecond clock maps to a seconds clock with a slope of $0.001$, and that each kind of invalid map is refused with the corresponding problem.
 
 ```qvr
 family Presentation : Type
@@ -326,7 +209,7 @@ define compact_tests() : Bool !{} =
     let bad <- affine[Presentation, Acquisition](ms, seconds, 1.0, 0.25, D.Some(0.0))
     let reversed <- affine[Presentation, Acquisition](ms, seconds, -0.001, 0.25, D.None)
     let wrong <- affine[Presentation, Acquisition](ms, elsewhere, 0.001, 0.25, D.None)
-    let nonincreasing <- piecewise[Acquisition, Acquisition](seconds, seconds, D.Cons((0.0, 0.0), D.Cons((0.0, 1.0), D.Nil)), D.None)
+    let nonincreasing <- piecewise[Acquisition, Acquisition, 2](seconds, seconds, [0.0, 0.0], [0.0, 1.0], D.None)
     case (good, bad, reversed, wrong, nonincreasing)
         (D.Ok(calibration), D.Err(C.UnitMismatch), D.Err(C.InvalidClockMap), D.Err(C.WrongRun), D.Err(C.NonIncreasingKnots)) =>
             let mapped <- at[Presentation, Acquisition](calibration, 500.0)
@@ -334,36 +217,8 @@ define compact_tests() : Bool !{} =
         _ =>
             return false
 
-define composed_tests() : Bool !{} =
-    let run : C.Run = {session = "s", run = "1"}
-    let seconds = C.MetricClock(Acquisition, run, "acquisition", 1.0)
-    let a = Affine(seconds, seconds, 2.0, 1.0)
-    let b = Affine(seconds, seconds, 0.5, 0.25)
-    let knots = D.Cons((0.0, 0.0), D.Cons((1.0, 2.0), D.Cons((3.0, 3.0), D.Nil)))
-    let warp <- piecewise[Acquisition, Acquisition](seconds, seconds, knots, D.None)
-    let direct <- compose[Acquisition, Acquisition, Acquisition](b, a)
-    case (warp, direct)
-        (D.Ok(w), D.Ok(m)) =>
-            let start <- at[Acquisition, Acquisition](m, 1.0)
-            let end <- at[Acquisition, Acquisition](m, 3.0)
-            let beyond <- at[Acquisition, Acquisition](w, 5.0)
-            let inv <- invert[Acquisition, Acquisition](w)
-            let original <- at[Acquisition, Acquisition](inv, 2.5)
-            let comp <- compose[Acquisition, Acquisition, Acquisition](w, inv)
-            case comp
-                D.Ok(identity) =>
-                    let check <- agree[Acquisition, Acquisition, 3](identity, Affine(seconds, seconds, 1.0, 0.0), [0.5, 2.0, 5.0], 1.0e-12)
-                    return start == 1.75 && end == 3.75 && beyond == 4.0 && original == 2.0 && check
-                D.Err(_) =>
-                    return false
-        _ =>
-            return false
-
 test "a metric calibration validates units, range, and knots" [numbers=float64] =
     expect compact_tests()
-
-test "affine and piecewise maps compose and invert" [numbers=float64] =
-    expect composed_tests()
 ```
 
-[`clocks.sync`](sync.qvr.md) estimates maps from matched readings of two clocks.
+[`clocks.composition`](composition.qvr.md) composes and compares maps, and [`clocks.sync`](sync.qvr.md) estimates maps from matched readings of two clocks.

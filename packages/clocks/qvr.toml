@@ -2,4 +2,4 @@
 name = "clocks"
 version = "0.1.0"
 quivers = ">=0.90"
-modules = ["clocks", "clocks.maps", "clocks.sync", "clocks.grids"]
+modules = ["clocks", "clocks.maps", "clocks.composition", "clocks.sync", "clocks.grids"]

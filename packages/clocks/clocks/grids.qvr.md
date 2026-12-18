@@ -16,6 +16,7 @@ The rate is a pair of positive integers, so that relations between rates, such a
 ```qvr
 import clocks as C
 import std.data as D
+import std.math as Math
 
 export record Rate {numerator : Int, denominator : Int}
 
@@ -26,7 +27,7 @@ export family Times[C0 : Type, n : Nat] : Type
     constructor Times : C.Clock[C0](C.Metric) * Real[Fin n] -> Times[C0, n]
 
 export family Placement[V : Type, C0 : Type] : Type
-    constructor Placement : C.Clock[V](C.Ordinal) * C.Clock[C0](C.Metric) * D.List[Int * Real] -> Placement[V, C0]
+    constructor Placement[m : Nat] : C.Clock[V](C.Ordinal) * C.Clock[C0](C.Metric) * Int[Fin m] * Real[Fin m] -> Placement[V, C0]
 
 export define count[n : Nat]() : Int !{} =
     let ones = for i : Fin n. 1
@@ -38,6 +39,8 @@ export define count[n : Nat]() : Int !{} =
 `grid` checks the origin, the unit, and the rate. `times` returns all of the sample times, and `channel_times` adds an offset to each channel's times, as when a multiplexer samples channels one after another.
 
 ```qvr
+# Euclid's algorithm. The number of steps depends on the integers and has no bound
+# under exact arithmetic, so it stays a recursion on the decreasing second argument.
 define gcd(a : Int, b : Int) : Int !{} =
     if b == 0 then
         return a
@@ -149,99 +152,64 @@ export define subgrid[C0 : Type, n : Nat, m : Nat](fine : Grid[C0, n], coarse : 
 
 ## Placements
 
-A placement $\pi$ maps the ticks of an ordinal clock to times on a metric clock in the same run. It is a finite table in which both the ticks and the times increase strictly, so $\pi$ preserves order. `placed` looks up a tick and reports `UnknownTick` for one that the table omits.
+A placement $\pi$ maps the ticks of an ordinal clock to times on a metric clock in the same run. It is a finite table of $m$ ticks and their times, held as two columns, in which both the ticks and the times increase strictly, so $\pi$ preserves order. `placement` checks each adjacent pair of rows at once. `placed` looks up a tick by comparing it with every row and reports `UnknownTick` for one that the table omits. The table holds its own number of rows, so a placement of any length has one type.
 
 ```qvr
-define valid_table(table : D.List[Int * Real], previous : D.Option[Int * Real]) : Bool !{} =
-    case table
-        D.Nil =>
-            return true
-        D.Cons((tick, time), rest) =>
-            let finite <- C.finite(time)
-            let ordered <- after(previous, tick, time)
-            if finite && ordered then
-                valid_table(rest, D.Some((tick, time)))
-            else
-                return false
+define valid_table[m : Nat](ticks : Int[Fin m], times : Real[Fin m]) : Bool !{} =
+    let bound <- Math.inf()
+    let finite = for i : Fin m. int(-bound < times[i] && times[i] < bound)
+    let ordered = for i : Fin m. int(int(i) == 0 || (ticks[max(int(i) - 1, 0)] < ticks[i] && times[max(int(i) - 1, 0)] < times[i]))
+    let size <- count[m]()
+    return sum(finite) == size && sum(ordered) == size
 
-define after(previous : D.Option[Int * Real], tick : Int, time : Real) : Bool !{} =
-    case previous
-        D.None =>
-            return true
-        D.Some((last, earlier)) =>
-            return last < tick && earlier < time
-
-export define placement[V : Type, C0 : Type](ticks : C.Clock[V](C.Ordinal), clock : C.Clock[C0](C.Metric), table : D.List[Int * Real]) : D.Result[C.Problem, Placement[V, C0]] !{} =
+export define placement[V : Type, C0 : Type, m : Nat](ticks : C.Clock[V](C.Ordinal), clock : C.Clock[C0](C.Metric), positions : Int[Fin m], times : Real[Fin m]) : D.Result[C.Problem, Placement[V, C0]] !{} =
     let same <- C.same_run[V, C0, C.Ordinal, C.Metric](ticks, clock)
     let seconds <- C.seconds_per_unit[C0](clock)
     let finite <- C.finite(seconds)
-    let valid <- valid_table(table, D.None)
+    let valid <- valid_table[m](positions, times)
     if not same then
         return D.Err(C.WrongRun)
     else
         if finite && seconds > 0.0 && valid then
-            return D.Ok(Placement(ticks, clock, table))
+            return D.Ok(Placement(ticks, clock, positions, times))
         else
             return D.Err(C.InvalidTime)
 
 export define placement_clock[V : Type, C0 : Type](p : Placement[V, C0]) : C.Clock[C0](C.Metric) !{} =
     case p
-        Placement(_, clock, _) =>
+        Placement(_, clock, _, _) =>
             return clock
 
-define lookup(table : D.List[Int * Real], tick : Int) : D.Result[C.Problem, Real] !{} =
-    case table
-        D.Nil =>
-            return D.Err(C.UnknownTick)
-        D.Cons((index, time), rest) =>
-            if tick == index then
-                return D.Ok(time)
-            else
-                if tick < index then
-                    return D.Err(C.UnknownTick)
-                else
-                    lookup(rest, tick)
-
 export define placed[V : Type, C0 : Type](p : Placement[V, C0], tick : C.Tick[V]) : D.Result[C.Problem, Real] !{} =
+    let index <- C.tick_index[V](tick)
     case p
-        Placement(_, _, table) =>
-            let index <- C.tick_index[V](tick)
-            lookup(table, index)
+        Placement[m](_, _, positions, times) =>
+            let rows = for i : Fin m. positions[i] == index
+            if sum(for i : Fin m. int(rows[i])) == 0 then
+                return D.Err(C.UnknownTick)
+            else
+                return D.Ok(sum(for i : Fin m. select(rows[i], times[i], 0.0)))
 ```
 
 Durations determine a placement when the ticks follow one another without gaps. For a start time $t_0$ and positive durations $d_0, \ldots, d_{n-1}$, `cumulative` sets
 
 $$\pi(i) = t_0 + \sum_{j < i} d_j.$$
 
-```qvr
-define duration_table[n : Nat](durations : Real[Fin n], index : Int, size : Int, time : Real) : D.Result[C.Problem, D.List[Int * Real]] !{} =
-    if index == size then
-        return D.Ok(D.Nil)
-    else
-        let duration = durations[index]
-        let valid <- C.finite(duration)
-        if valid && duration > 0.0 then
-            let remaining <- duration_table[n](durations, index + 1, size, time + duration)
-            case remaining
-                D.Ok(table) =>
-                    return D.Ok(D.Cons((index, time), table))
-                D.Err(problem) =>
-                    return D.Err(problem)
-        else
-            return D.Err(C.InvalidTime)
+A `scan` accumulates the durations from $t_0$, adding them in order, and row $i$ of the table takes the running time before duration $i$.
 
+```qvr
 export define cumulative[V : Type, C0 : Type, n : Nat](ticks : C.Clock[V](C.Ordinal), clock : C.Clock[C0](C.Metric), start : Real, durations : Real[Fin n]) : D.Result[C.Problem, Placement[V, C0]] !{} =
     let size <- count[n]()
     let finite <- C.finite(start)
-    if not finite then
+    let bound <- Math.inf()
+    let positive = for i : Fin n. int(durations[i] > 0.0 && durations[i] < bound)
+    if not finite || sum(positive) != size then
         return D.Err(C.InvalidTime)
     else
-        let table <- duration_table[n](durations, 0, size, start)
-        case table
-            D.Ok(values) =>
-                placement[V, C0](ticks, clock, values)
-            D.Err(problem) =>
-                return D.Err(problem)
+        let ends = scan(durations, start, time -> duration -> time + duration)
+        let times = for i : Fin n. select(int(i) == 0, start, ends[max(int(i) - 1, 0)])
+        let positions = for i : Fin n. int(i)
+        placement[V, C0, n](ticks, clock, positions, times)
 ```
 
 ## Examples
