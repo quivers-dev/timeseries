@@ -11,7 +11,7 @@ Let $A_{ij}$ be the total weight of the edges between $i$ and $j$, and let $D$ b
 
 $$x^{\mathsf T} L x = \sum_{e = \{i, j\}} w_e\, (x_i - x_j)^2,$$
 
-which is small when neighbors have similar values. The code computes $L = B^{\mathsf T} \operatorname{diag}(w) B$, where $B$ has a row for each edge with $+1$ and $-1$ at its two ends.
+which is small when neighbors have similar values. The code computes $L = D - A$ directly. `segment_sum` adds each edge's weight to the degrees of its two ends, and `scatter_add` adds it to the row of $A$ for its first end at the column of its second, so that $A + A^{\mathsf T}$ is the symmetric adjacency. Equivalently $L = B^{\mathsf T} \operatorname{diag}(w) B$, where $B$ has a row for each edge with $+1$ and $-1$ at its two ends, and a property below checks that the two agree.
 
 ## Conditional autoregressions
 
@@ -31,9 +31,12 @@ import spatial.support as S
 export define graph_laplacian[n : Nat, m : Nat](edges : S.Edges[m]) : D.Result[S.Problem, Real[Fin n, Fin n]] !{} =
     let valid <- S.valid_edges[n, m](edges)
     if valid then
-        let incidence = for e : Fin m, u : Fin n. real(u == edges.first[e]) - real(u == edges.second[e])
-        let weighted = for e : Fin m, u : Fin n. edges.weight[e] * incidence[e, u]
-        return D.Ok(matmul(transpose(incidence), weighted))
+        let degree = segment_sum(edges.weight, edges.first, count=n) + segment_sum(edges.weight, edges.second, count=n)
+        let rows = for e : Fin m, v : Fin n. edges.weight[e] * real(v == edges.second[e])
+        let ends = for e : Fin m, v : Fin n. edges.first[e]
+        let empty = for u : Fin n, v : Fin n. 0.0
+        let adjacency = scatter_add(empty, ends, rows, axis=0)
+        return D.Ok(diag(degree) - adjacency - transpose(adjacency))
     else
         return D.Err(S.InvalidEdge)
 
@@ -159,6 +162,56 @@ define known_mass_precision() : Bool !{} =
 
 test "the mass-weighted precision matches a direct two-unit calculation" [numbers=float64] =
     expect known_mass_precision()
+```
+
+The graph Laplacian has three properties that the intrinsic prior relies on, and it equals the incidence form $B^{\mathsf T} \operatorname{diag}(w) B$. Its rows sum to zero, so the quadratic form $x^{\mathsf T} L x$ does not change when a constant is added to $x$. Two edges between the same pair of units act as one edge with the sum of their weights. The properties check these in floating point with drawn nonnegative weights, on a path of three units and, for the incidence form, on all edges among four units.
+
+```qvr
+define laplacian_of(first : Int[Fin 3], second : Int[Fin 3], weight : Real[Fin 3]) : Real[Fin 3, Fin 3] !{} =
+    let edges : S.Edges[3] = {first = first, second = second, weight = weight}
+    let graph <- graph_laplacian[3, 3](edges)
+    case graph
+        D.Ok(laplacian) =>
+            return laplacian
+        D.Err(_) =>
+            let missing <- Math.nan()
+            return for i : Fin 3, j : Fin 3. missing
+
+define shift_invariant(weight : Real[Fin 3], state : Real[Fin 3], shift : Real) : Bool !{} =
+    let laplacian <- laplacian_of([0, 1, 0], [1, 2, 1], abs(weight))
+    let moved = state + shift
+    let before = sum(state * matmul(laplacian, state))
+    let after = sum(moved * matmul(laplacian, moved))
+    let rows = sum(laplacian, axis=1)
+    return abs(after - before) <= 1e-9 * (1.0 + abs(before)) && max(abs(rows)) <= 1e-9
+
+property "the Laplacian's rows sum to zero and its energy ignores a common shift" [numbers=float64, cases=60, seed=13] forall (weight : Real[Fin 3], state : Real[Fin 3], shift : Real) =
+    expect shift_invariant(weight, state, shift)
+
+define duplicates_add(weight : Real[Fin 3]) : Bool !{} =
+    let w = abs(weight)
+    let split <- laplacian_of([0, 1, 0], [1, 2, 1], w)
+    let merged <- laplacian_of([0, 1, 0], [1, 2, 1], [w[0] + w[2], w[1], 0.0])
+    return max(max(abs(split - merged))) <= 1e-9 * (1.0 + sum(w))
+
+property "two edges between one pair act as one edge with the summed weight" [numbers=float64, cases=60, seed=17] forall (weight : Real[Fin 3]) =
+    expect duplicates_add(weight)
+
+define incidence_form(first : Int[Fin 4], second : Int[Fin 4], weight : Real[Fin 4]) : Bool !{} =
+    let edges : S.Edges[4] = {first = first, second = second, weight = abs(weight)}
+    let graph <- graph_laplacian[4, 4](edges)
+    let incidence = for e : Fin 4, u : Fin 4. real(u == first[e]) - real(u == second[e])
+    let weighted = for e : Fin 4, u : Fin 4. abs(weight[e]) * incidence[e, u]
+    let expected = matmul(transpose(incidence), weighted)
+    case graph
+        D.Ok(laplacian) =>
+            return max(max(abs(laplacian - expected))) <= 1e-9 * (1.0 + sum(abs(weight)))
+        D.Err(_) =>
+            let loops = for e : Fin 4. real(first[e] == second[e])
+            return sum(loops) > 0.0
+
+property "degrees minus adjacency equal the weighted incidence form" [numbers=float64, cases=60, seed=31] forall (first : Int[Fin 4] in [[0, 1, 2, 0], [0, 0, 3, 1], [3, 2, 1, 1]], second : Int[Fin 4] in [[1, 2, 3, 3], [1, 1, 2, 2], [0, 1, 0, 3]], weight : Real[Fin 4]) =
+    expect incidence_form(first, second, weight)
 ```
 
 ## References
