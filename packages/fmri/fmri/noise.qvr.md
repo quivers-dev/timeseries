@@ -23,15 +23,16 @@ and is uncorrelated at longer lags. It is thus a first-order moving average, and
 
 $$v = \frac{K + \sqrt{K^2 - 4q^2}}{2} = \frac{\big(\sqrt{K - 2|q|} + \sqrt{K + 2|q|}\big)^2}{4}, \qquad \theta = \frac{q}{v}.$$
 
-The implementation uses the second form with $K \mp 2|q| = \sigma_a^2 + \sigma_w^2(1 \mp |\rho|)^2$, which involves no subtraction of nearly equal numbers when $|\rho|$ is near one. `ArPlusWhite` then scores the series with [`Arma11`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series.qvr.md), including its treatment of missing volumes and run starts. When either variance is zero, the model is the remaining component alone.
+The implementation uses the second form with $K \mp 2|q| = \sigma_a^2 + \sigma_w^2(1 \mp |\rho|)^2$, which involves no subtraction of nearly equal numbers when $|\rho|$ is near one. `ArPlusWhite` then scores the series with [`Arma11`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series/arma.qvr.md), including its treatment of missing volumes and run starts. When either variance is zero, the model is the remaining component alone.
 
 ```qvr
 import observation.series as S
+import observation.series.arma as Arma
 
 export module ArPlusWhite : S.SeriesNoise
     export family Parameters : Type = {innovation_sd : Real, white_sd : Real, rho : Real}
 
-    define equivalent(p : Parameters) : S.Arma11.Parameters !{} =
+    define equivalent(p : Parameters) : Arma.Arma11.Parameters !{} =
         let state = p.innovation_sd * p.innovation_sd
         let white = p.white_sd * p.white_sd
         let lower = 1.0 - abs(p.rho)
@@ -52,7 +53,7 @@ export module ArPlusWhite : S.SeriesNoise
                     S.Ar1.valid({innovation_sd = p.innovation_sd, rho = p.rho})
                 else
                     let arma <- equivalent(p)
-                    S.Arma11.valid(arma)
+                    Arma.Arma11.valid(arma)
 
     export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
         if p.innovation_sd == 0.0 then
@@ -62,7 +63,7 @@ export module ArPlusWhite : S.SeriesNoise
                 S.Ar1.log_density[n]({innovation_sd = p.innovation_sd, rho = p.rho}, residual, observed, first)
             else
                 let arma <- equivalent(p)
-                S.Arma11.log_density[n](arma, residual, observed, first)
+                Arma.Arma11.log_density[n](arma, residual, observed, first)
 ```
 
 ## Whitening
