@@ -1,27 +1,86 @@
 ---
 title: "Linear-system responses"
-description: "Impulse responses and their integrals for linear dynamics over a set of named state components, without inverting the dynamics matrix."
+description: "Impulse responses and their integrals for linear dynamics over numbered or named state components, without inverting the dynamics matrix."
 ---
+
+A kernel can also be derived from a model of the process that produces the response. This module gives the response of a linear dynamical system as a [lag basis](../convolution.qvr.md), for a state whose components are numbered and for one whose components have names.
+
+## Numbered states
+
+A kernel can be be derived from a model of the process that produces the response. Let a state $x \in \mathbb{R}^d$ evolve as $\dot x = A x + b\,u(t)$ for an input $u$, and let the signal be $c^{\mathsf T} x$. The response to a unit impulse is
+
+$$h(\ell) = c^{\mathsf T} e^{A\ell}\, b, \qquad \ell \geq 0.$$
+
+Its integral is $c^{\mathsf T} A^{-1}(e^{A\ell} - I)\,b$ when $A$ is invertible. The method of [Van Loan (1978)](https://doi.org/10.1109/TAC.1978.1101743) avoids the inverse, which need not exist, by reading the integral from one larger exponential:
+
+$$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right) = \begin{pmatrix} e^{A\ell} & \int_0^\ell e^{Au} b\,\mathrm{d}u\\ 0 & 1 \end{pmatrix}.$$
+
+Here the state has numbered components. The next section gives the same response for a state whose components are named, and [`convolution.transfer`](transfer.qvr.md) gives the response of such a system at each frequency.
+
+```qvr
+import convolution as Cv
+import std.data as D
+import std.math as Math
+
+export define linear_system_value[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], c : Real[Fin d], lag : Real) : Real !{} =
+    if lag >= 0.0 then
+        let propagated = matmul(expm(lag * a), b)
+        return sum(c * propagated)
+    else
+        return 0.0
+
+define augmented_entry[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], i : Int, j : Int) : Real !{} =
+    let extent = length(b)
+    if i == extent then
+        return 0.0
+    else
+        if j == extent then
+            return b[i]
+        else
+            return a[i, j]
+
+define augmented_row[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], i : Int) : Real[Fin nat_add(d, 1)] !{} =
+    let indices = for j : Fin nat_add(d, 1). j
+    traverse(indices, j -> augmented_entry(a, b, i, j))
+
+define finite_row[d : Nat](valid : Bool, row : Real[Fin d]) : Bool !{} =
+    let finite <- Cv.finite_array[d](row)
+    return valid && finite
+
+export define linear_system[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], c : Real[Fin d]) : D.Result[Cv.Problem, Cv.Basis[1]] !{} =
+    let a_ok <- fold(a, true, valid -> row -> finite_row(valid, row))
+    let b_ok <- Cv.finite_array[d](b)
+    let c_ok <- Cv.finite_array[d](c)
+    if a_ok && b_ok && c_ok && length(b) > 0 then
+        let high <- Math.inf()
+        return D.Ok({values = values, integrals = integrals, low = 0.0, high = high})
+    else
+        return D.Err(Cv.InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin 1] !{} =
+        let at <- linear_system_value[d](a, b, c, lag)
+        return [at]
+    define integrals(lag : Real) : Real[Fin 1] !{} =
+        if lag > 0.0 then
+            let indices = for i : Fin nat_add(d, 1). i
+            let augmented <- traverse(indices, i -> augmented_row(a, b, i))
+            let integral = expm(lag * augmented)
+            let extent = length(b)
+            let column = for i : Fin d. integral[i, extent]
+            return [sum(c * column)]
+        else
+            return [0.0]
+```
+
+## Named states
 
 Models of physiology tend to have states with names, such as blood flow and
 volume, and a program is easier to check when its arrays are indexed by those
-names. This module computes the [response of a linear
-system](../convolution.qvr.md#responses-of-linear-systems) over any such set
-of components.
-
-For dynamics $\dot x = A x + b\,u(t)$ and readout $c$, `impulse` returns
-
-$$h(\ell) = c^{\mathsf T} e^{A\ell}\,b, \qquad \ell \geq 0,$$
-
-and `antiderivative` returns $H(\ell) = \int_0^\ell h(u)\,\mathrm{d}u$. The
-integral is read from the exponential of $A$ extended by one coordinate for
-the input,
-
-$$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right)
-= \begin{pmatrix} e^{A\ell} & \int_0^\ell e^{Au} b\,\mathrm{d}u\\ 0 & 1 \end{pmatrix},$$
-
-and so does not require $A$ to be invertible. The module is parameterized by
-the set of components. A model supplies its own, as
+names. `LinearResponse` computes the same response over any such set of
+components. For dynamics $\dot x = A x + b\,u(t)$ and readout $c$, `impulse`
+returns $h(\ell)$, and `antiderivative` returns $H(\ell) = \int_0^\ell h(u)\,\mathrm{d}u$
+from the exponential of $A$ extended by one coordinate for the input. The
+module is parameterized by the set of components. A model supplies its own, as
 [`fmri.response`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/fmri/response.qvr.md) does.
 
 ```qvr
@@ -69,7 +128,7 @@ export module LinearResponse(Axis : StateAxis)
 
 ## Tests
 
-With one component that decays at rate 2, and with $b = c = 1$, we have
+The numbered system with $A = -1$ and $b = c = 1$ has $h(1) = e^{-1}$ and $H(1) = 1 - e^{-1}$, and its integral differentiates to its kernel at five interior lags. With one component that decays at rate 2, and with $b = c = 1$, we have
 $h(1) = e^{-2}$ and $H(1) = (1 - e^{-2})/2$. A system with two named
 components has the same response when both decay at that rate and
 $c^{\mathsf T} b = 1$.
@@ -95,4 +154,25 @@ define shapes_agree() : Bool !{} =
 
 test "named axes give the same one- and two-state integral" [numbers=float64] =
     expect shapes_agree()
+define numbered_example() : Bool !{} =
+    let system <- linear_system[1]([[-1.0]], [1.0], [1.0])
+    case system
+        D.Ok(s) =>
+            let decay <- s.values(1.0)
+            let integrated <- s.integrals(1.0)
+            let checked <- Cv.basis[1, 5](s.values, s.integrals, s.low, s.high, [0.11, 0.23, 0.36, 0.61, 0.83], 1e-6)
+            case checked
+                D.Ok(_) =>
+                    return abs(decay[0] - exp(-1.0)) < 1e-12 && abs(integrated[0] - (1.0 - exp(-1.0))) < 1e-12
+                D.Err(_) =>
+                    return false
+        D.Err(_) =>
+            return false
+
+test "the numbered system matches its closed form and differentiates to its kernel" [numbers=float64] =
+    expect numbered_example()
 ```
+
+## References
+
+- Van Loan, C. F. (1978). Computing integrals involving the matrix exponential. *IEEE Transactions on Automatic Control*, 23(3), 395–404. [doi:10.1109/TAC.1978.1101743](https://doi.org/10.1109/TAC.1978.1101743)

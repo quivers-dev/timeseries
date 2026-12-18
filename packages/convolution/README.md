@@ -17,11 +17,15 @@ qvr add convolution
 
 | Module | Provides | Mathematical content |
 |---|---|---|
-| [`convolution`](convolution.qvr.md) | `Basis`, `triangle`, `box`, `tents`, `fir`, `erlang`, `fourier`, `hann_fourier`, `tabulated`, `bspline`, `linear_system` | response kernels $h_c$ and their integrals $H_c$ in closed form |
-| [`convolution.encode`](convolution/encode.qvr.md) | `encode`, `encode_table`, `design`, `history_points` | superposition of responses to events, held values, and events with a history |
+| [`convolution`](convolution.qvr.md) | `Basis`, `basis`, `triangle`, `box`, `tents`, `fir`, `erlang`, `stack`, `scaled`, `delayed` | response kernels $h_c$ and their integrals $H_c$ in closed form |
+| [`convolution.fourier`](convolution/fourier.qvr.md) | `fourier`, `hann_fourier` | harmonics on a window, with and without a Hann taper |
+| [`convolution.splines`](convolution/splines.qvr.md) | `tabulated`, `bspline` | piecewise linear tables and B-splines with integrals from splines of one higher degree |
+| [`convolution.linear`](convolution/linear.qvr.md) | `linear_system`, `LinearResponse` | the impulse response $c^{\mathsf T} e^{A\ell} b$ and its integral over numbered or named components |
+| [`convolution.encode`](convolution/encode.qvr.md) | `encode`, `design`, `sample_points` | superposition of responses to streams of events and held values |
+| [`convolution.tables`](convolution/tables.qvr.md) | `EventTable`, `encode_table` | the same predictors from events stored as columns |
+| [`convolution.history`](convolution/history.qvr.md) | `History`, `history_points` | responses to events that depend on the events strictly before them |
 | [`convolution.adaptation`](convolution/adaptation.qvr.md) | `recovery`, `causal_history` | divisive reduction of amplitude by earlier drive |
 | [`convolution.filters`](convolution/filters.qvr.md) | `filtered`, `conditioned` | causal and zero-phase filters that restart at each segment |
-| [`convolution.linear`](convolution/linear.qvr.md) | `LinearResponse` | the impulse response $c^{\mathsf T} e^{A\ell} b$ and its integral over named components |
 | [`convolution.transfer`](convolution/transfer.qvr.md) | `continuous`, `discrete`, `output_spectrum` | transfer functions; $S_y = H S_u H^{*} + S_e$ |
 
 ## Related packages
