@@ -62,3 +62,19 @@ test "a reference acts on the raw channel values" [numbers=float64] =
 test "successive sensor maps compose on their intermediate axis" [numbers=float64] =
     expect composition_example()
 ```
+
+Projecting through a composed map equals projecting through the first map and then applying the second, $J F (R_1 R_2) = (J F R_1) R_2$. The property checks this exactly on drawn rational arrays.
+
+```qvr
+define composed_projection(
+    currents : Real[Fin 1, Fin 2], field : Real[Fin 2, Fin 2],
+    first : Real[Fin 2, Fin 3], second : Real[Fin 3, Fin 1],
+) : Bool !{} =
+    let combined <- compose[2, 3, 1](first, second)
+    let direct <- project[1, 2, 2, 1](currents, Field(field, combined))
+    let staged <- project[1, 2, 2, 3](currents, Field(field, first))
+    return sum(sum(abs(direct - matmul(staged, second)))) == 0.0
+
+property "projection through composed sensor maps is projection in stages" [cases=50, seed=5] forall (currents : Real[Fin 1, Fin 2], field : Real[Fin 2, Fin 2], first : Real[Fin 2, Fin 3], second : Real[Fin 3, Fin 1]) =
+    expect composed_projection(currents, field, first, second)
+```
