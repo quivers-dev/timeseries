@@ -61,3 +61,25 @@ define coil_responses() : Bool !{} =
 test "pickup axes, gain, and baseline distinguish sensor responses" [numbers=float64] =
     expect coil_responses()
 ```
+
+The response is linear in the field, and a difference coil does not respond to a field that is the same at its two points. The properties check both exactly on drawn rational fields, with a rational separation.
+
+```qvr
+define linear_response(normals : Real[Fin 2, Fin 3], weights : Real[Fin 2], a : Real[Fin 2, Fin 3], b : Real[Fin 2, Fin 3], scale : Real) : Bool !{} =
+    let coil : Coil[2] = {points = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]], normals = normals, weights = weights}
+    let combined <- respond[2](coil, a + scale * b)
+    let first <- respond[2](coil, a)
+    let second <- respond[2](coil, b)
+    return combined == first + scale * second
+
+property "a coil's response is linear in the field" [cases=50, seed=7] forall (normals : Real[Fin 2, Fin 3], weights : Real[Fin 2], a : Real[Fin 2, Fin 3], b : Real[Fin 2, Fin 3], scale : Real) =
+    expect linear_response(normals, weights, a, b, scale)
+
+define uniform_cancels(field : Real[Fin 3], normal : Real[Fin 3], direction : Real[Fin 3]) : Bool !{} =
+    let gradiometer <- difference([0.0, 0.0, 0.0], normal, direction, 0.25)
+    let response <- respond[2](gradiometer, [field, field])
+    return response == 0.0
+
+property "a difference coil cancels a uniform field" [cases=50, seed=9] forall (field : Real[Fin 3], normal : Real[Fin 3], direction : Real[Fin 3]) =
+    expect uniform_cancels(field, normal, direction)
+```
