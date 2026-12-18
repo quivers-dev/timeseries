@@ -1,0 +1,205 @@
+---
+title: "Higher-order and moving-average noise"
+description: "Log densities of residual series under stationary AR(p) and ARMA(1,1) noise, scored by a Kalman filter over a companion state that allows missing samples and segment restarts."
+---
+
+The first-order model of [`observation.series`](../series.qvr.md) predicts each residual from the last one. This module gives noise models whose prediction needs more of the past, and it implements the `SeriesNoise` and `Innovations` interfaces of that module for them, so that a regression and the Student innovations of [`observation.series`](../series.qvr.md) work with them unchanged.
+
+In an autoregression of order $p$, the residual depends on the last $p$ residuals,
+
+$$r_i = \phi_1 r_{i-1} + \cdots + \phi_p r_{i-p} + \varepsilon_i.$$
+
+With missing samples, a prediction needs the joint uncertainty about all $p$ of them. Following [Jones (1980)](https://doi.org/10.1080/00401706.1980.10486171), we write the process as a linear state space model and score it with the [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter). The state $x_i = (r_i, \ldots, r_{i-p+1})$ evolves as $x_i = A x_{i-1} + \eta_i$, where
+
+$$A = \begin{pmatrix} \phi_1 & \phi_2 & \cdots & \phi_p\\ 1 & & & 0\\ & \ddots & & \vdots\\ & & 1 & 0 \end{pmatrix}$$
+
+and $\eta_i$ has covariance $Q$ with $Q_{11} = \sigma^2$ and zeros elsewhere. Each segment starts from the stationary covariance $P$, the solution of $P = A P A^{\mathsf T} + Q$. When sample $i$ is observed, the filter conditions on the first coordinate of the state. Otherwise it only advances.
+
+The coefficients must define a stationary process. `Ar.parameters` checks this with the recursion of [Barndorff-Nielsen and Schou (1973)](https://doi.org/10.1016/0047-259X(73)90030-4), which converts the coefficients to partial autocorrelations. The process is stationary exactly when all of them lie in $(-1, 1)$.
+
+The ARMA(1,1) process adds a multiple of the previous innovation,
+
+$$r_i = \phi\, r_{i-1} + \varepsilon_i + \theta\, \varepsilon_{i-1}.$$
+
+Here the state is $(r_i, \varepsilon_i)$. The stationary variance of the residual is $\sigma^2(1 + 2\phi\theta + \theta^2)/(1 - \phi^2)$, and its covariance with the current innovation is $\sigma^2$. An AR(1) process observed with independent measurement noise has the autocovariance of an ARMA(1,1) process, so this model suits slow fluctuations recorded by a noisy instrument.
+
+```qvr
+import observation.series as S
+import std.data as D
+import std.math as Math
+
+family Filter : Type
+    constructor Predict : Real * Real * (Real * Bool -> Filter !{}) -> Filter
+
+record FilterRun {position : Int, next : Filter, score : Real}
+
+define predict[p : Nat](transition : Real[Fin p, Fin p], noise : Real[Fin p, Fin p], mean : Real[Fin p], covariance : Real[Fin p, Fin p]) : Filter !{} =
+    return Predict(mean[0], covariance[0, 0], advance)
+where
+    define advance(value : Real, keep : Bool) : Filter !{} =
+        if keep then
+            let variance = covariance[0, 0]
+            let column = for i : Fin p. covariance[i, 0]
+            let posterior = mean + ((value - mean[0]) / variance) * column
+            let uncertainty = for i : Fin p. for j : Fin p. covariance[i, j] - column[i] * column[j] / variance
+            propagate[p](transition, noise, posterior, uncertainty)
+        else
+            propagate[p](transition, noise, mean, covariance)
+
+define propagate[p : Nat](transition : Real[Fin p, Fin p], noise : Real[Fin p, Fin p], mean : Real[Fin p], covariance : Real[Fin p, Fin p]) : Filter !{} =
+    let location = matmul(transition, mean)
+    let dispersed = matmul(matmul(transition, covariance), adjoint(transition)) + noise
+    predict[p](transition, noise, location, dispersed)
+
+define filter_step(state : FilterRun, initial : Filter, residual : Real, observed : Bool, first : Bool, density : Real * Real -> Real !{}) : FilterRun !{} =
+    if first then
+        filter_observe(state, initial, residual, observed, density)
+    else
+        filter_observe(state, state.next, residual, observed, density)
+
+define filter_observe(state : FilterRun, prediction : Filter, residual : Real, observed : Bool, density : Real * Real -> Real !{}) : FilterRun !{} =
+    case prediction
+        Predict(mean, variance, advance) =>
+            if observed then
+                let term <- density(residual - mean, sqrt(variance))
+                let updated <- advance(residual, true)
+                return {position = state.position + 1, next = updated, score = state.score + term}
+            else
+                let updated <- advance(0.0, false)
+                return {position = state.position + 1, next = updated, score = state.score}
+
+define filter_score[n : Nat](initial : Filter, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
+    let start : FilterRun = {position = 0, next = initial, score = 0.0}
+    let final <- fold(residual, start, state -> value -> filter_step(state, initial, value, observed[state.position], first[state.position], density))
+    return final.score
+
+define stable_ar[p : Nat](coefficients : Real[Fin p], order : Int) : Bool !{} =
+    if order == 0 then
+        return true
+    else
+        let reflection = coefficients[order - 1]
+        if abs(reflection) < 1.0 then
+            let indices = for j : Fin p. j
+            let smaller <- traverse(indices, j -> lower_coefficient(coefficients, j, order, reflection))
+            stable_ar[p](smaller, order - 1)
+        else
+            return false
+
+define lower_coefficient[p : Nat](coefficients : Real[Fin p], j : Int, order : Int, reflection : Real) : Real !{} =
+    if j < order - 1 then
+        return (coefficients[j] + reflection * coefficients[order - 2 - j]) / (1.0 - reflection * reflection)
+    else
+        return 0.0
+
+define ar_filter[p : Nat](coefficients : Real[Fin p], scale : Real) : Filter !{} =
+    let order = length(coefficients)
+    let transition = for i : Fin p. for j : Fin p. select(i == 0, coefficients[j], select(i == j + 1, 1.0, 0.0))
+    let variance = scale * scale
+    let noise = for i : Fin p. for j : Fin p. select(i == 0 && j == 0, variance, 0.0)
+    let operator = for u : Fin nat_mul(p, p). for v : Fin nat_mul(p, p). select(u == v, 1.0, 0.0) - transition[int(floor(real(u) / real(order))), int(floor(real(v) / real(order)))] * transition[u % order, v % order]
+    let rhs = for i : Fin nat_mul(p, p). select(i == 0, variance, 0.0)
+    let solved = solve(operator, rhs)
+    let covariance = for i : Fin p. for j : Fin p. 0.5 * (solved[i * order + j] + solved[j * order + i])
+    let mean = for i : Fin p. 0.0
+    predict[p](transition, noise, mean, covariance)
+
+export module Ar
+    export family Parameters : Type = D.Option[Filter]
+
+    export define parameters[p : Nat](innovation_sd : Real, coefficients : Real[Fin p]) : Parameters !{} =
+        let order = length(coefficients)
+        let scale_ok <- S.positive_sd(innovation_sd)
+        let stationary <- stable_ar[p](coefficients, order)
+        if scale_ok && innovation_sd * innovation_sd > 0.0 && stationary && order > 0 then
+            let filter <- ar_filter[p](coefficients, innovation_sd)
+            return D.Some(filter)
+        else
+            return D.None
+
+    export define valid(p : Parameters) : Bool !{} =
+        case p
+            D.None =>
+                return false
+            D.Some(_) =>
+                return true
+
+    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+        score_innovations[n](p, residual, observed, first, S.gaussian_innovation)
+
+    export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
+        case p
+            D.Some(filter) =>
+                filter_score[n](filter, residual, observed, first, density)
+            D.None =>
+                let infinity <- Math.inf()
+                return -infinity
+
+export module Arma11
+    export family Parameters : Type = {innovation_sd : Real, ar : Real, ma : Real}
+
+    export define valid(p : Parameters) : Bool !{} =
+        let scale_ok <- S.positive_sd(p.innovation_sd)
+        let ma_ok <- Math.finite(p.ma)
+        let variance = p.innovation_sd * p.innovation_sd
+        if scale_ok && variance > 0.0 && abs(p.ar) < 1.0 && ma_ok then
+            S.positive_sd(variance * (1.0 + 2.0 * p.ar * p.ma + p.ma * p.ma) / (1.0 - p.ar * p.ar))
+        else
+            return false
+
+    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+        score_innovations[n](p, residual, observed, first, S.gaussian_innovation)
+
+    export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
+        let variance = p.innovation_sd * p.innovation_sd
+        let marginal = variance * (1.0 + 2.0 * p.ar * p.ma + p.ma * p.ma) / (1.0 - p.ar * p.ar)
+        let transition = [[p.ar, p.ma], [0.0, 0.0]]
+        let covariance = [[marginal, variance], [variance, variance]]
+        let noise = [[variance, variance], [variance, variance]]
+        let initial <- predict[2](transition, noise, [0.0, 0.0], covariance)
+        filter_score[n](initial, residual, observed, first, density)
+```
+
+## Tests
+
+With one coefficient, the companion filter reproduces the AR(1) scores of [`observation.series`](../series.qvr.md), and so does the ARMA(1,1) filter with $\theta = 0$. AR(2) with coefficients $(1/2, 1/5)$ has stationary variance $1/0.585$ and lag-one autocorrelation $0.625$, and ARMA(1,1) with $\phi = 1/2$ and $\theta = 1/4$ has stationary variance $1.75$ and lag-one autocovariance $1.125$.
+
+```qvr
+define score[n : Nat](module E : S.SeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+    E.log_density[n](p, residual, observed, first)
+
+define first_order_reductions() : Bool !{} =
+    let residual = [2.0, 6.0, 0.5, -0.5]
+    let observed = [true, false, true, true]
+    let first = [true, false, false, true]
+    let ar1 : S.Ar1.Parameters = {innovation_sd = 1.0, rho = 0.5}
+    let ar <- Ar.parameters[1](1.0, [0.5])
+    let arma : Arma11.Parameters = {innovation_sd = 1.0, ar = 0.5, ma = 0.0}
+    let expected <- score[4](S.Ar1, ar1, residual, observed, first)
+    let higher <- score[4](Ar, ar, residual, observed, first)
+    let moving <- score[4](Arma11, arma, residual, observed, first)
+    return abs(higher - expected) < 1e-12 && abs(moving - expected) < 1e-12
+
+test "the companion filter reduces to AR one" [numbers=float64] =
+    expect first_order_reductions()
+
+define stationary_examples() : Bool !{} =
+    let ar <- Ar.parameters[2](1.0, [0.5, 0.2])
+    let ar_score <- score[3](Ar, ar, [1.0, -0.25, 0.7], [true, true, true], [true, false, false])
+    let ar_variance = 1.0 / 0.585
+    let ar_start <- S.normal(1.0, 0.0, sqrt(ar_variance))
+    let ar_next <- S.normal(-0.25, 0.625, sqrt(ar_variance * (1.0 - 0.625 * 0.625)))
+    let ar_last <- S.normal(0.7, 0.075, 1.0)
+    let arma : Arma11.Parameters = {innovation_sd = 1.0, ar = 0.5, ma = 0.25}
+    let arma_score <- score[2](Arma11, arma, [2.0, -0.5], [true, true], [true, false])
+    let arma_start <- S.normal(2.0, 0.0, sqrt(1.75))
+    let arma_next <- S.normal(-0.5, 2.0 * 1.125 / 1.75, sqrt(1.75 - 1.125 * 1.125 / 1.75))
+    return abs(ar_score - ar_start - ar_next - ar_last) < 1e-12 && abs(arma_score - arma_start - arma_next) < 1e-12
+
+test "AR two and ARMA one-one start from their stationary autocovariances" [numbers=float64] =
+    expect stationary_examples()
+```
+
+## References
+
+- Barndorff-Nielsen, O., & Schou, G. (1973). On the parametrization of autoregressive models by partial autocorrelations. *Journal of Multivariate Analysis*, 3(4), 408–419. [doi:10.1016/0047-259X(73)90030-4](https://doi.org/10.1016/0047-259X(73)90030-4)
+- Jones, R. H. (1980). Maximum likelihood fitting of ARMA models to time series with missing observations. *Technometrics*, 22(3), 389–395. [doi:10.1080/00401706.1980.10486171](https://doi.org/10.1080/00401706.1980.10486171)

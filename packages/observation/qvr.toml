@@ -2,4 +2,4 @@
 name = "observation"
 version = "0.1.0"
 quivers = ">=0.90"
-modules = ["observation", "observation.series"]
+modules = ["observation", "observation.series", "observation.series.arma"]

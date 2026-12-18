@@ -11,9 +11,15 @@ Let alternative $a$ have log weight $\omega_a$ and assign the response $y$ the l
 
 $$\log p(y) = \log \sum_a e^{\omega_a + \ell_a} - \log \sum_a e^{\omega_a}.$$
 
-Both sums are accumulated in log space, so that likelihoods of long responses do not underflow. An alternative with log weight $-\infty$ has no mass, and one with log likelihood $-\infty$ assigns the response probability zero.
+Both sums are computed with the log-sum-exp reduction, so that likelihoods of long responses do not underflow. An alternative with log weight $-\infty$ has no mass, and one with log likelihood $-\infty$ assigns the response probability zero.
 
-`mixture` returns a problem in two cases. `InvalidParameters` reports a log weight or log likelihood that is $+\infty$ or not a number, and `NoAlternatives` reports a total weight of zero. `InvalidObservation`, the third constructor, is for likelihoods whose datum lies outside their domain.
+`mixture` takes the log weights and the log likelihoods as two vectors over the alternatives, with entry $a$ of each describing alternative $a$. It returns a problem in two cases. `InvalidParameters` reports a log weight or log likelihood that is $+\infty$ or not a number, and `NoAlternatives` reports a total weight of zero, which includes the case of no alternatives at all. Invalid entries are reported before a zero total. `InvalidObservation`, the third constructor, is for likelihoods whose datum lies outside their domain.
+
+The derivative of the score in $\ell_a$ is the posterior probability of alternative $a$,
+
+$$\frac{\partial \log p(y)}{\partial \ell_a} = \frac{e^{\omega_a + \ell_a}}{\sum_b e^{\omega_b + \ell_b}},$$
+
+and the derivative in $\omega_a$ is that posterior probability minus the normalized prior weight $e^{\omega_a} / \sum_b e^{\omega_b}$. Two alternatives with equal terms thus share the derivative equally. The reduction computes these derivatives at ties as well, so a gradient-based fit does not favor whichever alternative happens to come first.
 
 ```qvr
 import std.data as D
@@ -24,44 +30,21 @@ export family Problem : Type deriving (Eq)
     constructor InvalidObservation : Problem
     constructor NoAlternatives : Problem
 
-export record Alternative {log_weight : Real, log_likelihood : Real}
-
-define log_term(value : Real) : Bool !{} =
-    let bound <- Math.inf()
-    return value < bound
-
-define log_add(a : Real, b : Real) : Real !{} =
-    let upper = max(a, b)
-    let finite <- Math.finite(upper)
-    if finite then
-        return upper + log1p(exp(min(a, b) - upper))
-    else
-        return upper
-
-# Each row contains a coherent alternative's complete response log likelihood.
-export define mixture(alternatives : D.List[Alternative]) : D.Result[Problem, Real] !{} =
-    let zero <- Math.inf()
-    mixture_terms(alternatives, -zero, -zero)
-
-define mixture_terms(
-    alternatives : D.List[Alternative], numerator : Real, denominator : Real,
+# Entry a of each vector describes alternative a: its log weight, and the log
+# likelihood of the complete response under it.
+export define mixture[m : Nat](
+    log_weight : Real[Fin m], log_likelihood : Real[Fin m],
 ) : D.Result[Problem, Real] !{} =
-    case alternatives
-        D.Nil =>
-            let found <- Math.finite(denominator)
-            if found then
-                return D.Ok(numerator - denominator)
-            else
-                return D.Err(NoAlternatives)
-        D.Cons(alternative, tail) =>
-            let valid_weight <- log_term(alternative.log_weight)
-            let valid_likelihood <- log_term(alternative.log_likelihood)
-            if valid_weight && valid_likelihood then
-                let sum <- log_add(numerator, alternative.log_weight + alternative.log_likelihood)
-                let mass <- log_add(denominator, alternative.log_weight)
-                mixture_terms(tail, sum, mass)
-            else
-                return D.Err(InvalidParameters)
+    let bound <- Math.inf()
+    let invalid = sum(select(log_weight < bound && log_likelihood < bound, 0, 1))
+    if invalid > 0 then
+        return D.Err(InvalidParameters)
+    else
+        let normalizer = logsumexp(log_weight)
+        if normalizer > -bound then
+            return D.Ok(logsumexp(log_weight + log_likelihood) - normalizer)
+        else
+            return D.Err(NoAlternatives)
 ```
 
 ## Mixing over a response or over its samples
@@ -76,8 +59,7 @@ The two can differ considerably. Take two equally weighted alternatives that giv
 
 ```qvr
 define pooled() : Bool !{} =
-    let terms : D.List[Alternative] = D.Cons({log_weight = log(3.0), log_likelihood = log(0.2)}, D.Cons({log_weight = 0.0, log_likelihood = log(0.8)}, D.Nil))
-    let result <- mixture(terms)
+    let result <- mixture[2]([log(3.0), 0.0], [log(0.2), log(0.8)])
     case result
         D.Ok(value) =>
             return abs(exp(value) - 0.35) < 1e-12
@@ -88,8 +70,7 @@ test "mixture normalizes the weights on complete trajectories" [numbers=float64]
     expect pooled()
 
 define series_mixture(first : Real, second : Real) : D.Result[Problem, Real] !{} =
-    let terms : D.List[Alternative] = D.Cons({log_weight = 0.0, log_likelihood = first}, D.Cons({log_weight = 0.0, log_likelihood = second}, D.Nil))
-    mixture(terms)
+    mixture[2]([0.0, 0.0], [first, second])
 
 define complete_and_per_sample() : Bool !{} =
     let disagreeing <- series_mixture(log(0.9) + log(0.1), log(0.1) + log(0.9))
@@ -105,7 +86,8 @@ test "a mixture over complete series differs from a product of per-sample mixtur
     expect complete_and_per_sample()
 
 define empty_mixture() : Bool !{} =
-    let actual <- mixture(D.Nil)
+    let none = for a : Fin 0. 0.0
+    let actual <- mixture[0](none, none)
     case actual
         D.Err(NoAlternatives) =>
             return true
@@ -114,4 +96,55 @@ define empty_mixture() : Bool !{} =
 
 test "an empty mixture has no alternatives" [numbers=float64] =
     expect empty_mixture()
+```
+
+## Checks on the reported problems
+
+An invalid entry is reported even when the weights also exclude every alternative, and an excluded alternative may carry any valid log likelihood, including $-\infty$. When every alternative with positive weight assigns the response probability zero, the score is $-\infty$ and not a problem, since the parameters are valid and the response is merely impossible under them.
+
+```qvr
+define problem_of(result : D.Result[Problem, Real]) : Int !{} =
+    case result
+        D.Ok(_) =>
+            return 0
+        D.Err(InvalidParameters) =>
+            return 1
+        D.Err(InvalidObservation) =>
+            return 2
+        D.Err(NoAlternatives) =>
+            return 3
+
+define problem_order() : Bool !{} =
+    let infinity <- Math.inf()
+    let undefined <- Math.nan()
+    let excluded <- mixture[2]([-infinity, -infinity], [-1.0, 0.0])
+    let invalid_and_excluded <- mixture[2]([-infinity, -infinity], [-1.0, undefined])
+    let unbounded <- mixture[2]([0.0, 0.0], [-infinity, infinity])
+    let undefined_weight <- mixture[2]([0.0, undefined], [0.0, 0.0])
+    let impossible <- mixture[2]([0.0, 0.0], [-infinity, -infinity])
+    let unweighted <- mixture[2]([0.0, -infinity], [-1.0, -infinity])
+    let a <- problem_of(excluded)
+    let b <- problem_of(invalid_and_excluded)
+    let c <- problem_of(unbounded)
+    let d <- problem_of(undefined_weight)
+    case (impossible, unweighted)
+        (D.Ok(never), D.Ok(only)) =>
+            return a == 3 && b == 1 && c == 1 && d == 1 && never < -1e308 && abs(only + 1.0) < 1e-12
+        _ =>
+            return false
+
+test "invalid entries are reported before excluded weights, and impossible responses score minus infinity" [numbers=float64] =
+    expect problem_order()
+
+define shifted(shift : Real) : Real !{} =
+    let base <- mixture[2]([log(3.0), 0.0], [log(0.2), log(0.8)])
+    let moved <- mixture[2]([log(3.0) + shift, shift], [log(0.2), log(0.8)])
+    case (base, moved)
+        (D.Ok(a), D.Ok(b)) =>
+            return abs(a - b)
+        _ =>
+            return 1.0
+
+property "a common shift of the log weights leaves the mixture unchanged" [numbers=float64] forall (shift : Real in [-700, -3, 0, 1/2, 700]) =
+    expect shifted(shift) < 1e-12
 ```
