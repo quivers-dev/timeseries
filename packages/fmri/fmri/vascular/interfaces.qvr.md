@@ -69,3 +69,22 @@ export signature VascularModel
     define linearization(p : Parameters) : Linearization[Component] !{}
     define linearize(p : Parameters) : D.Result[VascularProblem, Linearization[Component]] !{}
 ```
+
+
+## Tests
+
+A baseline needs an extraction fraction and a resting blood volume strictly between zero and one.
+
+```qvr
+define baselines() : Bool !{} =
+    let typical : Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let saturated : Baseline = {extraction = 1.0, resting_volume = 0.04}
+    let bloodless : Baseline = {extraction = 0.4, resting_volume = 0.0}
+    let ok <- valid_baseline(typical)
+    let full <- valid_baseline(saturated)
+    let empty <- valid_baseline(bloodless)
+    return ok && not full && not empty
+
+test "a baseline needs fractions strictly between zero and one" =
+    expect baselines()
+```

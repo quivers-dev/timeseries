@@ -68,6 +68,51 @@ export module Windkessel : V.Balloon
         return {dynamics = dynamics, inflow = [1.0 / p.transit, extraction_slope / p.transit], volume = [1.0, 0.0], deoxy = [0.0, 1.0], metabolism = extraction_slope}
 ```
 
+## Tests
+
+At rest, with unit inflow, both rates are zero. The second test compares the Jacobian with central differences of the rates in volume, deoxyhemoglobin and inflow, and the metabolic slope with a difference of `observables`.
+
+```qvr
+define balloon_rest() : Bool !{} =
+    let p : Windkessel.Parameters = {transit = 2.0, stiffness = 0.32}
+    let b : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let x <- Windkessel.rest(p)
+    let rate <- Windkessel.rates(p, b, x, 1.0)
+    return sum(abs(rate)) < 1e-15
+
+define balloon_slopes() : Bool !{} =
+    let p : Windkessel.Parameters = {transit = 2.0, stiffness = 0.32}
+    let b : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let step = 1e-6
+    let m <- Windkessel.jacobian(p, b)
+    let more_volume : Real[Windkessel.Component] = [1.0 + step, 1.0]
+    let less_volume : Real[Windkessel.Component] = [1.0 - step, 1.0]
+    let more_deoxy : Real[Windkessel.Component] = [1.0, 1.0 + step]
+    let less_deoxy : Real[Windkessel.Component] = [1.0, 1.0 - step]
+    let rest <- Windkessel.rest(p)
+    let up_volume <- Windkessel.rates(p, b, more_volume, 1.0)
+    let down_volume <- Windkessel.rates(p, b, less_volume, 1.0)
+    let up_deoxy <- Windkessel.rates(p, b, more_deoxy, 1.0)
+    let down_deoxy <- Windkessel.rates(p, b, less_deoxy, 1.0)
+    let up_inflow <- Windkessel.rates(p, b, rest, 1.0 + step)
+    let down_inflow <- Windkessel.rates(p, b, rest, 1.0 - step)
+    let high <- Windkessel.observables(p, b, rest, 1.0 + step)
+    let low <- Windkessel.observables(p, b, rest, 1.0 - step)
+    let volume_direction : Real[Windkessel.Component] = [1.0, 0.0]
+    let deoxy_direction : Real[Windkessel.Component] = [0.0, 1.0]
+    let volume_error = sum(abs((up_volume - down_volume) / (2.0 * step) - matmul(m.dynamics, volume_direction)))
+    let deoxy_error = sum(abs((up_deoxy - down_deoxy) / (2.0 * step) - matmul(m.dynamics, deoxy_direction)))
+    let inflow_error = sum(abs((up_inflow - down_inflow) / (2.0 * step) - m.inflow))
+    let metabolism_error = abs((high.metabolism - low.metabolism) / (2.0 * step) - m.metabolism)
+    return volume_error < 1e-8 && deoxy_error < 1e-8 && inflow_error < 1e-8 && metabolism_error < 1e-8
+
+test "the balloon rests at unit inflow" [numbers=float64] =
+    expect balloon_rest()
+
+test "the balloon Jacobian matches central differences of its rates" [numbers=float64] =
+    expect balloon_slopes()
+```
+
 ## References
 
 - Buxton, R. B., Wong, E. C., & Frank, L. R. (1998). Dynamics of blood flow and oxygenation changes during brain activation: The balloon model. *Magnetic Resonance in Medicine*, 39(6), 855–864. [doi:10.1002/mrm.1910390602](https://doi.org/10.1002/mrm.1910390602)

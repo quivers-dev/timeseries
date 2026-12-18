@@ -28,6 +28,9 @@ The zero block reflects that the balloon does not affect the coupling. The gradi
 import std.data as D
 import std.math as Math
 import fmri.vascular.interfaces as V
+import fmri.vascular.coupling as Coupling
+import fmri.vascular.balloon as Balloon
+import fmri.vascular.readout as Readout
 
 export import fmri.vascular.interfaces
 
@@ -121,4 +124,35 @@ export module Compose(C : V.Coupling, B : V.Balloon, R : V.Readout)
             return D.Ok(result)
         else
             return D.Err(V.InvalidParameters)
+```
+
+## Tests
+
+The test assembles the flow-inducing coupling, the Windkessel balloon and the revised readout. Its linearization has no block from the balloon's state to the coupling's rates, the drive enters only the coupling, and the model rests at zero drive.
+
+```qvr
+module Assembled = Compose(Coupling.FlowInducing, Balloon.Windkessel, Readout.RevisedReadout)
+
+define block_structure() : Bool !{} =
+    let baseline : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let coupling : Coupling.FlowInducing.Parameters = {efficacy = 1.0, signal_decay = 1.54, feedback = 2.46}
+    let balloon : Balloon.Windkessel.Parameters = {transit = 0.98, stiffness = 0.33}
+    let readout : Readout.RevisedReadout.Parameters = {echo_time = 0.04, ratio = 1.0, relaxation_slope = 25.0, frequency_offset = 40.3}
+    let p : Assembled.Parameters = {baseline = baseline, coupling = coupling, balloon = balloon, readout = readout}
+    let m <- Assembled.linearization(p)
+    let rest <- Assembled.rest(p)
+    let rates <- Assembled.rates(p, rest, 0.0)
+    let on_coupled = case { coupled(_) => 1.0, venous(_) => 0.0 }
+    let coupled = for k : Assembled.Component. on_coupled(k)
+    let venous = 1.0 - coupled
+    let upper = sum(sum(abs(matmul(matmul(diag(coupled), m.dynamics), diag(venous)))))
+    let driven = sum(abs(m.drive * venous))
+    case rates
+        D.Ok(values) =>
+            return upper == 0.0 && driven == 0.0 && sum(abs(values)) < 1e-12
+        D.Err(_) =>
+            return false
+
+test "the balloon does not feed back on the coupling and the drive enters the coupling alone" [numbers=float64] =
+    expect block_structure()
 ```

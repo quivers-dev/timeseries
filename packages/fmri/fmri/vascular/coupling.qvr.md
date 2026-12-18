@@ -48,6 +48,33 @@ export module FlowInducing : V.Coupling
         return {dynamics = dynamics, drive = [p.efficacy, 0.0], inflow = [0.0, 1.0]}
 ```
 
+## Tests
+
+The rates are linear, so they equal their linearization at rest for every state and drive, which the property checks exactly on drawn rational values. Under a constant drive $u$ the state $(0,\ 1 + \epsilon \tau_f u)$ is stationary.
+
+```qvr
+define linear_rates(signal : Real, flow : Real, drive : Real) : Bool !{} =
+    let p : FlowInducing.Parameters = {efficacy = 0.5, signal_decay = 0.8, feedback = 2.5}
+    let state : Real[FlowInducing.Component] = [signal, flow]
+    let rest <- FlowInducing.rest(p)
+    let rate <- FlowInducing.rates(p, state, drive)
+    let m <- FlowInducing.jacobian(p)
+    let predicted = matmul(m.dynamics, state - rest) + drive * m.drive
+    return sum(abs(rate - predicted)) == 0.0
+
+property "the coupling rates equal their linearization at rest" [cases=60, seed=23] forall (signal : Real, flow : Real, drive : Real) =
+    expect linear_rates(signal, flow, drive)
+
+define steady_flow() : Bool !{} =
+    let p : FlowInducing.Parameters = {efficacy = 0.5, signal_decay = 0.8, feedback = 2.5}
+    let state : Real[FlowInducing.Component] = [0.0, 1.0 + 0.5 * 2.5 * 3.0]
+    let rate <- FlowInducing.rates(p, state, 3.0)
+    return sum(abs(rate)) == 0.0
+
+test "a constant drive holds flow at one plus efficacy times feedback times drive" =
+    expect steady_flow()
+```
+
 ## References
 
 - Friston, K. J., Mechelli, A., Turner, R., & Price, C. J. (2000). Nonlinear responses in fMRI: The balloon model, Volterra kernels, and other hemodynamics. *NeuroImage*, 12(4), 466–477. [doi:10.1006/nimg.2000.0630](https://doi.org/10.1006/nimg.2000.0630)

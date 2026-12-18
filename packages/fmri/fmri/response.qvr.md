@@ -195,6 +195,30 @@ export module Linearized(V : Vascular.VascularModel) : ResponseBasis
 
 ```
 
+## Tests
+
+At an integer shape the Erlang form is the regularized incomplete gamma function, so the property compares `erlang_cdf[3]` with `gammainc` at shape four over drawn lags, including negative ones. The double-gamma response is zero before its onset, and its integral approaches $1 - 1/r$ at long lags.
+
+```qvr
+define erlang_matches_gamma(lag : Real) : Bool !{} =
+    let closed <- erlang_cdf[3](lag)
+    let incomplete = select(lag > 0.0, gammainc(4.0, max(lag, 0.0)), 0.0)
+    return abs(closed - incomplete) <= 1e-12
+
+property "the Erlang form equals the incomplete gamma function at shape four" [numbers=float64, cases=60, seed=19] forall (lag : Real) =
+    expect erlang_matches_gamma(lag)
+
+define double_gamma_limits() : Bool !{} =
+    let p : GammaDifference.Parameters = {peak_delay = 6.0, undershoot_delay = 16.0, peak_dispersion = 1.0, undershoot_dispersion = 1.0, ratio = 6.0, onset = 0.5}
+    let before <- double_gamma(p, 0.25)
+    let at_onset <- double_gamma_integral(p, 0.5)
+    let total <- double_gamma_integral(p, 200.0)
+    return before == 0.0 && at_onset == 0.0 && abs(total - (1.0 - 1.0 / 6.0)) < 1e-12
+
+test "the double-gamma response starts at its onset and integrates to one minus the inverse ratio" [numbers=float64] =
+    expect double_gamma_limits()
+```
+
 ## References
 
 - Friston, K. J., Fletcher, P., Josephs, O., Holmes, A., Rugg, M. D., & Turner, R. (1998). Event-related fMRI: Characterizing differential responses. *NeuroImage*, 7(1), 30–40. [doi:10.1006/nimg.1997.0306](https://doi.org/10.1006/nimg.1997.0306)
