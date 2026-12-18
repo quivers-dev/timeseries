@@ -77,13 +77,16 @@ define stable_ar[p : Nat](coefficients : Real[Fin p]) : Bool !{} =
     let order = length(coefficients)
     let steps = for k : Fin p. k
     let start = (coefficients, true)
-    let final = fold(steps, start, state -> k -> lower_order(state[0], state[1], order - k))
+    let final <- fold(steps, start, state -> k -> lower_order(state[0], state[1], order - k))
     return final[1]
 
 define lower_order[p : Nat](coefficients : Real[Fin p], stable : Bool, current : Int) : (Real[Fin p]) * Bool !{} =
     let reflection = coefficients[current - 1]
-    let lowered = for j : Fin p. select(j < current - 1, (coefficients[j] + reflection * coefficients[select(current - 2 - j >= 0, current - 2 - j, 0)]) / (1.0 - reflection * reflection), 0.0)
-    return (lowered, stable && abs(reflection) < 1.0)
+    if stable && abs(reflection) < 1.0 then
+        let lowered = for j : Fin p. select(j < current - 1, (coefficients[j] + reflection * coefficients[select(current - 2 - j >= 0, current - 2 - j, 0)]) / (1.0 - reflection * reflection), 0.0)
+        return (lowered, true)
+    else
+        return (coefficients, false)
 
 define ar_filter[p : Nat](coefficients : Real[Fin p], scale : Real) : Filter !{} =
     let order = length(coefficients)
@@ -203,8 +206,8 @@ define validity(coefficients : Real[Fin 2]) : Bool !{} =
 define stationarity_examples() : Bool !{} =
     let explosive <- validity([0.5, 0.6])
     let oscillating <- validity([1.5, -0.6])
-    let unit <- validity([0.0, 1.0])
-    return not explosive && oscillating && not unit
+    let on_boundary <- validity([0.0, 1.0])
+    return not explosive && oscillating && not on_boundary
 
 test "stationarity is checked at every order" [numbers=float64] =
     expect stationarity_examples()
