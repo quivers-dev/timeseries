@@ -1,0 +1,14 @@
+---
+title: Checking clock coordinates
+description: A finite coordinate admits an ordinary timestamp. A logarithm at zero gives negative infinity, so it fails the coordinate check.
+---
+
+A finite coordinate admits an ordinary timestamp. A logarithm at zero gives negative infinity, so it fails the coordinate check.
+
+```qvr
+import clocks as C
+
+test "negative infinity is outside the clock domain" =
+    expect C.finite(0.0)
+    expect not C.finite(log(0.0))
+```

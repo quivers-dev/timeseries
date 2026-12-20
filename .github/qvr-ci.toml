@@ -12,3 +12,6 @@ description = "QVR packages for aligning, modeling, and scoring measurements thr
 [checks]
 workflow = "check.yml"
 systems = ["ubuntu-latest", "macos-15"]
+
+[source]
+packages = ["examples/duration_support"]

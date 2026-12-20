@@ -1,8 +1,11 @@
 [package]
 name = "population"
 version = "0.1.0"
-quivers = ">=0.90"
+quivers = ">=0.91"
 modules = ["population", "population.summary", "population.frequencies", "population.thresholds"]
+description = "Second-level models of how participants vary: precision-weighted summaries, model frequencies, and control of the false discovery rate."
+source = "src"
+examples = ["step_up"]
 
 [dependencies]
 observation = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/observation" }

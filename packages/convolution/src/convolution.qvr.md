@@ -1,0 +1,375 @@
+---
+title: "Lag bases"
+description: "Response kernels with their integrals for linear event models: the basis type and its check, piecewise linear and FIR kernels, Erlang densities, and composition."
+---
+
+The response to an event usually lasts longer than the event and overlaps the responses to its neighbors. Linear models of such responses describe the signal at time $t$ as a sum over events, each contributing according to the time that has passed since it occurred. The function from that *lag* to the contribution is a response kernel, and when its shape is unknown, it is estimated as a weighted sum of fixed kernels. This module defines such sets of kernels, which we refer to as *lag bases*.
+
+A lag basis with $K$ components consists of kernels $h_1, \ldots, h_K$, their integrals
+
+$$H_c(\ell) = \int_{-\infty}^{\ell} h_c(u)\,\mathrm{d}u,$$
+
+and bounds $[\ell_{\min}, \ell_{\max}]$ outside which every kernel is zero. The integrals are stored along with the kernels because the two describe different inputs. An event with amplitude $v$ at time $u$ contributes $v\,h_c(t - u)$ at time $t$, while an input held at $v$ over $[a, b)$ contributes
+
+$$\int_a^b v\,h_c(t - u)\,\mathrm{d}u = v\,\big[H_c(t - a) - H_c(t - b)\big].$$
+
+[`convolution.encode`](convolution/encode.qvr.md) computes both. All lags are in seconds.
+
+This module defines the basis type, piecewise linear and constant kernels, Erlang densities, and the operations that scale, delay, and stack bases. Smooth bases have modules of their own: [`convolution.fourier`](convolution/fourier.qvr.md) for harmonics with and without a taper, [`convolution.splines`](convolution/splines.qvr.md) for tabulated kernels and B-splines, and [`convolution.linear`](convolution/linear.qvr.md) for the responses of linear dynamical systems.
+
+## Constructing a basis
+
+`basis` builds a lag basis from a pair of functions and checks that they belong together. It requires $H_c(\ell_{\min}) = 0$, and at each of a list of checkpoints it compares the centered difference $[H_c(\ell + \epsilon) - H_c(\ell - \epsilon)]/2\epsilon$ with $h_c(\ell)$. The check is only as good as the checkpoints, so a kernel defined in pieces should have one in each. The upper bound may be infinite, as for a kernel with an exponential tail.
+
+```qvr
+import std.data as D
+import std.math as Math
+import timecourse as T
+
+export family Problem : Type deriving (Eq)
+    constructor TimeProblem : T.Problem -> Problem
+    constructor InvalidParameters : Problem
+    constructor NonFinite : Problem
+    constructor Unreproducible : Problem
+
+export family Kernel : Type = Real -> Real !{}
+
+export family Basis[K : Nat] : Type = {values : Real -> Real[Fin K] !{}, integrals : Real -> Real[Fin K] !{}, low : Real, high : Real}
+
+define within_error[K : Nat](residual : Real[Fin K], tolerance : Real) : Bool !{} =
+    fold(residual, true, valid -> error -> valid && abs(error) <= tolerance)
+
+define check_derivative[K : Nat](candidate : Basis[K], lag : Real, tolerance : Real) : Bool !{} =
+    if lag > candidate.low && lag < candidate.high then
+        let step = min(0.00001, 0.25 * min(lag - candidate.low, candidate.high - lag))
+        let before <- candidate.integrals(lag - step)
+        let after <- candidate.integrals(lag + step)
+        let value <- candidate.values(lag)
+        within_error[K]((after - before) / (2.0 * step) - value, tolerance)
+    else
+        return false
+
+# Whether every entry is a finite number.
+export define finite_array[m : Nat](values : Real[Fin m]) : Bool !{} =
+    let bound <- Math.inf()
+    fold(values, true, valid -> value -> valid && value < bound && value > -bound)
+
+export define basis[K : Nat, m : Nat](
+    values : Real -> Real[Fin K] !{}, integrals : Real -> Real[Fin K] !{}, low : Real, high : Real,
+    checkpoints : Real[Fin m], tolerance : Real,
+) : D.Result[Problem, Basis[K]] !{} =
+    let low_ok <- Math.finite(low)
+    let tolerance_ok <- Math.finite(tolerance)
+    if low_ok && high > low && tolerance_ok && tolerance >= 0.0 then
+        let candidate : Basis[K] = {values = values, integrals = integrals, low = low, high = high}
+        let at_low <- integrals(low)
+        let anchored <- within_error[K](at_low, tolerance)
+        let checked <- traverse(checkpoints, lag -> check_derivative(candidate, lag, tolerance))
+        let good <- fold(checked, anchored, valid -> one -> valid && one)
+        if good then
+            return D.Ok(candidate)
+        else
+            return D.Err(InvalidParameters)
+    else
+        return D.Err(InvalidParameters)
+```
+
+## Triangles, boxes, and evenly spaced bases
+
+The simplest kernels are piecewise linear or constant. A triangle with peak $p$ and end $e$ is
+
+$$h(\ell) = \max\!\left(0,\ \min\!\left(\frac{\ell}{p},\ \frac{e - \ell}{e - p}\right)\right),$$
+
+whose integral reaches $e/2$. A box on $[a, b)$ is one inside the interval and zero outside it, and its integral is $\min(b, \max(a, \ell)) - a$.
+
+Two bases are built from copies of these at even spacing. `tents` places triangles of half-width $w$ at $\ell_0, \ell_0 + w, \ldots$, so that weighted sums of them interpolate linearly between the weights. `fir` places adjacent boxes, so that each weight is the response within one bin of lags. The second is the finite impulse response basis, which makes no assumption about shape beyond the width of the bins.
+
+```qvr
+export define triangle_value(peak : Real, end : Real, lag : Real) : Real !{} =
+    return max(0.0, min(lag / peak, (end - lag) / (end - peak)))
+
+define triangle_integral(peak : Real, end : Real, lag : Real) : Real !{} =
+    let t = min(end, max(0.0, lag))
+    let rise = min(t, peak)
+    let fall = max(0.0, t - peak)
+    return 0.5 * rise * rise / peak + fall * (1.0 - 0.5 * fall / (end - peak))
+
+export define triangle(peak : Real, end : Real) : D.Result[Problem, Basis[1]] !{} =
+    let end_ok <- Math.finite(end)
+    if end_ok && peak > 0.0 && peak < end then
+        return D.Ok({values = values, integrals = integrals, low = 0.0, high = end})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin 1] !{} =
+        let at <- triangle_value(peak, end, lag)
+        return [at]
+    define integrals(lag : Real) : Real[Fin 1] !{} =
+        let at <- triangle_integral(peak, end, lag)
+        return [at]
+
+export define box_value(low : Real, high : Real, lag : Real) : Real !{} =
+    return select(lag >= low && lag < high, 1.0, 0.0)
+
+define box_integral(low : Real, high : Real, lag : Real) : Real !{} =
+    return min(high, max(low, lag)) - low
+
+export define box(low : Real, high : Real) : D.Result[Problem, Basis[1]] !{} =
+    let low_ok <- Math.finite(low)
+    let high_ok <- Math.finite(high)
+    if low_ok && high_ok && high > low then
+        return D.Ok({values = values, integrals = integrals, low = low, high = high})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin 1] !{} =
+        let at <- box_value(low, high, lag)
+        return [at]
+    define integrals(lag : Real) : Real[Fin 1] !{} =
+        let at <- box_integral(low, high, lag)
+        return [at]
+
+export define tents_value[K : Nat](first : Real, spacing : Real, lag : Real) : Real[Fin K] !{} =
+    return for k : Fin K. max(0.0, 1.0 - abs(lag - (first + real(k) * spacing)) / spacing)
+
+export define tents[K : Nat](first : Real, spacing : Real) : D.Result[Problem, Basis[K]] !{} =
+    let indices = for k : Fin K. k
+    let count = length(indices)
+    let upper = first + real(count) * spacing
+    let lower = first - spacing
+    let lower_ok <- Math.finite(lower)
+    let upper_ok <- Math.finite(upper)
+    if lower_ok && upper_ok && spacing > 0.0 && count > 0 then
+        return D.Ok({values = values, integrals = integrals, low = lower, high = upper})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin K] !{} =
+        tents_value[K](first, spacing, lag)
+    define integrals(lag : Real) : Real[Fin K] !{} =
+        let indices = for k : Fin K. k
+        traverse(indices, k -> triangle_integral(spacing, 2.0 * spacing, lag - first + (1.0 - real(k)) * spacing))
+
+export define fir_value[K : Nat](start : Real, width : Real, lag : Real) : Real[Fin K] !{} =
+    let indices = for k : Fin K. k
+    traverse(indices, k -> box_value(start + real(k) * width, start + real(k + 1) * width, lag))
+
+export define fir[K : Nat](start : Real, width : Real) : D.Result[Problem, Basis[K]] !{} =
+    let indices = for k : Fin K. k
+    let count = length(indices)
+    let upper = start + real(count) * width
+    let low_ok <- Math.finite(start)
+    let high_ok <- Math.finite(upper)
+    if low_ok && high_ok && width > 0.0 && count > 0 then
+        return D.Ok({values = values, integrals = integrals, low = start, high = upper})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin K] !{} =
+        fir_value[K](start, width, lag)
+    define integrals(lag : Real) : Real[Fin K] !{} =
+        let indices = for k : Fin K. k
+        traverse(indices, k -> box_integral(start + real(k) * width, start + real(k + 1) * width, lag))
+```
+
+## Causal densities and composition
+
+A gamma density rises from zero and decays with an exponential tail, a common shape for a response that is delayed and spread out. `erlang` gives the density with integer shape $k$ and scale $\theta$,
+
+$$h(\ell) = \frac{\ell^{k-1} e^{-\ell/\theta}}{\theta^k\,(k-1)!}, \qquad H(\ell) = P(k, \ell/\theta), \qquad \ell \geq 0,$$
+
+where $P$ is the [regularized incomplete gamma function](https://en.wikipedia.org/wiki/Incomplete_gamma_function). It is the density of the sum of $k$ independent exponential delays with mean $\theta$.
+
+Three operations build new bases from old ones. `scaled` multiplies the kernels and integrals by a constant, `delayed` shifts them along the lag axis, and `stack` combines a basis with $A$ components and one with $B$ into one with $A + B$, in that order.
+
+```qvr
+export define erlang_value(shape : Int, scale : Real, lag : Real) : Real !{} =
+    if lag > 0.0 then
+        let x = lag / scale
+        return exp(real(shape - 1) * log(x) - x - lgamma(real(shape))) / scale
+    else
+        return select(lag == 0.0 && shape == 1, 1.0 / scale, 0.0)
+
+export define erlang(shape : Int, scale : Real) : D.Result[Problem, Basis[1]] !{} =
+    let scale_ok <- Math.finite(scale)
+    if scale_ok && scale > 0.0 && shape > 0 then
+        let high <- Math.inf()
+        return D.Ok({values = values, integrals = integrals, low = 0.0, high = high})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin 1] !{} =
+        let at <- erlang_value(shape, scale, lag)
+        return [at]
+    define integrals(lag : Real) : Real[Fin 1] !{} =
+        return [gammainc(real(shape), max(0.0, lag / scale))]
+
+define stacked_component[A : Nat, B : Nat](left : Real[Fin A], right : Real[Fin B], component : Int) : Real !{} =
+    let boundary = length(left)
+    if component < boundary then
+        return left[component]
+    else
+        return right[component - boundary]
+
+define stacked_row[A : Nat, B : Nat](left : Real[Fin A], right : Real[Fin B]) : Real[Fin nat_add(A, B)] !{} =
+    let indices = for k : Fin nat_add(A, B). k
+    traverse(indices, k -> stacked_component(left, right, k))
+
+export define stack[A : Nat, B : Nat](left : Basis[A], right : Basis[B]) : Basis[nat_add(A, B)] !{} =
+    return {values = values, integrals = integrals, low = min(left.low, right.low), high = max(left.high, right.high)}
+where
+    define values(lag : Real) : Real[Fin nat_add(A, B)] !{} =
+        let a <- left.values(lag)
+        let b <- right.values(lag)
+        stacked_row[A, B](a, b)
+    define integrals(lag : Real) : Real[Fin nat_add(A, B)] !{} =
+        let a <- left.integrals(lag)
+        let b <- right.integrals(lag)
+        stacked_row[A, B](a, b)
+
+export define scaled[K : Nat](source : Basis[K], scale : Real) : D.Result[Problem, Basis[K]] !{} =
+    let valid <- Math.finite(scale)
+    if valid then
+        return D.Ok({values = values, integrals = integrals, low = source.low, high = source.high})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin K] !{} =
+        let at <- source.values(lag)
+        return scale * at
+    define integrals(lag : Real) : Real[Fin K] !{} =
+        let at <- source.integrals(lag)
+        return scale * at
+
+export define delayed[K : Nat](source : Basis[K], shift : Real) : D.Result[Problem, Basis[K]] !{} =
+    let valid <- Math.finite(shift)
+    let lower = source.low + shift
+    let low_ok <- Math.finite(lower)
+    let upper = source.high + shift
+    if valid && low_ok && upper > lower then
+        return D.Ok({values = values, integrals = integrals, low = lower, high = upper})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin K] !{} =
+        source.values(lag - shift)
+    define integrals(lag : Real) : Real[Fin K] !{} =
+        source.integrals(lag - shift)
+```
+
+## Tests
+
+The tests compare the bases with values that can be worked out by hand. The triangle's integral is half the length of its support, adjacent tents sum to one between their peaks, and the Erlang integral of shape 2 at one scale is $1 - 2/e$. The derivative test passes five of the bases back through `basis`, with checkpoints that avoid the jumps of the boxes.
+
+```qvr
+define derivatives[K : Nat](made : D.Result[Problem, Basis[K]], checkpoints : Real[Fin 5]) : Bool !{} =
+    case made
+        D.Err(_) =>
+            return false
+        D.Ok(constructed) =>
+            let checked <- basis[K, 5](constructed.values, constructed.integrals, constructed.low, constructed.high, checkpoints, 1e-6)
+            case checked
+                D.Ok(_) =>
+                    return true
+                D.Err(_) =>
+                    return false
+
+define triangle_example() : Bool !{} =
+    let made <- triangle(0.5, 1.0)
+    case made
+        D.Err(_) =>
+            return false
+        D.Ok(b) =>
+            let peak <- b.values(0.5)
+            let before <- b.values(-0.1)
+            let after <- b.values(1.1)
+            let area <- b.integrals(1.0)
+            return peak[0] == 1.0 && before[0] == 0.0 && after[0] == 0.0 && area[0] == 0.5
+
+define tent_example() : Bool !{} =
+    let made <- tents[7](0.1, 0.1)
+    case made
+        D.Err(_) =>
+            return false
+        D.Ok(b) =>
+            let values <- b.values(0.35)
+            return abs(values[2] + values[3] - 1.0) < 1e-12 && abs(sum(values) - 1.0) < 1e-12
+
+define erlang_example() : Bool !{} =
+    let gamma <- erlang(2, 1.0)
+    case gamma
+        D.Ok(g) =>
+            let cumulative <- g.integrals(1.0)
+            return abs(cumulative[0] - 0.26424111765711533) < 1e-12
+        D.Err(_) =>
+            return false
+
+define all_derivatives() : Bool !{} =
+    let triangle_basis <- triangle(0.5, 1.0)
+    let box_basis <- box(0.0, 1.0)
+    let tent_basis <- tents[7](0.1, 0.1)
+    let fir_basis <- fir[3](0.0, 1.0)
+    let gamma_basis <- erlang(2, 1.0)
+    let checkpoints = [0.11, 0.23, 0.36, 0.61, 0.83]
+    let triangular <- derivatives[1](triangle_basis, checkpoints)
+    let rectangular <- derivatives[1](box_basis, checkpoints)
+    let tents_ok <- derivatives[7](tent_basis, [0.05, 0.15, 0.25, 0.35, 0.45])
+    let fir_ok <- derivatives[3](fir_basis, [0.15, 0.45, 1.25, 1.75, 2.5])
+    let gamma_ok <- derivatives[1](gamma_basis, checkpoints)
+    return triangular && rectangular && tents_ok && fir_ok && gamma_ok
+
+define composed_example() : Bool !{} =
+    let pulse <- triangle(0.5, 1.0)
+    let taps <- fir[2](0.0, 1.0)
+    case (pulse, taps)
+        (D.Ok(p), D.Ok(t)) =>
+            let shifted <- delayed[2](t, 0.5)
+            let enlarged <- scaled[1](p, 3.0)
+            case (shifted, enlarged)
+                (D.Ok(d), D.Ok(s)) =>
+                    let combined <- stack[1, 2](s, d)
+                    let values <- combined.values(0.5)
+                    let areas <- combined.integrals(1.75)
+                    return combined.low == 0.0 && combined.high == 2.5 && values[0] == 3.0 && values[1] == 1.0 && values[2] == 0.0 && areas[0] == 1.5 && areas[1] == 1.0 && areas[2] == 0.25
+                _ =>
+                    return false
+        _ =>
+            return false
+
+define finite_arrays() : Bool !{} =
+    let infinity <- Math.inf()
+    let nan <- Math.nan()
+    let empty = for j : Fin 0. 0.0
+    let empty_ok <- finite_array[0](empty)
+    let large_ok <- finite_array[3]([1e308, -1e308, -0.0])
+    let infinite <- finite_array[2]([0.0, infinity])
+    let undefined <- finite_array[2]([nan, 0.0])
+    return empty_ok && large_ok && not infinite && not undefined
+
+test "the triangle has a unit peak and the integral of its support" [numbers=float64] =
+    expect triangle_example()
+
+test "neighboring tents sum to one between their peaks" [numbers=float64] =
+    expect tent_example()
+
+test "the Erlang integral matches the incomplete gamma function" [numbers=float64] =
+    expect erlang_example()
+
+test "the piecewise linear, FIR, and Erlang integrals differentiate to their kernels" [numbers=float64] =
+    expect all_derivatives()
+
+test "stacking retains scaled and delayed kernel components in order" [numbers=float64] =
+    expect composed_example()
+
+test "finite arrays exclude infinite and undefined entries" [numbers=float64] =
+    expect finite_arrays()
+```
+
+## Package references
+
+- de Boor, C. (1972). On calculating with B-splines. *Journal of Approximation Theory*, 6(1), 50–62. [doi:10.1016/0021-9045(72)90080-9](https://doi.org/10.1016/0021-9045(72)90080-9)
+  Cited in [`convolution.splines`](convolution/splines.qvr.md).
+- Shain, C., & Schuler, W. (2021). Continuous-time deconvolutional regression for psycholinguistic modeling. *Cognition*, 215, 104735. [doi:10.1016/j.cognition.2021.104735](https://doi.org/10.1016/j.cognition.2021.104735)
+  Cited in [`convolution.encode`](convolution/encode.qvr.md).
+- Van Loan, C. F. (1978). Computing integrals involving the matrix exponential. *IEEE Transactions on Automatic Control*, 23(3), 395–404. [doi:10.1109/TAC.1978.1101743](https://doi.org/10.1109/TAC.1978.1101743)
+  Cited in [`convolution.linear`](convolution/linear.qvr.md).

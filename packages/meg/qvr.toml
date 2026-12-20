@@ -1,8 +1,11 @@
 [package]
 name = "meg"
 version = "0.1.0"
-quivers = ">=0.90"
+quivers = ">=0.91"
 modules = ["meg", "meg.coils", "meg.forward", "meg.sss"]
+description = "Re-exports coil responses, magnetic lead fields, signal-space separation, and the measurement model that MEG shares with EEG."
+source = "src"
+examples = ["coil_response"]
 
 [dependencies]
 electrophysiology = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/electrophysiology" }

@@ -1,18 +1,11 @@
 [package]
 name = "timecourse"
 version = "0.2.0"
-quivers = ">=0.90"
-modules = [
-    "timecourse",
-    "timecourse.alignment",
-    "timecourse.conversion",
-    "timecourse.epochs",
-    "timecourse.intervals",
-    "timecourse.layers",
-    "timecourse.reconstruction",
-    "timecourse.series",
-    "timecourse.sessions",
-]
+quivers = ">=0.91"
+modules = ["timecourse", "timecourse.alignment", "timecourse.conversion", "timecourse.epochs", "timecourse.intervals", "timecourse.layers", "timecourse.reconstruction", "timecourse.series", "timecourse.sessions"]
+description = "Timed streams whose type records point, interval, or sampled support, with evidence cuts that keep predictors from anticipating their input."
+source = "src"
+examples = ["touching_intervals"]
 
 [dependencies]
 clocks = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/clocks" }

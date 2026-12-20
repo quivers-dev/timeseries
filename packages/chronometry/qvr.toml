@@ -1,11 +1,11 @@
 [package]
 name = "chronometry"
 version = "0.1.0"
-quivers = ">=0.90"
-modules = [
-    "chronometry", "chronometry.events", "chronometry.laws", "chronometry.choice",
-    "chronometry.races", "chronometry.composition",
-]
+quivers = ">=0.91"
+modules = ["chronometry", "chronometry.events", "chronometry.laws", "chronometry.choice", "chronometry.races", "chronometry.composition"]
+description = "Defines records of exact, censored, and missing response latencies, their censoring codes, and the interface every latency law implements."
+source = "src"
+examples = ["duration_support"]
 
 [dependencies]
 observation = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/observation" }

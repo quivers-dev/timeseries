@@ -1,8 +1,11 @@
 [package]
 name = "eeg"
 version = "0.1.0"
-quivers = ">=0.90"
+quivers = ">=0.91"
 modules = ["eeg", "eeg.forward", "eeg.montage", "eeg.reference"]
+description = "Re-exports electrode forward operators, spherical spline montages, and the measurement model that EEG shares with magnetic recordings."
+source = "src"
+examples = ["average_reference"]
 
 [dependencies]
 electrophysiology = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/electrophysiology" }
