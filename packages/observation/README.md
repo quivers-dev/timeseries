@@ -18,7 +18,7 @@ qvr add observation
 | Module | Provides | Mathematical content |
 |---|---|---|
 | [`observation`](observation.qvr.md) | `mixture`, `Problem` | normalized mixtures of whole responses, $\log p(y) = \log \sum_a e^{\omega_a + \ell_a} - \log \sum_a e^{\omega_a}$ |
-| [`observation.series`](observation/series.qvr.md) | `gaussian_ar1`, `gaussian_iid`, `gaussian_ar1_log_scores`, `Iid`, `Ar1`, `Student`, `SeriesNoise`, `Innovations` | stationary AR(1) noise scored by one-step prediction with missing samples and segment restarts; Student innovations |
+| [`observation.series`](observation/series.qvr.md) | `gaussian_ar1`, `gaussian_iid`, `gaussian_ar1_log_scores`, `Iid`, `Ar1`, `Student`, `SeriesNoise`, `ConditionalSeriesNoise`, `Innovations` | Gaussian marginal and conditional densities with missing samples and segment restarts, and masked densities with Student innovations |
 | [`observation.series.arma`](observation/series/arma.qvr.md) | `Ar`, `Arma11` | stationary AR(p) and ARMA(1,1) noise scored by a Kalman filter over a companion state |
 
 ## Related packages

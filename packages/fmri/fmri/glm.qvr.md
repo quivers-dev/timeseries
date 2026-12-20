@@ -1,9 +1,9 @@
 ---
 title: "Regression on recorded volumes"
-description: "Linear, separable, and multi-echo means for the fMRI general linear model, scored under any series noise model, including held-out volumes."
+description: "Regression means and masked likelihoods for recorded volumes, with conditional prediction under noise models that provide it."
 ---
 
-In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module gives the mean of such a model and scores recorded volumes under any [series noise model](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series.qvr.md).
+In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module computes regression means and scores recorded volumes under a [series noise model](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series.qvr.md).
 
 ## Means
 
@@ -46,15 +46,24 @@ export define echoes[n : Nat, e : Nat](
 
 `Series` combines a mean with a noise model. `log_density` scores the volumes marked by `observed`, and `first` marks those that begin a run, where the noise starts anew.
 
-A model can be evaluated by how well it predicts volumes that were not used to fit it. Because the noise is correlated, the volumes nearby are informative about them even when the mean is known. Let $C$ be the set of volumes that the prediction may use and $H$ the held-out set. `held_out_score` gives the mean log predictive density
+Held-out volumes can be scored conditional on measurements at nearby volumes, which are informative when the noise is correlated. Let $C$ be the conditioning set and $H$ the held-out set. For a module with the `ConditionalSeriesNoise` capability, `ConditionalSeries.held_out_score` returns $\log p(y_H \mid y_C, \mu)/|H|$. When the masked likelihoods are marginals of one joint law, this is
 
 $$
-\frac{\log p(y_{C\cup H}\mid\mu)-\log p(y_C\mid\mu)}{|H|} = \frac{\log p(y_H \mid y_C, \mu)}{|H|}.
+\frac{\log p(y_{C\cup H}\mid\mu)-\log p(y_C\mid\mu)}{|H|}.
 $$
 
-With $C$ empty, the held-out volumes are scored jointly from the mean alone. If the score is meant to evaluate prediction of the future, $C$ should contain only volumes that precede $H$.
+With $C$ empty, the held-out volumes are scored jointly from the mean alone. For a prediction of future volumes, choose $C$ to precede $H$.
 
 ```qvr
+define observed_residuals[n : Nat](residual : Real[Fin n], observed : Bool[Fin n]) : D.Result[O.Problem, Real[Fin n]] !{} =
+    let present = select(observed, residual, 0.0)
+    let bound <- Math.inf()
+    let invalid = sum over i : Fin n. select(abs(present[i]) < bound, 0.0, 1.0)
+    if invalid == 0.0 then
+        return D.Ok(present)
+    else
+        return D.Err(O.InvalidObservation)
+
 export module Series(Noise : S.SeriesNoise)
     export define log_density[n : Nat](
         p : Noise.Parameters, response : Real[Fin n], mean : Real[Fin n],
@@ -62,10 +71,17 @@ export module Series(Noise : S.SeriesNoise)
     ) : D.Result[O.Problem, Real] !{} =
         let valid <- Noise.valid(p)
         if valid then
-            evaluate[n](p, response - mean, observed, first)
+            let residual <- observed_residuals[n](response - mean, observed)
+            case residual
+                D.Ok(present) =>
+                    let score <- Noise.log_density[n](p, present, observed, first)
+                    return D.Ok(score)
+                D.Err(problem) =>
+                    return D.Err(problem)
         else
             return D.Err(O.InvalidParameters)
 
+export module ConditionalSeries(Noise : S.ConditionalSeriesNoise)
     export define held_out_score[n : Nat](
         p : Noise.Parameters, response : Real[Fin n], mean : Real[Fin n],
         conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n],
@@ -79,32 +95,18 @@ export module Series(Noise : S.SeriesNoise)
             if count == 0.0 || overlap > 0.0 then
                 return D.Err(O.InvalidObservation)
             else
-                let residual = response - mean
                 let together = for i : Fin n. conditioning[i] || held_out[i]
-                let joint <- evaluate[n](p, residual, together, first)
-                let given <- evaluate[n](p, residual, conditioning, first)
-                case (joint, given)
-                    (D.Ok(a), D.Ok(b)) =>
-                        let score = (a - b) / count
+                let residual <- observed_residuals[n](response - mean, together)
+                case residual
+                    D.Ok(present) =>
+                        let joint <- Noise.conditional_log_density[n](p, present, conditioning, held_out, first)
+                        let score = joint / count
                         if score == score then
                             return D.Ok(score)
                         else
                             return D.Err(O.InvalidObservation)
-                    _ =>
-                        return D.Err(O.InvalidObservation)
-
-    define evaluate[n : Nat](
-        p : Noise.Parameters, residual : Real[Fin n],
-        observed : Bool[Fin n], first : Bool[Fin n],
-    ) : D.Result[O.Problem, Real] !{} =
-        let present = select(observed, residual, 0.0)
-        let bound <- Math.inf()
-        let invalid = sum over i : Fin n. select(abs(present[i]) < bound, 0.0, 1.0)
-        if invalid == 0.0 then
-            let score <- Noise.log_density[n](p, present, observed, first)
-            return D.Ok(score)
-        else
-            return D.Err(O.InvalidObservation)
+                    D.Err(problem) =>
+                        return D.Err(problem)
 ```
 
 ## Examples
@@ -112,8 +114,10 @@ export module Series(Noise : S.SeriesNoise)
 The first test applies the three mean functions to a small design. In the second, the noise is AR(1) with coefficient $1/2$ and unit innovation variance, and the middle of three volumes is neither used nor scored. Given a first residual of $2$, the third has mean $2/4 = 1/2$ and variance $1 + 1/4$.
 
 ```qvr
-module Independent = Series(S.Iid)
-module Correlated = Series(S.Ar1)
+module Independent = ConditionalSeries(S.Iid)
+module Correlated = ConditionalSeries(S.Ar1)
+module StudentAr = S.Student(S.Ar1)
+module StudentRegression = Series(StudentAr)
 
 define mean_example() : Bool !{} =
     let design : Real[Fin 2, Fin 2] = [[1.0, 0.0], [0.0, 1.0]]
@@ -146,4 +150,16 @@ test "a normalized response basis gives the linear mean and maps it to echoes" [
 
 test "the conditional volume score accounts for an unrecorded intermediate volume" [numbers=float64] =
     expect conditional_example()
+
+define student_mask() : Bool !{} =
+    let p : StudentAr.Parameters = {base = {innovation_sd = 1.0, rho = 0.8}, df = 1.0}
+    let score <- StudentRegression.log_density[2](p, [2.0, 0.0], [0.0, 0.0], [false, true], [true, false])
+    case score
+        D.Ok(value) =>
+            return abs(exp(value) - 3.0 / (5.0 * 3.141592653589793)) < 1e-12
+        D.Err(_) =>
+            return false
+
+test "Student regression retains its likelihood for a fixed observation mask" [numbers=float64] =
+    expect student_mask()
 ```

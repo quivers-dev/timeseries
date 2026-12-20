@@ -20,7 +20,7 @@ qvr add fmri
 | [`fmri`](fmri.qvr.md) | re-exports `acquisition`, `glm`, `response`, `vascular` | |
 | [`fmri.acquisition`](fmri/acquisition.qvr.md) | `Acquisition`, `volume_times`, `unit_times`, `microtime_grid` | measurement times $t_0 + j T_R + \delta_u$ |
 | [`fmri.response`](fmri/response.qvr.md) | `GammaDifference`, `GammaPerturbations`, `Linearized` | response functions with closed-form integrals |
-| [`fmri.glm`](fmri/glm.qvr.md) | `linear`, `separable`, `echoes`, `Series` | regression means; predictive scores of held-out volumes |
+| [`fmri.glm`](fmri/glm.qvr.md) | `linear`, `separable`, `echoes`, `Series`, `ConditionalSeries` | regression means, masked likelihoods, and conditional scores of held-out volumes |
 | [`fmri.design`](fmri/design.qvr.md) | `normalize`, `orthogonalize`, `single_trial`, `ppi_columns`, `efficiency` | design columns; efficiency $1/c^{\mathsf T}(X^{\mathsf T}V^{-1}X)^{-1}c$ |
 | [`fmri.nuisance`](fmri/nuisance.qvr.md) | `cosine`, `motion_twenty_four`, `spikes`, `cardiac_phase` | discrete cosine drift; motion expansions |
 | [`fmri.noise`](fmri/noise.qvr.md) | `ArPlusWhite`, `whitening` | autoregressive plus white noise as an ARMA(1,1) process |

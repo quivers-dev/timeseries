@@ -3,7 +3,7 @@ title: "Higher-order and moving-average noise"
 description: "Log densities of residual series under stationary AR(p) and ARMA(1,1) noise, scored by a Kalman filter over a companion state that allows missing samples and segment restarts."
 ---
 
-The first-order model of [`observation.series`](../series.qvr.md) predicts each residual from the last one. This module gives noise models whose prediction needs more of the past, and it implements the `SeriesNoise` and `Innovations` interfaces of that module for them, so that a regression and the Student innovations of [`observation.series`](../series.qvr.md) work with them unchanged.
+The first-order model of [`observation.series`](../series.qvr.md) predicts each residual from the last one. This module gives noise models whose prediction needs more of the past. For each Gaussian model, the scores for different masks are marginals of the same joint law. The `ConditionalSeriesNoise` interface thus permits prediction across missing volumes, while the `Innovations` interface provides the prediction errors and scales used in the Student model.
 
 In an autoregression of order $p$, the residual depends on the last $p$ residuals,
 
@@ -123,6 +123,12 @@ export module Ar
     export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
         score_innovations[n](p, residual, observed, first, S.gaussian_innovation)
 
+    export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+        S.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
+    where
+        define marginal(values : Real[Fin n], mask : Bool[Fin n]) : Real !{} =
+            log_density[n](p, values, mask, first)
+
     export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
         case p
             D.Some(filter) =>
@@ -146,6 +152,12 @@ export module Arma11
     export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
         score_innovations[n](p, residual, observed, first, S.gaussian_innovation)
 
+    export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+        S.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
+    where
+        define marginal(values : Real[Fin n], mask : Bool[Fin n]) : Real !{} =
+            log_density[n](p, values, mask, first)
+
     export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
         let variance = p.innovation_sd * p.innovation_sd
         let marginal = variance * (1.0 + 2.0 * p.ar * p.ma + p.ma * p.ma) / (1.0 - p.ar * p.ar)
@@ -158,7 +170,7 @@ export module Arma11
 
 ## Tests
 
-With one coefficient, the companion filter reproduces the AR(1) scores of [`observation.series`](../series.qvr.md), and so does the ARMA(1,1) filter with $\theta = 0$. AR(2) with coefficients $(1/2, 1/5)$ has stationary variance $1/0.585$ and lag-one autocorrelation $0.625$, and ARMA(1,1) with $\phi = 1/2$ and $\theta = 1/4$ has stationary variance $1.75$ and lag-one autocovariance $1.125$.
+With one coefficient, the companion filter reproduces the AR(1) scores of [`observation.series`](../series.qvr.md), and so does the ARMA(1,1) filter with $\theta = 0$. AR(2) with coefficients $(1/2, 1/5)$ has stationary variance $1/0.585$ and lag-one autocorrelation $0.625$, and ARMA(1,1) with $\phi = 1/2$ and $\theta = 1/4$ has stationary variance $1.75$ and lag-one autocovariance $1.125$. These values determine the lag-two covariances, so the conditional test scores the first residual given only the third and compares with the bivariate Gaussian formula.
 
 ```qvr
 define score[n : Nat](module E : S.SeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
@@ -194,6 +206,24 @@ define stationary_examples() : Bool !{} =
 
 test "AR two and ARMA one-one start from their stationary autocovariances" [numbers=float64] =
     expect stationary_examples()
+
+define conditional_score(module E : S.ConditionalSeriesNoise, p : E.Parameters) : Real !{} =
+    E.conditional_log_density[3](p, [2.0, 5.0, 0.5], [false, false, true], [true, false, false], [true, false, false])
+
+define backward_prediction() : Bool !{} =
+    let ar <- Ar.parameters[2](1.0, [0.5, 0.2])
+    let arma : Arma11.Parameters = {innovation_sd = 1.0, ar = 0.5, ma = 0.25}
+    let ar_score <- conditional_score(Ar, ar)
+    let arma_score <- conditional_score(Arma11, arma)
+    let ar_variance = 1.0 / 0.585
+    let ar_correlation = 0.5 * 0.625 + 0.2
+    let arma_covariance = 0.5 * 1.125
+    let ar_expected <- S.normal(2.0, 0.5 * ar_correlation, sqrt(ar_variance * (1.0 - ar_correlation * ar_correlation)))
+    let arma_expected <- S.normal(2.0, 0.5 * arma_covariance / 1.75, sqrt(1.75 - arma_covariance * arma_covariance / 1.75))
+    return abs(ar_score - ar_expected) < 1e-12 && abs(arma_score - arma_expected) < 1e-12
+
+test "higher-order Gaussian scores condition on a later observation across a gap" [numbers=float64] =
+    expect backward_prediction()
 ```
 
 The stationarity check must reach the lowest order. The AR(2) coefficients $(1/2, 3/5)$ have reflection coefficient $3/5$ at order two, but lowering gives $1.25$ at order one, so $\phi_1 + \phi_2 > 1$ is detected there. The coefficients $(3/2, -3/5)$ give $-3/5$ and then $0.9375$, a stationary process, and a reflection coefficient of one at the top order is refused at once.

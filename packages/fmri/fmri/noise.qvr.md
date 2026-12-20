@@ -23,13 +23,13 @@ and is uncorrelated at longer lags. It is thus a first-order moving average, and
 
 $$v = \frac{K + \sqrt{K^2 - 4q^2}}{2} = \frac{\big(\sqrt{K - 2|q|} + \sqrt{K + 2|q|}\big)^2}{4}, \qquad \theta = \frac{q}{v}.$$
 
-The implementation uses the second form with $K \mp 2|q| = \sigma_a^2 + \sigma_w^2(1 \mp |\rho|)^2$, which involves no subtraction of nearly equal numbers when $|\rho|$ is near one. `ArPlusWhite` then scores the series with [`Arma11`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series/arma.qvr.md), including its treatment of missing volumes and run starts. When either variance is zero, the model is the remaining component alone.
+The implementation uses the second form with $K \mp 2|q| = \sigma_a^2 + \sigma_w^2(1 \mp |\rho|)^2$, which involves no subtraction of nearly equal numbers when $|\rho|$ is near one. `ArPlusWhite` then scores the series with [`Arma11`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/observation/series/arma.qvr.md), including its treatment of missing volumes and run starts. Both representations have the same joint Gaussian law, so the difference of masked log densities gives the conditional log density. When either variance is zero, the model is the remaining component alone.
 
 ```qvr
 import observation.series as S
 import observation.series.arma as Arma
 
-export module ArPlusWhite : S.SeriesNoise
+export module ArPlusWhite : S.ConditionalSeriesNoise
     export family Parameters : Type = {innovation_sd : Real, white_sd : Real, rho : Real}
 
     define equivalent(p : Parameters) : Arma.Arma11.Parameters !{} =
@@ -64,6 +64,12 @@ export module ArPlusWhite : S.SeriesNoise
             else
                 let arma <- equivalent(p)
                 Arma.Arma11.log_density[n](arma, residual, observed, first)
+
+    export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+        S.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
+    where
+        define marginal(values : Real[Fin n], mask : Bool[Fin n]) : Real !{} =
+            log_density[n](p, values, mask, first)
 ```
 
 ## Whitening
@@ -79,7 +85,7 @@ export define whitening[n : Nat](covariance : Real[Fin n, Fin n]) : Real[Fin n, 
 
 ## Examples
 
-With $\rho = 1/2$, $\sigma_a = 1$, and $\sigma_w = 1/2$, the covariances at lags zero, one, and two are $4/3 + 1/4 = 19/12$, $2/3$, and $1/3$. The first test compares the ARMA score of three volumes with the Gaussian density computed from this covariance matrix and the whitening transformation. The second sets $\sigma_w = 0$ and checks that the score with a missing volume is that of the AR(1) model.
+With $\rho = 1/2$, $\sigma_a = 1$, and $\sigma_w = 1/2$, the covariances at lags zero, one, and two are $4/3 + 1/4 = 19/12$, $2/3$, and $1/3$. The first test compares the ARMA score of three volumes with the Gaussian density computed from this covariance matrix and the whitening transformation. The second sets $\sigma_w = 0$ and checks that the score with a missing volume is that of the AR(1) model. The third scores the earliest volume given only the last and checks the predicted mean and variance from the same dense covariance.
 
 ```qvr
 define dense_example() : Bool !{} =
@@ -107,6 +113,17 @@ define missing_example() : Bool !{} =
 test "AR plus white noise matches a dense covariance and its zero-white limit" [numbers=float64] =
     expect dense_example()
     expect missing_example()
+
+define conditional_example() : Bool !{} =
+    let p : ArPlusWhite.Parameters = {innovation_sd = 1.0, white_sd = 0.5, rho = 0.5}
+    let score <- ArPlusWhite.conditional_log_density[3](p, [2.0, -0.25, 0.5], [false, false, true], [true, false, false], [true, false, false])
+    let variance = 19.0 / 12.0
+    let covariance = 1.0 / 3.0
+    let expected <- S.normal(2.0, covariance * 0.5 / variance, sqrt(variance - covariance * covariance / variance))
+    return abs(score - expected) < 1e-12
+
+test "conditional AR plus white noise agrees with the dense covariance through a gap" [numbers=float64] =
+    expect conditional_example()
 ```
 
 ## References
