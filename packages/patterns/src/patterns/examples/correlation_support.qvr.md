@@ -9,6 +9,14 @@ The centered norm of a constant series is zero. The correlation is undefined in 
 import patterns.intersubject as P
 import std.data as D
 
-test "a constant series gives no correlation" =
-    expect P.correlation[2]([1.0, 1.0], [0.0, 1.0]) == D.None
+define constant_refused() : Bool !{} =
+    let result <- P.correlation[2]([1.0, 1.0], [0.0, 1.0])
+    case result
+        D.None =>
+            return true
+        D.Some(_) =>
+            return false
+
+test "a constant series gives no correlation" [numbers=float64] =
+    expect constant_refused()
 ```

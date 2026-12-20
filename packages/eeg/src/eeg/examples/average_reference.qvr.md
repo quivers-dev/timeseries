@@ -12,6 +12,6 @@ define diagonal() : Real !{} =
     let operator <- E.average[2]([1, 1])
     return operator[0, 0]
 
-test "the two-channel average reference has a half on the diagonal" =
-    expect diagonal() == 1/2 exactly
+test "the two-channel average reference has a half on the diagonal" [numbers=float64] =
+    expect diagonal() == 0.5 within 1e-12
 ```

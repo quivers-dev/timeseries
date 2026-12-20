@@ -6,7 +6,7 @@ An observed response time must be positive. A timestamp can be zero, as at the o
 import chronometry as R
 import clocks as C
 
-test "zero is a clock coordinate and an invalid duration" =
+test "zero is a clock coordinate and an invalid duration" [numbers=float64] =
     expect C.finite(0.0)
     expect not R.positive(0.0)
 ```

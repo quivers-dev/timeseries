@@ -12,7 +12,7 @@ define edge(second : Int) : Bool !{} =
     let e : S.Edges[1] = {first = [0], second = [second], weight = [1.0]}
     S.valid_edges[2, 1](e)
 
-test "a graph edge has distinct endpoints" =
+test "a graph edge has distinct endpoints" [numbers=float64] =
     expect edge(1)
     expect not edge(0)
 ```
