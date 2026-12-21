@@ -1,11 +1,15 @@
 ---
 title: "Electrode forward operators"
-description: "Lead fields of a current dipole in an unbounded medium or an insulating sphere, paired with an electrode reference."
+description: "Lead fields of a current dipole in an unbounded medium or a homogeneous sphere with an insulating boundary, paired with an electrode reference."
 ---
 
-The forward model for EEG predicts the potential at each electrode from the currents in the brain. This module combines a lead field with a [reference](reference.qvr.md), and it computes lead fields for two conductors whose potentials have closed forms.
+What potential does a current in the brain produce at each electrode, and what does each channel then report? The forward model for EEG answers both questions with a pair of matrices. This module pairs a lead field with a [reference](reference.qvr.md), and it computes lead fields for two conductors in which the potential of a current dipole has a closed form.
 
-Let $F \in \mathbb{R}^{S \times E}$ give the potential of each of $E$ electrodes for a unit current at each of $S$ sources, and let $R \in \mathbb{R}^{E \times C}$ be the reference. `electrode` packages them as the `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md), which predicts the recording $JFR$. The lead field can come from this module or from a numerical model of a realistic head. In either case, its columns must be in the electrode order that the reference assumes.
+## A lead field with a reference
+
+Let $F \in \mathbb{R}^{S \times E}$ give the potential at each of $E$ electrodes for a unit current at each of $S$ sources, and let $R \in \mathbb{R}^{E \times C}$ be the reference, which maps electrode potentials to $C$ channels. For source amplitudes $J \in \mathbb{R}^{T \times S}$ at $T$ times, the predicted recording is $JFR$.
+
+`electrode` packages $F$ and $R$ as the `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md), whose `project` computes that product. The types ensure that the two matrices agree on the number of electrodes. They cannot ensure that the columns of $F$ are in the electrode order that $R$ assumes, which is a precondition on the caller. The lead field may come from this module or from a numerical model of a realistic head.
 
 ```qvr
 import electrophysiology.forward as F
@@ -17,7 +21,7 @@ export define electrode[Source : Nat, Electrode : Nat, Channel : Nat](
     return F.Field(field, reference)
 ```
 
-In the test, one channel records the second of two electrodes relative to the first, so that potentials $(3, 5)$ give the value $2$.
+In the test below, the lead field is the identity and one channel records the second of two electrodes relative to the first, so that source amplitudes $(3, 5)$ give the value $2$.
 
 ```qvr
 define bipolar_prediction() : Real !{} =
@@ -31,11 +35,13 @@ test "one bipolar channel subtracts the reference electrode" [numbers=float64] =
 
 ## A dipole in an unbounded conductor
 
-The activity of a small patch of cortex is usually modeled as a current dipole, a source with a position $r_0$ and a moment $q$. In an unbounded medium with conductivity $\sigma > 0$, its potential at $r \neq r_0$ is ([Sarvas, 1987, §3](https://doi.org/10.1088/0031-9155/32/1/004))
+The activity of a small patch of cortex is usually modeled as a current dipole, that is, a source with a position $r_0$ and a moment $q$. In an unbounded homogeneous medium with conductivity $\sigma > 0$, its potential at $r \neq r_0$ is ([Sarvas, 1987, §3](https://doi.org/10.1088/0031-9155/32/1/004))
 
 $$V(r) = \frac{q \cdot (r - r_0)}{4\pi\sigma\, \lVert r - r_0 \rVert^3}.$$
 
-The potential falls off with the square of the distance. With the moment in ampere-meters, distances in meters, and the conductivity in siemens per meter, it is in volts.
+The potential is positive on the side toward which the moment points, and it falls off with the square of the distance. With the moment in ampere-meters, distances in meters, and the conductivity in siemens per meter, it is in volts.
+
+`infinite_dipole` evaluates this expression, taking the potential at infinity as zero. It does not check its arguments: a nonpositive conductivity gives a sign-reversed or infinite value, and an electrode at the position of the dipole gives a division of zero by zero. The test evaluates a unit dipole at unit distance along its own axis with $\sigma = 1$, where the potential is $1/(4\pi)$.
 
 ```qvr
 export define infinite_dipole(
@@ -56,9 +62,9 @@ test "a unit axial dipole gives one over four pi at unit distance" [numbers=floa
 
 ## A dipole in a conducting sphere
 
-The head is surrounded by air, which does not conduct, so currents cannot leave through the scalp. The simplest model with this property is a homogeneous sphere of radius $R$ with an insulating boundary. Because the current returns within the sphere, potentials on its surface are larger than in an unbounded medium.
+The head is surrounded by air, which does not conduct, so no current leaves through the scalp. The simplest model with this property is a homogeneous sphere of radius $R$ with an insulating boundary. Since the current must return within the sphere, the potentials on its surface are larger than those at the same points in an unbounded medium.
 
-The potential can be expanded in Legendre polynomials. The condition that no current crosses the surface multiplies the coefficient of degree $n \geq 1$ in the unbounded expansion by $(2n + 1)/n$. The resulting series has a closed form. Let $p$ and $s$ be the positions of the dipole and the electrode relative to the center, with $\lVert s \rVert = R$, and write $v = s/R$, $d = (s - p)/R$, and $h = \lVert d \rVert$. The surface potential is ([Yao, 2017, Appendix C, eqs. 12 and 27](https://doi.org/10.1007/s10548-016-0543-x))
+The potential can be expanded in Legendre polynomials. The condition that no current crosses the surface multiplies the coefficient of degree $n \geq 1$ in the unbounded expansion, evaluated on the surface, by $(2n + 1)/n$, and the resulting series has a closed form. Let $p$ and $s$ be the positions of the dipole and the electrode relative to the center, with $\lVert s \rVert = R$, and write $v = s/R$, $d = (s - p)/R$, and $h = \lVert d \rVert$. The surface potential is ([Yao, 2017, Appendix C, eqs. 12 and 27](https://doi.org/10.1007/s10548-016-0543-x))
 
 $$
 V(s) = \frac{1}{4\pi\sigma R^2}\;
@@ -68,9 +74,13 @@ q \cdot \left(
 \right).
 $$
 
-The series omits degree zero, which fixes the arbitrary constant in the potential. For a dipole at the center, $d = v$ and $h = 1$, so the expression in parentheses is $3v$, and the potential is three times that of the unbounded medium.
+The first term in the parentheses is twice the unbounded potential, and the second is the remainder of the boundary correction. The series omits degree zero, which fixes the arbitrary constant in the potential by giving it a zero mean over the surface. For a dipole at the center, $d = v$ and $h = 1$, so the expression in parentheses is $3v$ and the potential is three times that of the unbounded medium.
 
-`Conductor` is the interface to a model of the head, `InfiniteMedium` and `HomogeneousSphere` are its two instances, and `LeadField` computes $F$ for any instance by evaluating the potential for each source and electrode. `HomogeneousSphere` projects each electrode onto the surface of the sphere along the line from its center. A homogeneous sphere does not represent the low conductivity of the skull, which attenuates and blurs the potential.
+`sphere_dipole` evaluates the closed form for positions relative to the center of the sphere. It divides the electrode position by its own length, so an electrode that is off the surface is projected onto it along the line from the center. The radius and the conductivity must be positive, the dipole must lie strictly inside the sphere, and no electrode may lie at the center. None of these conditions is checked.
+
+`Conductor` is the interface to a model of the head: a type of parameters and a function `potential` from those parameters, a dipole position, a moment, and an electrode position to a potential. `InfiniteMedium` and `HomogeneousSphere` are its two instances, and the second subtracts its `center` from both positions before calling `sphere_dipole`. `LeadField` takes any instance and exports `values`, which computes $F$ by evaluating the potential for each source and electrode. Each source has a fixed moment, so a source with free orientation occupies three rows.
+
+A homogeneous sphere does not represent the low conductivity of the skull, which attenuates and blurs the potential on the scalp. A lead field from this module thus suits checks and illustrations more than the analysis of a recording.
 
 ```qvr
 export define sphere_dipole(
@@ -118,9 +128,11 @@ export module LeadField(Medium : Conductor)
         return field
 ```
 
-All positions and moments must be in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames. The conductivity and the radius must be positive, the dipole must lie inside the sphere, and no electrode may lie at its center.
+All positions and moments must be expressed in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames.
 
-The test compares the centered dipole with the unbounded medium. It then places a dipole halfway between the center and an electrode, pointing along the axis. The electrode has $4\pi\sigma R^2 V = 10$, the opposite one has $-14/9$, and a bipolar channel records their difference.
+The test first compares the centered dipole with the unbounded medium. It then places a dipole halfway between the center and an electrode, pointing along the axis that joins them, in a sphere whose center is away from the origin. That electrode has $4\pi\sigma R^2 V = 10$, the opposite one has $-14/9$, and a bipolar channel records their difference. Both values follow from the series as well as from the closed form, since $\sum_n (2n+1)\,2^{1-n}(\pm 1)^n$ is $10$ and $-14/9$.
+
+Every dipole in the test is radial, so $v$, $d$, and $q$ are parallel throughout. The test thus supports the closed form for radial dipoles at these positions, and it leaves the component of the correction term perpendicular to the dipole position unexamined.
 
 ```qvr
 module SphericalField = LeadField(HomogeneousSphere)

@@ -3,25 +3,27 @@ title: "Electrode references"
 description: "Average, common, and bipolar reference matrices for EEG channels, with an orthonormal Helmert basis for average-referenced data."
 ---
 
-Only differences of electric potential can be measured, so every EEG channel is defined relative to a reference. A change of reference is a linear map. If $v$ is a row of electrode potentials, the channels are $vR$, and each column of $R$ sums to zero, so that a potential common to all electrodes has no effect.
+Against what is an EEG channel measured? Only differences of electric potential can be recorded, so every channel is defined relative to a reference, and a change of reference is a linear map. If $v$ is a row of electrode potentials, the channels are $vR$ for a matrix $R$ with a row for each electrode and a column for each channel. Each column of $R$ sums to zero, so that a potential common to all electrodes has no effect on any channel.
 
 ## Reference maps
 
-For $C$ electrodes, the module constructs three such maps.
+For $C$ electrodes, the module constructs three such maps. Write $\mathbf{1}$ for the column of ones and $e_r$ for the indicator column of electrode $r$.
 
-- The average reference subtracts the mean of all electrodes, $R = I - \mathbf{1}\mathbf{1}^{\mathsf T}/C$.
-- A common reference subtracts one electrode $r$ from each, $R = I - e_r \mathbf{1}^{\mathsf T}$. The channel for the reference itself is zero.
-- A bipolar montage gives each channel a positive and a negative electrode, so that the column for a channel is $e_{+} - e_{-}$.
+- `average` returns the average reference, which subtracts the mean of all electrodes from each one: $R = I - \mathbf{1}\mathbf{1}^{\mathsf T}/C$.
+- `common` returns a common reference, which subtracts one electrode $r$ from each one: $R = I - e_r \mathbf{1}^{\mathsf T}$. The channel for the reference electrode itself is zero.
+- `bipolar` returns a bipolar montage, in which each channel has a positive and a negative electrode and the column for the channel is $e_{+} - e_{-}$.
 
-Electrodes are identified by integer labels, whose order is the order of the columns in the data.
+Electrodes are identified by integer labels, and the order of the labels is the order of the columns in the data. `average` uses only the number of labels. `common` and `bipolar` compare labels for equality and do not report a label that names no electrode: `common` then returns the identity, whose columns do not sum to zero, and `bipolar` returns a column that lacks the corresponding entry. A bipolar channel whose two labels coincide is a zero column. The labels should also be distinct, since a repeated label is matched at every position where it occurs.
 
 ## Directions retained by the average reference
 
-The average reference is an orthogonal projection of rank $C - 1$, since it removes the direction $\mathbf{1}$. A noise density for average-referenced data needs an orthonormal basis of the remaining directions, as [`electrophysiology.noise`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/noise.qvr.md) explains. `average_basis` gives the Helmert basis, whose column $k$, for $k = 1, \ldots, C - 1$, compares electrode $k + 1$ with the mean of the electrodes before it:
+The average reference is an orthogonal projection of rank $C - 1$, since the only direction that it removes is $\mathbf{1}$. A noise density for average-referenced data needs an orthonormal basis of the remaining directions, as [`electrophysiology.noise`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/noise.qvr.md) explains. `average_basis` gives the Helmert basis, whose column $k$, for $k = 1, \ldots, C - 1$, compares electrode $k + 1$ with the mean of the electrodes before it:
 
 $$U_{jk} = \frac{1}{\sqrt{k(k+1)}} \times \begin{cases} 1 & j \leq k\\ -k & j = k + 1\\ 0 & j > k + 1.\end{cases}$$
 
-Each column sums to zero and has unit length, and distinct columns are orthogonal. The argument `contrasts` is an array whose length gives the number of columns.
+Each column sums to zero and has unit length, and distinct columns are orthogonal, so that $U^{\mathsf T}U = I$ and $UU^{\mathsf T}$ is the average reference when all $C - 1$ columns are present.
+
+The argument `contrasts` is an array whose length `Rank` gives the number of columns, and its values are not read. The formula describes a column of the basis only for $k \leq C - 1$. The types do not relate `Rank` to `Channel`, and a column with $k \geq C$ has no negative entry and thus does not sum to zero, so the caller must pass at most $C - 1$ contrasts.
 
 ```qvr
 export define average[Channel : Nat](electrodes : Int[Fin Channel]) : Real[Fin Channel, Fin Channel] !{} =
@@ -53,7 +55,9 @@ export define average_basis[Channel : Nat, Rank : Nat](
 
 ## Example
 
-For potentials $(1, 2, 4)$, the average reference gives $(-4/3, -1/3, 5/3)$, and referencing to the first electrode gives $(0, 1, 3)$. The bipolar channel of the second electrode minus the first is $1$. The test also checks that the first column of the Helmert basis sums to zero.
+For potentials $(1, 2, 4)$, whose mean is $7/3$, the average reference gives $(-4/3, -1/3, 5/3)$, and referencing to the first electrode gives $(0, 1, 3)$. The bipolar channel of the second electrode minus the first is $1$.
+
+The test checks the first and third of the average-referenced values, the third of the common-referenced values, and the bipolar value. It also checks that the first column of the Helmert basis for three electrodes sums to zero. The unit length and the orthogonality of the columns are stated above and are not tested.
 
 ```qvr
 define reference_example() : Bool !{} =
@@ -72,7 +76,9 @@ test "reference maps preserve their specified differences" [numbers=float64] =
     expect reference_example()
 ```
 
-Each map's columns sum to zero, so adding a constant $c$ to every electrode leaves the channels unchanged, $(v + c\mathbf{1})R = vR$. The property checks this in floating point for the three maps on drawn potentials, at every choice of reference electrode and bipolar pair among three electrodes.
+Since the columns of each map sum to zero, adding a constant $c$ to every electrode leaves the channels unchanged: $(v + c\mathbf{1})R = vR$. The property below checks this in floating point for the three maps on generated potentials and shifts, with the reference electrode and the bipolar pair each drawn from the three labels. The bipolar pair may thus coincide, in which case the channel is zero for both inputs.
+
+The absolute difference between the shifted and the unshifted channels must be at most $10^{-12}$ times $1 + \sum_j \lvert v_j \rvert + \lvert c \rvert$. Rounding error in these products is several orders of magnitude below that bound at double precision, whereas a column whose sum differed from zero by $\delta$ would change the channel by $\delta c$. The 60 generated cases support the claim for three electrodes and for the generator's range of potentials.
 
 ```qvr
 define constant_removed(potentials : Real[Fin 3], shift : Real, reference : Int, positive : Int, negative : Int) : Bool !{} =

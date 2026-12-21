@@ -3,7 +3,7 @@ title: "Spherical spline montages"
 description: "Spherical spline weights for interpolating failed electrodes and for the reference-free surface Laplacian and current source density."
 ---
 
-Electrodes sample the potential at a limited number of sites. Estimating it elsewhere serves two purposes: replacing a channel that failed during a recording, and computing the surface Laplacian, a spatial derivative that does not depend on the reference. This module does both with the spherical splines of [Perrin et al. (1989)](https://doi.org/10.1016/0013-4694(89)90180-6).
+What is the scalp potential at a site where no working electrode sits? Electrodes sample the potential at a limited number of sites, and an estimate elsewhere serves two purposes: it replaces a channel that failed during a recording, and it yields the surface Laplacian, a second spatial derivative that does not depend on the reference. This module computes both with the spherical splines of [Perrin, Pernier, Bertrand, and Echallier (1989)](https://doi.org/10.1016/0013-4694(89)90180-6).
 
 ## Spherical splines
 
@@ -12,9 +12,9 @@ Electrode positions are measured from the center of the head and projected onto 
 $$V(x) = b + \sum_i c_i\, g_m(x \cdot e_i), \qquad
 g_m(x) = \frac{1}{4\pi} \sum_{n=1}^{N} \frac{2n+1}{[n(n+1)]^m} P_n(x),$$
 
-where $P_n$ is the Legendre polynomial of degree $n$. A larger order $m$ suppresses the higher degrees and gives a smoother surface.
+where $P_n$ is the Legendre polynomial of degree $n$ and the argument of $g_m$ is the cosine of the angle between a point and an electrode. A larger order $m$ gives the higher degrees less weight and thus a smoother surface. The implementation truncates the series at degree $N$.
 
-The parameter `Degree` is $N + 1$, since it counts degree zero, whose weight is zero. An order of 4 with $N = 50$, for instance, is `Degree = 51` and `order = 4.0`.
+`spline_kernel` evaluates $g_m$ at one cosine, which it first clamps to $[-1, 1]$ so that rounding in a dot product of unit vectors cannot leave the domain of the polynomials. The static parameter `Degree` is $N + 1$, since it counts degree zero, whose weight is zero. An order of 4 with $N = 50$, for instance, is `Degree = 51` and `order = 4.0`. The order is a real number and need not be an integer.
 
 ```qvr
 define kernel_table[Left : Nat, Right : Nat, Degree : Nat](
@@ -37,19 +37,19 @@ define unit_directions[Site : Nat](positions : Real[Fin Site, Fin 3]) : Real[Fin
 
 ## Weights
 
-Let $G_{ij} = g_m(e_i \cdot e_j)$, and let $\lambda \geq 0$ be a smoothing constant. Given potentials $y$ at the electrodes, the coefficients solve ([Kayser & Tenke, 2006, §2.4 and Appendix A2](https://doi.org/10.1016/j.clinph.2005.08.034))
+Let $G_{ij} = g_m(e_i \cdot e_j)$, and let $\lambda \geq 0$ be a smoothing constant. Given potentials $y$ at the electrodes, the coefficients solve ([Kayser and Tenke, 2006, §2.4 and Appendix A2](https://doi.org/10.1016/j.clinph.2005.08.034))
 
 $$(G + \lambda I)\, c + b\,\mathbf{1} = y, \qquad \mathbf{1}^{\mathsf T} c = 0.$$
 
-The solution is linear in $y$, so the interpolated potentials are $yW$ for a matrix $W$ that depends only on the positions. `interpolate` returns $W$, with a row for each electrode and a column for each target. To replace failed channels, the working electrodes are passed as `electrodes` and the positions of the failed ones as `targets`.
+The solution is linear in $y$, so the interpolated potentials at a set of targets are $yW$ for a matrix $W$ that depends only on the positions, the order, the truncation, and $\lambda$. `interpolate` returns $W$, with a row for each electrode and a column for each target. To replace failed channels, pass the working electrodes as `electrodes` and the positions of the failed ones as `targets`. With $\lambda = 0$ the interpolant passes through the measured values, and a positive $\lambda$ trades that agreement for smoothness.
 
-The spherical Laplacian of $P_n(x \cdot e_i)$ on a sphere of radius $r$ is $-n(n+1)/r^2$ times the function itself. Applying it to the interpolant removes $b$ and lowers the order of each kernel by one,
+The spherical Laplacian of $P_n(x \cdot e_i)$ on a sphere of radius $r$ is $-n(n+1)/r^2$ times the function itself. Applying it to the interpolant thus removes $b$ and lowers the order of each kernel by one,
 
 $$\nabla^2 V(x) = -\frac{1}{r^2} \sum_i c_i\, g_{m-1}(x \cdot e_i).$$
 
-A change of reference adds the same constant to every electrode, which changes only $b$, so the Laplacian does not depend on the reference. `surface_laplacian` returns its weights, and `current_source_density` returns their negatives, following the convention that current flowing outward through the scalp is positive. The result is in units of potential per squared unit of $r$.
+A change of reference adds the same constant to every electrode, which changes only $b$, so the Laplacian does not depend on the reference. `surface_laplacian` returns the weights of this expression, with the coefficients $c$ still fitted at order $m$. `current_source_density` returns their negatives, following the convention that current flowing outward through the scalp is positive. Both results are in units of potential per squared unit of `radius`, and neither is multiplied by a conductivity.
 
-The implementation adds $\mathbf{1}\mathbf{1}^{\mathsf T}/C$ to $G + \lambda I$, for $C$ electrodes. This does not change the solution, since $\mathbf{1}^{\mathsf T} c = 0$, and it allows a Cholesky factorization when the constant vector is the only direction in which $G$ is singular.
+The implementation adds $\mathbf{1}\mathbf{1}^{\mathsf T}/C$ to $G + \lambda I$, for $C$ electrodes. This does not change the solution, since $\mathbf{1}^{\mathsf T} c = 0$, and it permits a Cholesky factorization when the constant vector is the only direction in which $G + \lambda I$ is singular. The factorization fails if the matrix is singular in another direction, which happens with $\lambda = 0$ when two electrodes project to the same point or when $N$ is too small for the number of electrodes. An electrode or target at the center of the head has no projection, and its row or column is undefined.
 
 ```qvr
 define weights[Channel : Nat, Site : Nat, Degree : Nat](
@@ -91,7 +91,11 @@ export define current_source_density[Channel : Nat, Site : Nat, Degree : Nat](
 
 ## Examples
 
-With electrodes at the two poles and $N = 1$, the interpolant of potentials $(2, 4)$ is $V = 3 - z$, so its value at the equator is $3$. On a sphere of radius 2, its Laplacian is $-2/r^2 = -1/2$ times $-z$, or $z/2$. The second test also checks that adding 10 to both potentials leaves the Laplacian unchanged.
+With electrodes at the two poles and $N = 1$, each kernel is proportional to $z$, and the interpolant of potentials $(2, 4)$ is $V = 3 - z$. The first test checks its value at three targets, two of which lie beyond the poles at three times the radius and are projected onto them: the measured values $2$ and $4$ are recovered there, and the value at the equator is $3$.
+
+On a sphere of radius 2, the Laplacian of $-z$ is $-2/r^2 = -1/2$ times $-z$, or $z/2$, which is $1/2$ at the north pole and $-1/2$ at the south. The second test checks these values, checks that adding 10 to both potentials leaves them unchanged, and checks that the current source density has the opposite sign.
+
+Both tests compare sums of absolute errors with $10^{-12}$. With a single degree, the factor $1/(4\pi)$ and the weight $2n + 1$ cancel between the fit and the evaluation, so the tests constrain the exponent $m - 1$ of the Laplacian and the treatment of $b$, and they leave the relative weights of different degrees unexamined.
 
 ```qvr
 define interpolation_example() : Bool !{} =
