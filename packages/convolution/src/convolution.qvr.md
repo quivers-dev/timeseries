@@ -3,7 +3,7 @@ title: "Lag bases"
 description: "Response kernels with their integrals for linear event models: the basis type and its check, piecewise linear and FIR kernels, Erlang densities, and composition."
 ---
 
-The response to an event usually lasts longer than the event and overlaps the responses to its neighbors. Linear models of such responses describe the signal at time $t$ as a sum over events, each contributing according to the time that has passed since it occurred. The function from that *lag* to the contribution is a response kernel, and when its shape is unknown, it is estimated as a weighted sum of fixed kernels. This module defines such sets of kernels, which we refer to as *lag bases*.
+The response to an event usually lasts longer than the event and overlaps the responses to its neighbors. Linear models of such responses describe the signal at time $t$ as a sum over events, each of which contributes according to the time that has passed since it occurred. The function from that *lag* to the contribution is a response kernel, and when its shape is unknown, it is estimated as a weighted sum of fixed kernels. This module defines such sets of kernels, which I refer to as *lag bases*.
 
 A lag basis with $K$ components consists of kernels $h_1, \ldots, h_K$, their integrals
 
@@ -13,13 +13,21 @@ and bounds $[\ell_{\min}, \ell_{\max}]$ outside which every kernel is zero. The 
 
 $$\int_a^b v\,h_c(t - u)\,\mathrm{d}u = v\,\big[H_c(t - a) - H_c(t - b)\big].$$
 
-[`convolution.encode`](convolution/encode.qvr.md) computes both. All lags are in seconds.
+[`convolution.encode`](convolution/encode.qvr.md) computes both contributions. All lags are in seconds, and a kernel may have support at negative lags, in which case it responds before the event.
 
 This module defines the basis type, piecewise linear and constant kernels, Erlang densities, and the operations that scale, delay, and stack bases. Smooth bases have modules of their own: [`convolution.fourier`](convolution/fourier.qvr.md) for harmonics with and without a taper, [`convolution.splines`](convolution/splines.qvr.md) for tabulated kernels and B-splines, and [`convolution.linear`](convolution/linear.qvr.md) for the responses of linear dynamical systems.
 
 ## Constructing a basis
 
-`basis` builds a lag basis from a pair of functions and checks that they belong together. It requires $H_c(\ell_{\min}) = 0$, and at each of a list of checkpoints it compares the centered difference $[H_c(\ell + \epsilon) - H_c(\ell - \epsilon)]/2\epsilon$ with $h_c(\ell)$. The check is only as good as the checkpoints, so a kernel defined in pieces should have one in each. The upper bound may be infinite, as for a kernel with an exponential tail.
+A `Basis[K]` is a record of two functions from a lag to $K$ values, `values` for the kernels and `integrals` for the $H_c$, together with the bounds `low` and `high`. The type checker establishes only that the two functions return $K$ components. It cannot establish that one is the integral of the other, or that the kernels vanish outside the bounds.
+
+`basis` builds a lag basis from a pair of functions and tests the first of these two conditions numerically. It requires $|H_c(\ell_{\min})| \leq \tau$ for the caller's tolerance $\tau$, and at each of a list of checkpoints $\ell$ it requires the centered difference $[H_c(\ell + \epsilon) - H_c(\ell - \epsilon)]/2\epsilon$ to lie within $\tau$ of $h_c(\ell)$. The step $\epsilon$ is $10^{-5}$ s, or a quarter of the distance from the checkpoint to the nearer bound when that is smaller.
+
+`basis` returns `InvalidParameters` in each of the following cases: (i) the lower bound is not finite, the upper bound does not exceed it, or the tolerance is negative or not finite; (ii) a checkpoint does not lie strictly between the bounds; and (iii) the anchor or a centered difference misses the tolerance. The upper bound may be infinite, as for a kernel with an exponential tail.
+
+A basis that passes has been compared at the checkpoints only. A kernel defined in pieces should thus have a checkpoint inside each piece, away from any jump or kink, since the centered difference straddles a jump when the checkpoint is within $\epsilon$ of it. `basis` does not test that the kernels vanish outside the bounds. The encoders skip every lag outside $[\ell_{\min}, \ell_{\max}]$, so a kernel that is nonzero there is truncated without an error.
+
+The block below also defines the type `Problem` of failures that the package's functions return, the type `Kernel` of a single kernel, and `finite_array`, which is true when every entry of an array is finite and is true of the empty array.
 
 ```qvr
 import std.data as D
@@ -76,13 +84,17 @@ export define basis[K : Nat, m : Nat](
 
 ## Triangles, boxes, and evenly spaced bases
 
-The simplest kernels are piecewise linear or constant. A triangle with peak $p$ and end $e$ is
+The simplest kernels are piecewise linear or constant. A triangle that begins at lag zero, peaks at $p$, and ends at $e$ is
 
 $$h(\ell) = \max\!\left(0,\ \min\!\left(\frac{\ell}{p},\ \frac{e - \ell}{e - p}\right)\right),$$
 
-whose integral reaches $e/2$. A box on $[a, b)$ is one inside the interval and zero outside it, and its integral is $\min(b, \max(a, \ell)) - a$.
+whose peak value is one and whose integral reaches $e/2$. `triangle` requires $0 < p < e$ with $e$ finite. A box on $[a, b)$ is one inside the interval and zero outside it, and its integral is $\min(b, \max(a, \ell)) - a$. `box` requires finite $a < b$, and it accepts a negative $a$.
 
-Two bases are built from copies of these at even spacing. `tents` places triangles of half-width $w$ at $\ell_0, \ell_0 + w, \ldots$, so that weighted sums of them interpolate linearly between the weights. `fir` places adjacent boxes, so that each weight is the response within one bin of lags. The second is the finite impulse response basis, which makes no assumption about shape beyond the width of the bins.
+Two bases are built from copies of these at even spacing. `tents[K]` places $K$ triangles of half-width $w$ with peaks at $\ell_0, \ell_0 + w, \ldots, \ell_0 + (K-1)w$, so that a weighted sum of them interpolates linearly between the weights at adjacent peaks. Its bounds are $\ell_0 - w$ and $\ell_0 + Kw$, and before the first peak and after the last the sum falls linearly to zero.
+
+`fir[K]` places $K$ adjacent boxes of width $w$ from a starting lag $s$, the $k$th on $[s + kw, s + (k+1)w)$ counting from zero, so that each weight is the response within one bin of lags. This is the finite impulse response (FIR) basis, which makes no assumption about the shape of the response beyond the width of the bins. Both constructors require a positive spacing, at least one component, and finite bounds, and each of the four constructors in this section returns `InvalidParameters` otherwise.
+
+The functions `triangle_value`, `box_value`, `tents_value`, and `fir_value` evaluate the kernels directly at a lag. They do not validate their parameters.
 
 ```qvr
 export define triangle_value(peak : Real, end : Real, lag : Real) : Real !{} =
@@ -174,13 +186,13 @@ where
 
 ## Causal densities and composition
 
-A gamma density rises from zero and decays with an exponential tail, a common shape for a response that is delayed and spread out. `erlang` gives the density with integer shape $k$ and scale $\theta$,
+A gamma density rises from zero and decays with an exponential tail, which is a common shape for a response that is delayed and spread out. `erlang` gives the density with positive integer shape $k$ and scale $\theta > 0$ in seconds,
 
 $$h(\ell) = \frac{\ell^{k-1} e^{-\ell/\theta}}{\theta^k\,(k-1)!}, \qquad H(\ell) = P(k, \ell/\theta), \qquad \ell \geq 0,$$
 
-where $P$ is the [regularized incomplete gamma function](https://en.wikipedia.org/wiki/Incomplete_gamma_function). It is the density of the sum of $k$ independent exponential delays with mean $\theta$.
+where $P$ is the [regularized lower incomplete gamma function](https://en.wikipedia.org/wiki/Incomplete_gamma_function). This is the density of the sum of $k$ independent exponential delays with mean $\theta$, and so $H$ tends to one. Both functions are zero at negative lags, the lower bound is zero, and the upper bound is infinite. At $\ell = 0$ the density is $1/\theta$ when $k = 1$ and zero otherwise.
 
-Three operations build new bases from old ones. `scaled` multiplies the kernels and integrals by a constant, `delayed` shifts them along the lag axis, and `stack` combines a basis with $A$ components and one with $B$ into one with $A + B$, in that order.
+Three operations build new bases from old ones. `scaled` multiplies the kernels and integrals by a finite constant, which may be zero or negative. `delayed` shifts them along the lag axis by a finite number of seconds, so that a positive shift makes the response later, and it shifts the bounds with them. `stack` combines a basis with $A$ components and one with $B$ into one with $A + B$, in that order, whose bounds are the smaller of the two lower bounds and the larger of the two upper bounds. `scaled` and `delayed` return `InvalidParameters` for a constant or shift that is not finite, and `stack` cannot fail.
 
 ```qvr
 export define erlang_value(shape : Int, scale : Real, lag : Real) : Real !{} =
@@ -259,7 +271,11 @@ where
 
 ## Tests
 
-The tests compare the bases with values that can be worked out by hand. The triangle's integral is half the length of its support, adjacent tents sum to one between their peaks, and the Erlang integral of shape 2 at one scale is $1 - 2/e$. The derivative test passes five of the bases back through `basis`, with checkpoints that avoid the jumps of the boxes.
+The tests compare the bases with values that can be worked out by hand. The triangle with $p = 0.5$ and $e = 1$ has a unit peak, is zero on either side of its support, and has integral $e/2 = 0.5$ at its end. Two adjacent tents sum to one between their peaks, and the Erlang integral with shape 2 at one scale is $1 - 2/e$. The triangle and the composition tests compare exactly, and the tent and Erlang tests use an absolute tolerance of $10^{-12}$.
+
+The derivative test passes five of the bases back through `basis` with a tolerance of $10^{-6}$ and five checkpoints each, placed away from the jumps of the boxes and the kinks of the triangles. For the piecewise linear and constant kernels the centered difference is exact up to rounding, so this tolerance detects any error in an integral whose derivative is off by more than $10^{-6}$ at a checkpoint. The tent checkpoints lie between 0.05 and 0.45, where the last two of the seven tents are zero. The test thus establishes for those two only that their integrals are flat there.
+
+The composition test scales a triangle by three, delays a two-bin FIR basis by 0.5 s, and stacks them. It checks the bounds of the result, the order of its components, and their values and integrals at one lag each. The last test checks `finite_array` on an empty array, on large finite values, and on arrays that contain an infinity or a NaN.
 
 ```qvr
 define derivatives[K : Nat](made : D.Result[Problem, Basis[K]], checkpoints : Real[Fin 5]) : Bool !{} =

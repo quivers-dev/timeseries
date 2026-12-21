@@ -3,7 +3,7 @@ title: "Event and interval encoding"
 description: "Computes the predictors of a linear response model at sample times from streams of impulses or held values, one input or several at once."
 ---
 
-This module computes the predictors of a linear response model from timed inputs. Words and fixations fall at irregular times, while the signal is sampled at regular ones, and the predictors are the link between the two. They are computed at the exact event times, without first rounding events to samples, as in the continuous-time approach of [Shain and Schuler (2021)](https://doi.org/10.1016/j.cognition.2021.104735).
+Words and fixations fall at irregular times, while a recorded signal is sampled at regular ones. How much does each event contribute to the signal at each sample? This module computes that contribution as the predictors of a linear response model. It evaluates the kernels at the exact lag between a sample and an event, without first rounding the events to samples, which is the continuous-time approach of [Shain and Schuler (2021)](https://doi.org/10.1016/j.cognition.2021.104735).
 
 Let $h_c$ be the kernels of a [lag basis](../convolution.qvr.md) and $H_c$ their integrals. For events with amplitudes $v_i$ at times $u_i$, and for values $v_i$ held over $[a_i, b_i)$, the predictors at time $t$ are
 
@@ -11,13 +11,27 @@ $$Z_{tc} = \sum_i v_i\, h_c(t - u_i)
 \qquad\text{and}\qquad
 Z_{tc} = \sum_i v_i\,\big[H_c(t - a_i) - H_c(t - b_i)\big].$$
 
-A response with weights $\beta_c$ on the components is then $\sum_c \beta_c Z_{tc}$. The stream and the prediction times must be on the same clock, and differences of times are converted to seconds before a kernel is evaluated.
+A response with weights $\beta_c$ on the components is then $\sum_c \beta_c Z_{tc}$. Times are in the units of a clock from [`clocks`](https://github.com/quivers-dev/timeseries/tree/main/packages/clocks), and each difference of times is multiplied by the clock's number of seconds per unit before a kernel is evaluated.
 
-Only entries whose lags fall within the bounds of the basis contribute, and for a long recording these are few. The encoder stores the entries in a balanced tree whose branches record the earliest start and the latest end beneath them, and it skips a branch that lies outside the bounds. For entries in order of time, the work at each prediction time is thus proportional to the number of entries that contribute, plus a term that grows with the logarithm of the length of the stream.
+Only entries whose lags fall within the bounds $[\ell_{\min}, \ell_{\max}]$ of the basis contribute, and for a long recording these are few. The encoder stores the entries in a balanced binary tree, each of whose branches records the earliest start and the latest end beneath it, and it skips a branch whose entries all lie outside the bounds. For a stream in order of time, the work at each prediction time is thus proportional to the number of entries that contribute, plus a term that grows with the logarithm of the length of the stream. A stream in another order gives the same predictors, though fewer branches can be skipped.
 
-The same predictors can be computed from events stored as columns with [`convolution.tables`](tables.qvr.md), and [`convolution.history`](history.qvr.md) lets the contribution of an event depend on the events before it. `clock_mismatch`, `finite_values` and `checked_rows` are exported for those modules, which check their inputs in the same way.
+The same predictors can be computed from events stored as columns with [`convolution.tables`](tables.qvr.md), and [`convolution.history`](history.qvr.md) lets the contribution of an event depend on the events before it. `clock_mismatch`, `finite_values`, and `checked_rows` are exported for those modules, which check their inputs in the same way.
 
 ## Encoding a stream
+
+`encode_points` takes a basis with $K$ components, a point stream of real amplitudes, and $n$ prediction times of type `Times` from [`clocks.grids`](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md), and it returns the $n \times K$ array $Z$. An event contributes at a prediction time when its lag $\ell$ satisfies $\ell_{\min} \leq \ell \leq \ell_{\max}$. `encode_intervals` does the same for a stream of held values. A held value contributes when $t - a_i > \ell_{\min}$ and $t - b_i < \ell_{\max}$, and the two integrals are then evaluated at $\min(t - a_i, \ell_{\max})$ and $\max(t - b_i, \ell_{\min})$. This clamping equals the displayed difference whenever the integrals are constant outside the bounds, as they are for a basis whose kernels vanish there.
+
+The type `Predictor` wraps either kind of stream, with constructors `Impulses` and `Spans`, and `encode` chooses the encoder by case. The stream and the prediction times share the clock type `C0`, which the type checker establishes. Whether the two clocks belong to the same run and have the same unit is a property of their values, and the encoders check it when they are called.
+
+Each encoder returns the first of the following errors that applies.
+
+1. The stream does not pass `validate` from `timecourse`. The error is `TimeProblem` applied to the reason that `validate` gives.
+2. The two clocks differ. `clock_mismatch` returns `UnitMismatch` from `clocks` when they belong to the same run and differ in their seconds per unit, and `WrongRun` otherwise, in both cases inside `TimeProblem`.
+3. A prediction time is not finite (`InvalidTime` from `timecourse`).
+4. An amplitude is not finite (`NonFinite`).
+5. A predictor is not finite (`NonFinite`), which `checked_rows` tests after the sums are computed.
+
+`sample_points` is a simpler function for a single kernel. It sums $v_i\,h(t - u_i)$ over every entry of a list at each of $n$ times, without a clock, a conversion to seconds, bounds, or any check. The caller is thus responsible for passing times and a kernel in the same unit.
 
 ```qvr
 import clocks as C
@@ -207,7 +221,9 @@ export define encode[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x : Predi
 
 ## Design arrays
 
-A model usually has several inputs, such as word length, frequency, and surprisal. `design` encodes a list of $p$ inputs with one basis and returns an array $Z_{tjc}$ over prediction times, inputs, and components. Events and held values may be mixed in the list.
+A model usually has several inputs, such as word length, frequency, and surprisal. `design` encodes a list of $p$ inputs with one basis and returns an array $Z_{tjc}$ over prediction times, inputs, and components, with the inputs in the order of the list. Events and held values may be mixed in the list.
+
+A list whose length is not $p$ gives `InvalidParameters`. If an input is refused, `design` returns the error of the first such input in the list and does not report later ones.
 
 ```qvr
 family DesignFill[n : Nat, p : Nat, K : Nat] : Type = {position : Int, columns : D.Result[Cv.Problem, Real[Fin n, Fin p, Fin K]]}
@@ -238,7 +254,13 @@ where
 
 ## Tests
 
-The first test uses a triangle that peaks at 0.5 s and ends at 1 s. An event of amplitude 2 at 1 s gives a prediction of 2 at 1.5 s. A value of 2 held from 1 s to 2 s gives 0.5 at 1.5 s, 1 at 2 s, and 0 at 3 s. The second test superposes two events through an FIR basis and refuses prediction times on another run. The third samples the triangle directly at the times of two events, one of them with a negative amplitude, and the last checks that a design reports the first input it refuses.
+The first test uses a clock in milliseconds and a triangle that peaks at 0.5 s and ends at 1 s. An event of amplitude 2 at 1 s gives a prediction of 2 at 1.5 s and of 0 at 0.5 s and 2.25 s. A value of 2 held from 1 s to 2 s gives 0.5 at 1.5 s, 1 at 2 s, and 0 at 3 s. The same held value through a box on $[0, 1)$ gives 1 at 1.5 s and 1.5 at 2.25 s. The stream of held values lists two other intervals first, one that ends at $-4$ s and one that starts at 5 s, so the test also checks that entries out of temporal order and outside the bounds leave the result unchanged.
+
+The second test superposes two unit events one second apart through an FIR basis with two bins of one second, and it weights the bins by 1 and 2. The predictions at 0 s, 1 s, and 2 s are 1, 3, and 2, the last because a lag equal to the upper bound falls outside the half-open second bin. The test also checks that `encode_points` refuses prediction times on a clock of another run with `WrongRun`.
+
+The third test calls `sample_points` with the triangle at the times of two events, one of them with a negative amplitude, and with an empty list. The last checks that `design` reports the first input it refuses, here a stream with an event outside its declared extent that precedes a stream on another run, and that it refuses three inputs where two are declared.
+
+All comparisons are exact. No test in this module exercises a prediction time, amplitude, or predictor that is not finite. The mismatch of units is tested in [`convolution.history`](history.qvr.md).
 
 ```qvr
 family Acquisition : Type

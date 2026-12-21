@@ -3,17 +3,23 @@ title: "History-dependent kernels"
 description: "Computes predictors in which the contribution of an event depends on the events strictly before it, as well as on its lag."
 ---
 
-In the encodings of [`convolution.encode`](encode.qvr.md) and [`convolution.tables`](tables.qvr.md), each event contributes independently of the others. This module removes that restriction by passing each event, together with the events strictly before it, to a response function that the caller supplies.
+Does the response to a word depend on how many words preceded it, or on how recently they came? In the encodings of [`convolution.encode`](encode.qvr.md) and [`convolution.tables`](tables.qvr.md), each event contributes independently of the others, so such a dependence cannot be stated. This module removes that restriction by passing each event, together with the events strictly before it, to a response function that the caller supplies.
 
 ## History-dependent kernels
 
-In the models above, each event contributes independently of the others. `history_points` removes this restriction. For an event $e_i$ at $t_i$, let $\mathcal{H}_i = \{e_j : t_j < t_i\}$ be the events strictly before it. The prediction is
+For an event $e_i$ at $t_i$, let $\mathcal{H}_i = \{e_j : t_j < t_i\}$ be the events strictly before it. `history_points` computes
 
 $$Z_{tc} = \sum_{i\,:\,t_i \leq t} g_c(e_i,\ \mathcal{H}_i,\ t - t_i),$$
 
-where the function $g_c$ is supplied by the caller and returns the whole contribution of an event. The earlier model is the special case $g_c(e_i, \mathcal{H}_i, \ell) = v_i h_c(\ell)$. With access to $\mathcal{H}_i$, the response to a word can also depend on how many words preceded it or how recently they came.
+where the function $g_c$ is supplied by the caller and returns the whole contribution of an event. The encoding of [`convolution.encode`](encode.qvr.md) with a kernel that is zero at negative lags is the special case $g_c(e_i, \mathcal{H}_i, \ell) = v_i h_c(\ell)$.
 
-Events at the same time have the same history and do not appear in each other's. The history lists the most recent event first when the stream is in order of time. The lag is in seconds, but the times of the events in the history are in the units of the clock, and `seconds_per_unit` converts differences between them.
+The response function receives a `History[P]`, a record of the event, the list of earlier events, the lag in seconds, and the clock's number of seconds per unit. The payload type `P` is the caller's, so an event may be a real amplitude or a mark with further fields. The times of the events in the history are in the units of the clock, and `seconds_per_unit` converts differences between them to seconds.
+
+Events at the same time have the same history and do not appear in each other's. When the stream is in order of time, the history lists the most recent event first, and one pass over the stream builds every history. For a stream in another order, each history is the earlier events in the reverse of their order in the stream, and building the histories takes time quadratic in the number of events.
+
+`history_points` has no lag bounds. Every event at or before a prediction time is passed to the response function, including an event at lag zero, so the function itself must return zero beyond the support it intends, and the cost of each prediction time grows with the number of events before it.
+
+The stream and the prediction times are checked as in [`convolution.encode`](encode.qvr.md): an invalid stream, a clock of another run or with another unit, and a prediction time that is not finite are refused in that order, and a predictor that is not finite gives `NonFinite`. The payloads are not checked, since their type is the caller's.
 
 ```qvr
 import clocks as C
@@ -124,7 +130,11 @@ export define history_points[P : Type, C0 : Type, n : Nat, K : Nat](x : T.Stream
 
 ## Tests
 
-The tests check that a kernel that ignores its history gives the same predictors as `encode_points`, that the history of an event excludes events at the same time and later events, and that every encoder distinguishes a mismatch of units from a clock of another run.
+The first test checks the mismatch of units. A stream on a clock in seconds and prediction times on a clock of the same run in milliseconds are refused with `UnitMismatch` by `encode_points`, `encode_intervals`, `encode_table`, and `history_points`. The error for a clock of another run is tested for `encode_points` in [`convolution.encode`](encode.qvr.md) and is not exercised here.
+
+The second test uses four events at 0 s, 1 s, 1 s, and 3 s with values 2, 3, 5, and 7. With a response function that ignores its history and returns the value times a box on $[0, 1.5)$, `history_points` gives exactly the predictors of `encode_points` at 0 s, 1 s, and 2 s, which are 2, 10, and 8. With a response function that multiplies the value by one plus the number of earlier events, the predictors are 2, 18, and 16. The two events at 1 s each count only the event at 0 s, and neither counts the other or the later event at 3 s.
+
+The same four events in another order give the same predictors, which checks the path for streams that are not in order of time. The response functions in these tests use only the number of earlier events, so the order of the events within a history is not tested.
 
 ```qvr
 family Acquisition : Type

@@ -2,11 +2,10 @@
 
 ## 0.1.0
 
-- Compute event and held-value responses and history-dependent recovery.
-- Represent lag bases by their values, integrals, and support, and add finite-impulse-response bases, splines, and continuous-time kernels.
-- Evaluate design arrays on a metric clock and apply recorded filters separately within each segment.
-- Evaluate causal event kernels that depend on the current mark and the event's strictly earlier history.
-- Compute predictors from event tables with one ordered window reduction, and keep stream, table, and history encodings in separate modules.
-- Give Fourier, spline, and linear-system bases modules of their own, and check knot and lag order by comparing adjacent entries.
-- Add Hann-tapered Fourier bases with analytic integrals.
-- Propagate drive cross-spectra through linear continuous and discrete state dynamics.
+- `convolution` represents a lag basis by its kernel values, their integrals, and its bounds, and it provides triangular, box, tent, finite impulse response, and Erlang bases with operations that scale, delay, and stack them.
+- `convolution.fourier`, `convolution.splines`, and `convolution.linear` provide Fourier bases, Hann-tapered Fourier bases with analytic integrals, tabulated and B-spline bases, and the impulse responses of linear systems. The spline constructors check the order of knots and lags by comparing adjacent entries.
+- `convolution.encode` computes the responses to events and to held values at prediction times on a metric clock, for one input or for a design array of several.
+- `convolution.tables` computes the same predictors from event tables with one ordered window reduction.
+- `convolution.history` evaluates causal event kernels that depend on the current mark and on the events strictly before it, and `convolution.adaptation` computes history-dependent recovery.
+- `convolution.filters` applies recorded filters separately within each segment.
+- `convolution.transfer` propagates drive cross-spectra through linear continuous and discrete state dynamics.
