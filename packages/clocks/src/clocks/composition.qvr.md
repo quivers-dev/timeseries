@@ -3,17 +3,21 @@ title: "Composing and comparing clock maps"
 description: "Composes affine and piecewise affine clock maps through a shared intermediate clock, and checks whether two maps agree at given readings."
 ---
 
-A study often relates more than two clocks. A presentation computer, an amplifier and an eye tracker may each be calibrated against a session clock, and a reading on one device's clock is then carried to another's through the session. This module composes [clock maps](maps.qvr.md) along such a chain and compares two maps at chosen readings.
+How is a reading carried between two devices that were never calibrated against each other? A study often relates more than two clocks: a presentation computer, an amplifier, and an eye tracker may each be calibrated against a session clock, and a reading on one device's clock then reaches another's through the session. This module composes [clock maps](maps.qvr.md) along such a chain and compares two maps at chosen readings.
 
 ## Composition
 
-For $f : C_0 \to C_1$ and $g : C_1 \to C_2$, `compose(g, f)` is $g \circ f$. When both are affine with coefficients $(a, b)$ and $(c, d)$, the composite has coefficients $(ca,\ cb + d)$. Otherwise the composite is piecewise affine, and its slope can change only at a knot of $f$ or at a point that $f$ sends to a knot of $g$. Its knots are thus
+For $f : C_0 \to C_1$ and $g : C_1 \to C_2$, `compose(g, f)` is $g \circ f$. When both are affine, with coefficients $(a, b)$ for $f$ and $(c, d)$ for $g$, the composite is affine with coefficients $(ca,\ cb + d)$. Otherwise the composite is piecewise affine, and its slope can change only at a knot of $f$ or at a point that $f$ sends to a knot of $g$. Its knots are thus
 
 $$\{x_i\} \cup \{f^{-1}(x'_j)\},$$
 
-where the $x_i$ are the source coordinates of $f$'s knots and the $x'_j$ those of $g$'s. The two maps must agree on the run and the unit of the intermediate clock.
+where the $x_i$ are the source coordinates of the knots of $f$ and the $x'_j$ those of the knots of $g$. Beyond the outermost of these knots both maps are on their extended end segments, so the composite of the extensions is the extension of the composite.
 
-`compose` places the knots of $f$ and the preimages of the knots of $g$ in one column whose capacity is the sum of the capacities of their columns. An affine map contributes a column of one unused row. It sorts the column, keeps one entry from each run of equal readings, and moves the entries it keeps to the front with a second sort. The composite is then evaluated at each kept reading.
+`compose` first passes both maps through `validate` and returns the problem of $f$, or else that of $g$, when one fails. It then requires the target clock of $f$ and the source clock of $g$ to agree, returning `WrongRun` when their runs differ and `UnitMismatch` when their units do. The type checker already ensures that the two have the same domain, since both are clocks of type `C1`.
+
+For a piecewise composite, `compose` places the knots of $f$ and the preimages of the knots of $g$ in one column whose capacity is the sum of the capacities of their columns, with an affine map contributing a column of one unused row. It sorts the column, keeps one entry from each run of equal readings, and moves the entries it keeps to the front with a second sort. The composite is then evaluated at each reading that was kept, and the resulting knots are checked by `piecewise_prefix` without a drift tolerance.
+
+Two candidate knots are merged only when they are equal as floating-point numbers. A preimage that differs from a knot of $f$ by rounding thus remains a separate candidate. The composite then has a short segment between the two, unless its values at the two readings coincide, in which case `piecewise_prefix` returns `NonIncreasingKnots`.
 
 ```qvr
 import clocks as C
@@ -79,7 +83,7 @@ export define compose[C0 : Type, C1 : Type, C2 : Type](g : M.ClockMap[C1, C2], f
 
 ## Comparing maps
 
-`agree` checks whether two maps agree to within a tolerance at each of the given readings.
+`agree` holds when the values of two maps differ by at most the tolerance at every one of the given readings. It compares values of the target clock, so the tolerance is in the target's unit, and it holds vacuously of an empty vector of readings. A comparison that involves NaN fails.
 
 ```qvr
 export define agree[C0 : Type, C1 : Type, n : Nat](f : M.ClockMap[C0, C1], g : M.ClockMap[C0, C1], times : Real[Fin n], tolerance : Real) : Bool !{} =
@@ -96,7 +100,9 @@ where
 
 ## Examples
 
-The first test composes two affine maps and inverts a map with three knots, checking that $f \circ f^{-1}$ is the identity at points inside and outside the knots. The second composes two piecewise maps whose knots partly coincide. The composite has the four distinct knots $0, 1, 2, 3$ in a column of capacity six, and it agrees with applying the two maps in turn.
+The first test composes two affine maps, $t \mapsto 2t + 1$ followed by $t \mapsto 0.5t + 0.25$, and checks the composite $t \mapsto t + 0.75$ exactly at two readings. It also inverts a map $f$ with three knots and checks that $f \circ f^{-1}$ agrees with the identity to within $10^{-12}$ at readings inside and outside the knots.
+
+The second test composes two piecewise maps whose candidate knots partly coincide. The composite has the four distinct knots $0, 1, 2, 3$ in a column of capacity six, and at two readings it agrees to within $10^{-12}$ with applying the two maps in turn, whose values are also compared with the constants $0.9$ and $2.5$ that the knots give. The coincident knots in this test are exactly equal, so the test does not bear on knots that differ by rounding.
 
 ```qvr
 family Acquisition : Type

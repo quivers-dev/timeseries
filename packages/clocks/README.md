@@ -1,22 +1,28 @@
 # Clocks
 
-A recording and the events that it responds to are usually timed by different devices, and analyses of the recording depend on knowing how the two are related. `clocks` represents such time bases in [QVR](https://quivers.dev/reference/qvr/) programs. Each clock has a type and a run, so that a time read from one clock cannot be used as a time on another until a checked map has converted it.
+A recording and the events that it responds to are usually timed by different devices, and an analysis of the recording depends on knowing how the two time bases are related. `clocks` represents such time bases in [QVR](https://quivers.dev/reference/qvr/) programs. Each clock has a type and a run, so that a time read from one clock cannot be used as a time on another until a checked map has converted it.
 
-Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose examples `qvr test` checks.
+Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose tests `qvr test` runs.
 
 ## Getting started
 
-Use Quivers >=0.91 with its `layers` extra. In a local project, set the `clocks` dependency to the path of this package before running `qvr lock`. Import `clocks` in a QVR module. The [first worked example](src/clocks/examples/finite_coordinates.qvr.md) contains a runnable QVR test.
+Use Quivers >=0.91 with its `layers` extra. In a local project, set the `clocks` dependency to the path of this package before running `qvr lock`, and then import `clocks` in a QVR module. The [first worked example](src/clocks/examples/finite_coordinates.qvr.md) is a short module with a runnable test, which shows the import and one call.
 
 ## Interface
 
+The package has three principal abstractions. A `Clock` is a metric or an ordinal time base tied to one run. A `ClockMap` is a strictly increasing affine or piecewise affine map between two metric clocks in one run. A `Grid` and a `Placement` assign times on a metric clock to sample indices and to ordinal ticks, respectively.
+
+No operation has an effect. Every checked operation returns a `Result` whose error is a constructor of `Problem`, which the [root module](src/clocks.qvr.md) tabulates. The type checker guarantees that a reading or a map of one clock domain is not used for another. Whether two clocks belong to the same run, and whether the numbers in a map, grid, or table are valid, is checked when the program runs. The constructors of clocks and maps are exported for pattern matching, and a value built with them directly bypasses those checks until it is validated.
+
+The client chooses the clock domains, the tolerance on drift that a map must meet, the tolerance on alignment between grids, and the estimator for a fit. The table lists each public module with its main exports and the mathematics that it implements.
+
 | Module | Provides | Mathematical content |
 |---|---|---|
-| [`clocks`](src/clocks.qvr.md) | `Clock`, `Tick`, `Run`, `metric`, `same_run` | metric clocks with a unit in seconds; ordinal clocks |
-| [`clocks.maps`](src/clocks/maps.qvr.md) | `ClockMap`, `affine`, `piecewise`, `piecewise_prefix`, `at`, `invert` | increasing affine and piecewise affine maps with knots held in columns, closed under inversion |
+| [`clocks`](src/clocks.qvr.md) | `Clock`, `Tick`, `Run`, `Problem`, `metric`, `finite`, `same_run`, `same_metric` | metric clocks with a unit in seconds; ordinal clocks |
+| [`clocks.maps`](src/clocks/maps.qvr.md) | `ClockMap`, `affine`, `piecewise`, `piecewise_prefix`, `validate`, `at`, `invert`, `shift` | increasing affine and piecewise affine maps with knots held in columns, closed under inversion |
 | [`clocks.composition`](src/clocks/composition.qvr.md) | `compose`, `agree` | composition of maps, with the composite's knots $\{x_i\} \cup \{f^{-1}(x'_j)\}$; agreement at given readings |
-| [`clocks.grids`](src/clocks/grids.qvr.md) | `grid`, `times`, `nearest`, `subgrid`, `placement`, `cumulative` | rational-rate grids $t_i = t_0 + iq/p$; order-preserving placements of ordinal ticks held as columns of ticks and times |
-| [`clocks.sync`](src/clocks/sync.qvr.md) | `least_squares`, `repeated_median`, `from_offsets`, `from_drift`, `segmentwise` | linear and repeated-median fits to matched readings |
+| [`clocks.grids`](src/clocks/grids.qvr.md) | `Rate`, `Grid`, `Placement`, `grid`, `times`, `channel_times`, `nearest`, `ratio`, `subgrid`, `placement`, `placed`, `cumulative` | rational-rate grids $t_i = t_0 + iq/p$; order-preserving placements of ordinal ticks held as columns of ticks and times |
+| [`clocks.sync`](src/clocks/sync.qvr.md) | `Fit`, `least_squares`, `repeated_median`, `fitted`, `from_offsets`, `from_drift`, `segmentwise` | least-squares and repeated-median fits to matched readings; maps from recorded offsets and drift |
 
 ### Add to a QVR project
 
@@ -31,20 +37,22 @@ qvr add clocks
 
 [`timecourse`](https://github.com/quivers-dev/timeseries/tree/main/packages/timecourse) places events, intervals, and samples on these clocks.
 
-[MIT license](LICENSE) · [References](README.md) · [Changelog](CHANGELOG.md)
+[MIT license](LICENSE) · [References](src/clocks.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 
-- [Checking clock coordinates](src/clocks/examples/finite_coordinates.qvr.md) A finite coordinate admits an ordinary timestamp. A logarithm at zero gives negative infinity, so it fails the coordinate check.
+- [Checking clock coordinates](src/clocks/examples/finite_coordinates.qvr.md) asks which numbers a clock can read. The expected observation is that `finite` holds of zero and fails of negative infinity.
 
 ## Checks
 
-Run `qvr ci source --member clocks` at the workspace root to stage dependencies and check this package. With a lockfile in this package, `qvr test --no-cache src` runs the literate checks.
+Run `qvr ci source --member clocks` at the workspace root to stage dependencies and check this package. With a lockfile in this package directory, `qvr test --no-cache src` runs the tests of every literate module.
+
+The tests check each operation on a few hand-computed inputs, and each kind of refusal on one input. Comparisons of floating-point results use an absolute tolerance of $10^{-12}$ or exact equality, and one test of the repeated median runs under exact arithmetic. There is no independent numerical reference. The expected values are constants written in each test, and the prose beside the test derives them from the formulas of the module.
 
 ## Versions
 
-The manifest identifies version 0.1.0. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.1.0 and requires Quivers 0.91 or later. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 
-[Package license](LICENSE).
+The package is distributed under the MIT License. The [license file](LICENSE) names Julian Grove and Aaron Steven White as the copyright holders.

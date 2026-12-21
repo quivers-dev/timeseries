@@ -3,15 +3,17 @@ title: "Sampling grids and ordinal placements"
 description: "Constant-rate sampling grids with exact rational rates, nearest-sample lookup, and subgrid tests, plus tables placing ordinal ticks at metric times."
 ---
 
-This module gives two ways of assigning times to integers. A *grid* assigns them at a constant rate, as an amplifier or a scanner does. A *placement* assigns them from a table, as when each word of a sentence has its own onset.
+At what time was sample 3 taken, and at what time did word 3 begin? Both questions assign a time to an integer, and this module gives one construction for each. A grid assigns times at a constant rate, as an amplifier or a scanner does. A placement assigns them from a table, as when each word of a sentence has its own onset.
 
 A grid with origin $t_0$, rate $p/q$ in samples per clock unit, and $n$ positions has the times
 
 $$t_i = t_0 + \frac{q}{p}\,i, \qquad 0 \leq i < n.$$
 
-The rate is a pair of positive integers, so that relations between rates, such as whether one sampling rate divides another, can be decided exactly. A grid is only a schedule. The values sampled on it, including those that are missing, belong to a [series](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse/series.qvr.md).
+The rate is a pair of positive integers $p$ and $q$, so that relations between rates, such as whether one sampling rate divides another, can be decided exactly. A grid is only a schedule. The values sampled on it, including those that are missing, belong to a [series](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse/series.qvr.md).
 
 ## Definitions
+
+The declarations below give the rate record, the grid with its length $n$ in its type, a vector of times on a named clock, and the placement. `count` returns a static length $n$ as an integer.
 
 ```qvr
 import clocks as C
@@ -36,7 +38,7 @@ export define count[n : Nat]() : Int !{} =
 
 ## Grids
 
-`grid` checks the origin, the unit, and the rate. `times` returns all of the sample times, and `channel_times` adds an offset to each channel's times, as when a multiplexer samples channels one after another.
+`grid` returns a grid when the origin is finite, the unit of the clock is finite and positive, and both terms of the rate are positive, and it returns `OffGrid` otherwise. It accepts a grid of length zero. `times` returns the $n$ sample times of the display above, computing the period $q/p$ once in floating point and multiplying it by each index. `channel_times` adds a per-channel offset to every sample time, giving an $n$ by $k$ array, as when a multiplexer samples $k$ channels one after another.
 
 ```qvr
 # Euclid's algorithm. The number of steps depends on the integers and has no bound
@@ -74,9 +76,13 @@ export define channel_times[C0 : Type, n : Nat, k : Nat](g : Grid[C0, n], offset
             return for i : Fin n. for channel : Fin k. t[i] + offsets[channel]
 ```
 
+The comment on `gcd` gives the reason that it is written as a recursion.
+
 ## Nearest samples
 
-`nearest` returns the index $i$ of the sample closest to a time $t$, together with the signed residual $t - t_i$ in clock units. A caller can thus apply its own tolerance. A time whose nearest position falls outside the grid is refused.
+`nearest` returns the index $i$ of the sample closest to a time $t$, together with the signed residual $t - t_i$ in clock units, so that a caller can apply its own tolerance to the residual. The index is $(t - t_0)\,p/q$ rounded by the builtin `round`, which also decides a time that falls halfway between two samples.
+
+The function returns `OffGrid` when the grid fails the checks of `grid`, when the time is not finite, when the grid is empty, or when the rounded index is negative or at least $n$. A time within half a period before the first sample or after the last thus still has a nearest sample, and a time farther out does not.
 
 ```qvr
 export define nearest[C0 : Type, n : Nat](g : Grid[C0, n], time : Real) : D.Result[C.Problem, Int * Real] !{} =
@@ -103,11 +109,15 @@ export define nearest[C0 : Type, n : Nat](g : Grid[C0, n], time : Real) : D.Resu
 
 ## Subgrids
 
-Let a fine grid have rate $p/q$ and a coarse grid rate $p'/q'$. Every sample of the coarse grid is a sample of the fine one when, first, the ratio of the rates
+Let a fine grid have rate $p/q$ and length $n$, and a coarse grid rate $p'/q'$ and length $n'$. Every sample of the coarse grid is a sample of the fine one when three conditions hold. First, the ratio of the rates
 
 $$m = \frac{p/q}{p'/q'}$$
 
-is an integer; second, the coarse origin falls on a fine sample $r$, up to the given tolerance; and third, the last coarse sample, at fine index $r + (n' - 1)\,m$, lies inside the fine grid. `ratio` reduces $m$ to lowest terms in integer arithmetic, and `subgrid` returns the stride $m$ and the first index $r$.
+is an integer. Second, the coarse origin falls on a fine sample $r$, up to the given tolerance. Third, the last coarse sample, at fine index $r + (n' - 1)\,m$, lies inside the fine grid.
+
+`ratio(from_rate, to_rate)` returns the quotient of the second rate by the first as a numerator and a denominator in lowest terms, computed in integer arithmetic, so that `ratio` of the coarse and the fine rate is $m$. `subgrid` returns the stride $m$ and the first index $r$ when the three conditions hold, with the tolerance read in units of the shared clock and compared with the residual that `nearest` returns.
+
+The failures of `subgrid` are ordered. Grids in different runs give `WrongRun`, and a grid that fails the checks of `grid` then gives `OffGrid`. Every other failure is `NotSubclock`: clocks with different units, a ratio that is not an integer, a coarse origin with no nearest fine sample or one farther away than the tolerance, a last coarse sample beyond the fine grid, and a tolerance that is negative or not finite.
 
 ```qvr
 export define ratio(from_rate : Rate, to_rate : Rate) : Int * Int !{} =
@@ -152,7 +162,9 @@ export define subgrid[C0 : Type, n : Nat, m : Nat](fine : Grid[C0, n], coarse : 
 
 ## Placements
 
-A placement $\pi$ maps the ticks of an ordinal clock to times on a metric clock in the same run. It is a finite table of $m$ ticks and their times, held as two columns, in which both the ticks and the times increase strictly, so $\pi$ preserves order. `placement` checks each adjacent pair of rows at once. `placed` looks up a tick by comparing it with every row and reports `UnknownTick` for one that the table omits. The table holds its own number of rows, so a placement of any length has one type.
+A placement $\pi$ maps the ticks of an ordinal clock to times on a metric clock in the same run. It is a finite table of $m$ ticks and their times, held as two columns, in which both the ticks and the times increase strictly, so that $\pi$ preserves order. The table holds its own number of rows, and so a placement of any length has the one type `Placement[V, C0]`.
+
+`placement` checks every adjacent pair of rows in one pass. It returns `WrongRun` when the two clocks belong to different runs, and `InvalidTime` when the unit of the metric clock is not finite and positive, when a time is not finite, or when the ticks or the times fail to increase. `placement_clock` returns the metric clock. `placed` looks up a tick by comparing it with every row and returns `UnknownTick` for a tick that the table omits.
 
 ```qvr
 define valid_table[m : Nat](ticks : Int[Fin m], times : Real[Fin m]) : Bool !{} =
@@ -191,11 +203,11 @@ export define placed[V : Type, C0 : Type](p : Placement[V, C0], tick : C.Tick[V]
                 return D.Ok(sum(for i : Fin m. select(rows[i], times[i], 0.0)))
 ```
 
-Durations determine a placement when the ticks follow one another without gaps. For a start time $t_0$ and positive durations $d_0, \ldots, d_{n-1}$, `cumulative` sets
+Durations determine a placement when the ticks follow one another without gaps. For a start time $t_0$ and positive durations $d_0, \ldots, d_{n-1}$, `cumulative` numbers the ticks from zero and sets
 
 $$\pi(i) = t_0 + \sum_{j < i} d_j.$$
 
-A `scan` accumulates the durations from $t_0$, adding them in order, and row $i$ of the table takes the running time before duration $i$.
+A `scan` accumulates the durations from $t_0$, adding them in order, and row $i$ of the table takes the running time before duration $i$. The last duration is thus checked but contributes to no time. `cumulative` returns `InvalidTime` when the start is not finite or a duration is not positive and finite, and the table it builds passes through the checks of `placement`.
 
 ```qvr
 export define cumulative[V : Type, C0 : Type, n : Nat](ticks : C.Clock[V](C.Ordinal), clock : C.Clock[C0](C.Metric), start : Real, durations : Real[Fin n]) : D.Result[C.Problem, Placement[V, C0]] !{} =
@@ -214,7 +226,9 @@ export define cumulative[V : Type, C0 : Type, n : Nat](ticks : C.Clock[V](C.Ordi
 
 ## Examples
 
-The first test finds a 20 Hz grid inside a 500 Hz grid, with a stride of 25, and refuses to find a 300 Hz grid inside a 1000 Hz grid, since the ratio $10/3$ is not an integer. The second places three words by their durations and looks up a fourth, which has no time.
+The first test finds a 20 Hz grid of ten samples inside a 500 Hz grid of 500 samples, with a stride of 25 and a first index of zero. It refuses to find a 300 Hz grid inside a 1000 Hz grid with `NotSubclock`, since the ratio $10/3$ is not an integer. The same test checks that the time $0.26$ is nearest to sample 5 of the 20 Hz grid with a residual of $0.01$, and that sample 3 of a 20 Hz grid with origin $20$ falls at $20.15$, both to within $10^{-12}$.
+
+The second test places three words by their durations $0.3$, $0.2$, and $0.4$ from a start of $1$, checks their times $1.0$, $1.3$, and $1.5$ to within $10^{-12}$, and checks that a fourth tick gives `UnknownTick`. Neither test exercises `channel_times`, a misaligned origin, or a coarse grid that runs past the end of the fine one.
 
 ```qvr
 family Recording : Type

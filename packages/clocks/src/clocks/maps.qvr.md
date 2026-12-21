@@ -3,7 +3,7 @@ title: "Clock maps"
 description: "Checked affine and piecewise affine maps between metric clocks in one run, which can be evaluated, inverted, and composed."
 ---
 
-A *clock map* converts readings of one metric clock into readings of another within one run. All of the maps in this module are strictly increasing, so they preserve the order of events, and they can be inverted and composed.
+Given a reading on one metric clock, what does another clock in the same run read at that moment? A clock map answers this for every reading of its source clock. All of the maps in this module are strictly increasing, so they preserve the order of events and have inverses of the same kind.
 
 ## Affine and piecewise affine maps
 
@@ -11,19 +11,21 @@ Two clocks that run at constant rates are related by an affine map
 
 $$f(t) = a\,t + b, \qquad a > 0.$$
 
-When the relative rate changes during a run, a piecewise affine map interpolates between knots $(x_0, y_0), \ldots, (x_n, y_n)$, with both coordinates strictly increasing:
+When the relative rate changes during a run, a piecewise affine map interpolates linearly between knots $(x_0, y_0), \ldots, (x_n, y_n)$, with both coordinates strictly increasing:
 
 $$f(t) = y_i + \frac{y_{i+1} - y_i}{x_{i+1} - x_i}\,(t - x_i), \qquad x_i \leq t < x_{i+1}.$$
 
-Outside the knots, the map extends its first and last segments.
+Outside the knots the map extends its first and last segments, so that it is defined and increasing on every finite reading.
 
-A piecewise map holds its knots in two columns of some length $k$ together with the number $c \le k$ of knots in use, which are the first $c$ rows. The constructors here fill both columns, so that $c = k$. Composition and segmentwise fits in [`clocks.sync`](sync.qvr.md) produce a number of knots that is known only at run time, and they hold it in columns of a fixed capacity, as `compact` and `filter` do for a run-time count. Since the length of the columns belongs to the constructor and not to the type, a map with any number of knots has the type `ClockMap[C0, C1]`.
+A piecewise map holds its knots in two columns of some length $k$, together with the number $c \le k$ of knots in use, which occupy the first $c$ rows. The constructors of this module fill both columns, so that $c = k$. Composition and the segmentwise fits in [`clocks.sync`](sync.qvr.md) produce a number of knots that is known only when the program runs, and they hold it in columns of a fixed capacity, as the builtins `compact` and `filter` do for a count of that kind. Since the length of the columns belongs to the constructor and is absent from the type, a map with any number of knots has the type `ClockMap[C0, C1]`.
 
-The slope of a map is not free when both clocks keep physical time. If the source has a unit of $u$ seconds and the target a unit of $v$ seconds, then $a = u/v$ up to the relative drift of the two devices. The constructors thus take an optional tolerance $\epsilon \geq 0$ and require each slope to satisfy
+The slope of a map is constrained when both clocks keep physical time. If the source has a unit of $u$ seconds and the target a unit of $v$ seconds, then $a = u/v$ up to the relative drift of the two devices. The constructors thus take an optional tolerance $\epsilon \geq 0$ and require each slope to satisfy
 
 $$\left|\frac{a\,v}{u} - 1\right| \leq \epsilon.$$
 
-With the tolerance, a map in milliseconds cannot be mistaken for one in seconds. Without it, the slope need only be finite and positive, as suits a time warp whose target is not physical time.
+With a tolerance, a map whose slope was computed for milliseconds is refused between clocks whose units are seconds. Without one, the slope need only be finite and positive, which suits a time warp whose target does not keep physical time.
+
+The definitions below declare the two kinds of map and the functions that read the source and target clocks of a map.
 
 ```qvr
 import clocks as C
@@ -52,7 +54,13 @@ export define target_of[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : C.Clock[C1
 
 ## Checked construction
 
-`affine` and `piecewise` check that the clocks share a run, that all numbers are finite, that each slope is positive, and that each slope meets the tolerance if there is one. `piecewise` checks every adjacent pair of knots at once and reports the problem of the first pair that fails: a coordinate that is not finite or a slope that is not finite and positive is `InvalidClockMap`, coordinates that do not both increase are `NonIncreasingKnots`, and a slope outside the tolerance is `UnitMismatch`. `piecewise_prefix` builds a map from the first `used` rows of two knot columns, for callers that hold a run-time number of knots in columns of fixed capacity. `validate` repeats every check except the tolerance on a map that already exists. The constructors `Affine` and `Piecewise` are exported so that a program can match on them, and a map built with them directly should be validated before use, since `at` and `invert` assume its conditions.
+`affine` and `piecewise` return a map only when four conditions hold: the two clocks share a run, every number is finite, every slope is positive, and every slope meets the tolerance when one is given. `affine` checks these in a fixed order. Clocks from different runs give `WrongRun`; a unit that is not finite and positive, or an offset that is not finite, gives `InvalidClockMap`; and the slope is checked last, giving `InvalidClockMap` when it is not finite and positive or when the tolerance is negative or not finite, and `UnitMismatch` when it lies outside a valid tolerance.
+
+`piecewise` checks every adjacent pair of knots in one pass and reports the problem of the first pair that fails. For that pair, a coordinate that is not finite is `InvalidClockMap`, coordinates that do not both increase are `NonIncreasingKnots`, a slope that overflows or a tolerance that is negative or not finite is again `InvalidClockMap`, and a slope outside a valid tolerance is `UnitMismatch`. A map with fewer than two knots in use, or with more knots in use than its columns hold, is also `NonIncreasingKnots`.
+
+`piecewise_prefix` builds a map from the first `used` rows of two knot columns, for callers that hold a number of knots known only at run time in columns of fixed capacity. The rows after the first `used` are ignored by every check. `validate` repeats every check except the tolerance on a map that already exists.
+
+The constructors `Affine` and `Piecewise` are exported so that a program can match on them. A map built with them directly should be passed through `validate` before use, since `at` and `invert` assume the conditions above and do not check them.
 
 ```qvr
 define valid_units(source : Real, target : Real) : Bool !{} =
@@ -165,7 +173,9 @@ export define validate[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : D.Result[C.
 
 ## Evaluation and inversion
 
-`at` evaluates a map at a reading of its source clock. For a piecewise map, the segment that contains $t$ is found by counting the interior knots $x_1, \ldots, x_{c-2}$ that do not exceed $t$, which also selects the first or last segment for a reading outside the knots. `invert` gives the map in the other direction. The inverse of $t \mapsto a t + b$ has slope $1/a$ and offset $-b/a$, and the inverse of a piecewise map exchanges the coordinates of each knot. `shift` translates a clock by a constant.
+`at` evaluates a map at a reading of its source clock. For a piecewise map, the index of the segment that contains $t$ is the number of interior knots $x_1, \ldots, x_{c-2}$ that do not exceed $t$. A reading below $x_1$ thus selects the first segment and a reading at or above $x_{c-2}$ the last, which gives the extension outside the knots without a separate case.
+
+`invert` returns the map in the other direction. The inverse of $t \mapsto a t + b$ has slope $1/a$ and offset $-b/a$, and the inverse of a piecewise map exchanges the two coordinates of each knot. `shift` returns the map that adds a constant to every reading of a clock. Neither `invert` nor `shift` checks its result, so a shift by a value that is not finite yields a map that `validate` refuses.
 
 ```qvr
 define segment[k : Nat](used : Int, xs : Real[Fin k], ys : Real[Fin k], x : Real) : Real !{} =
@@ -192,7 +202,7 @@ export define shift[C0 : Type](clock : C.Clock[C0](C.Metric), by : Real) : Clock
 
 ## Examples
 
-The test checks that a millisecond clock maps to a seconds clock with a slope of $0.001$, and that each kind of invalid map is refused with the corresponding problem.
+The test first builds an affine map from a clock in milliseconds to a clock in seconds with a slope of $0.001$, an offset of $0.25$, and a tolerance of zero, and checks that $500$ maps to $0.75$ to within $10^{-12}$. It then checks that each of four invalid maps is refused with its own problem: a slope of $1$ between the same clocks under the zero tolerance (`UnitMismatch`), a negative slope (`InvalidClockMap`), a target in another run (`WrongRun`), and two knots with equal source coordinates (`NonIncreasingKnots`).
 
 ```qvr
 family Presentation : Type
@@ -222,4 +232,4 @@ test "a metric calibration validates units, range, and knots" [numbers=float64] 
     expect compact_tests()
 ```
 
-[`clocks.composition`](composition.qvr.md) composes and compares maps, and [`clocks.sync`](sync.qvr.md) estimates maps from matched readings of two clocks.
+The test does not evaluate a piecewise map or use a prefix shorter than its columns. The tests in [`clocks.composition`](composition.qvr.md) and [`clocks.sync`](sync.qvr.md) do both: the former module composes and compares maps, and the latter estimates maps from matched readings of two clocks.

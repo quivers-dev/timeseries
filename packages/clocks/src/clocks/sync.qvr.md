@@ -3,9 +3,11 @@ title: "Clock synchronization"
 description: "Estimates a clock map from shared events by least squares or repeated medians, or from recorded offsets and drift."
 ---
 
-Two clocks in one run are related by events that both of them record, such as a trigger pulse that the presentation computer sends and the amplifier receives. This module estimates a [clock map](maps.qvr.md) from such *synchronization pairs* $(x_i, y_i)$, where $x_i$ and $y_i$ are the source and target readings of event $i$, and constructs one from a recorded offset and drift.
+How does a program obtain a clock map when no one has supplied its coefficients? Two clocks in one run are related by events that both of them record, such as a trigger pulse that the presentation computer sends and the amplifier receives. This module estimates a [clock map](maps.qvr.md) from such synchronization pairs $(x_i, y_i)$, where $x_i$ and $y_i$ are the source and target readings of event $i$, and it also constructs a map from a recorded offset and drift.
 
-Estimation has two steps. A fitting function returns a slope, an intercept, and a summary of the residuals $r_i = y_i - (a x_i + b)$, namely their standard deviation and their largest absolute value. `fitted` then turns the coefficients into a clock map, which requires a positive slope and two clocks from one run.
+Estimation has two steps. A fitting function returns a `Fit`, which holds a slope $a$, an intercept $b$, and two summaries of the residuals $r_i = y_i - (a x_i + b)$: their standard deviation about their own mean, with divisor $n$, and their largest absolute value. `fitted` then turns the coefficients into a clock map, which requires a positive slope and two clocks from one run.
+
+The first block defines `Fit` and the two private functions that the fits share. `finite_vector` holds when no entry is infinite or NaN, and `summarize` computes the residual summaries, returning `InvalidTime` when a coefficient is not finite.
 
 ```qvr
 import clocks as C
@@ -41,7 +43,7 @@ The least-squares coefficients are
 
 $$a = \frac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sum_i (x_i - \bar x)^2}, \qquad b = \bar y - a \bar x.$$
 
-They exist when at least two source readings differ. A single badly timed event can move them arbitrarily far.
+They exist when at least two source readings differ, and a single badly timed event can move them arbitrarily far. `least_squares` returns `TooFewPairs` for fewer than two pairs, then `InvalidTime` for a reading that is not finite, and then `TooFewPairs` again when the sum of squares in the denominator is zero.
 
 ```qvr
 export define least_squares[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{} =
@@ -69,11 +71,13 @@ export define least_squares[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Resul
 
 ## Repeated medians
 
-The repeated median of [Siegel (1982)](https://doi.org/10.1093/biomet/69.1.242) tolerates gross errors in up to about half of the pairs. It takes the median slope from each point to the others and then the median of those:
+The repeated median of [Siegel (1982)](https://doi.org/10.1093/biomet/69.1.242) tolerates gross errors in up to about half of the pairs. It takes the median slope from each point to the others and then the median of those medians:
 
 $$a = \operatorname*{med}_i\ \operatorname*{med}_{j\,:\,x_j \neq x_i} \frac{y_j - y_i}{x_j - x_i}, \qquad b = \operatorname*{med}_i\,(y_i - a x_i).$$
 
-Pairs with equal source readings have no slope and are left out of the inner median. A median of an even number of values averages the two central ones.
+Pairs with equal source readings have no slope and are left out of the inner median, which the builtin `pairwise_slope_medians` computes for every $i$, averaging the two central slopes of a row with an even number of them ([Quivers 0.92.0, *Axes, order statistics, and compaction*, “Order statistics”](https://github.com/quivers-dev/quivers/blob/83310a051f79dd0d590c0b65c95abe56b8da0ffa/docs/reference/qvr/axes-and-order-statistics.md#order-statistics)). The outer medians sort their $n$ values and average the two central ones, which coincide when $n$ is odd. As the comment in the block records, this module sorts and averages by hand because the builtin `median` has no exact rational evaluation.
+
+`repeated_median` refuses its input in the same order as `least_squares`, except that it decides whether all source readings are equal by comparing their maximum with their minimum.
 
 ```qvr
 # The axis builtin `median` has no exact rational evaluation, and a perfect fit must preserve exact readings.
@@ -101,7 +105,7 @@ export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Res
 
 ## From a fit to a clock map
 
-`fitted` builds the affine map with the fitted coefficients, checking them against an optional bound on drift.
+`fitted` passes the coefficients of a fit to [`affine`](maps.qvr.md), which builds the map and applies its own checks, including an optional bound on drift. A fit with a slope of zero or less is thus returned by the fitting function and refused here, with `InvalidClockMap`.
 
 ```qvr
 export define fitted[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), fit : Fit, drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
@@ -110,11 +114,13 @@ export define fitted[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), targe
 
 ## Recorded offsets and drift
 
-Some formats record the relation between two clocks as an offset. The [XDF specification](https://github.com/sccn/xdf/wiki/Specifications#clockoffset-chunk), for instance, gives offsets $o_i$ measured at source readings $x_i$, to be added to the stream's timestamps. Each offset yields the pair $(x_i, x_i + o_i)$, to which `from_offsets` fits a line. Both clocks must use the same unit for this sum to be a target reading.
+Some formats record the relation between two clocks as an offset. The [XDF specification](https://github.com/sccn/xdf/wiki/Specifications#clockoffset-chunk), for instance, gives offsets $o_i$ measured at source readings $x_i$, to be added to the stream's timestamps. Each offset yields the pair $(x_i, x_i + o_i)$, to which `from_offsets` fits a line by least squares. The sum is a target reading only when both clocks use the same unit. `from_offsets` does not compare the units itself, though a drift bound makes `affine` refuse a fitted slope that is far from their ratio.
 
-The [Layers acquisition lexicon](https://docs.layers.pub/lexicons/acquisition/#stream) instead gives one offset $o$ in nanoseconds and one drift $d$ in parts per billion. If the stream's unit is $u$ seconds and the session's $v$ seconds, the map has coefficients
+The [Layers acquisition lexicon](https://docs.layers.pub/lexicons/acquisition/#stream) instead gives one offset $o$ in nanoseconds and one drift $d$ in parts per billion. If the unit of the stream is $u$ seconds and that of the session $v$ seconds, `from_drift` builds the map with coefficients
 
-$$a = (1 + 10^{-9} d)\,\frac{u}{v}, \qquad b = \frac{10^{-9}\, o}{v}.$$
+$$a = (1 + 10^{-9} d)\,\frac{u}{v}, \qquad b = \frac{10^{-9}\, o}{v},$$
+
+so that the offset is expressed in units of the session clock. It applies the checks of `affine` without a drift bound.
 
 ```qvr
 export define from_offsets[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), collected : Real[Fin n], offsets : Real[Fin n], drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
@@ -135,9 +141,11 @@ export define from_drift[C0 : Type, C1 : Type](stream : C.Clock[C0](C.Metric), s
 
 ## Fitting segments separately
 
-When a device is restarted or corrected during a run, one line does not describe the whole of it. `segmentwise` takes a mask that marks the first pair of each segment, fits each segment by least squares, and uses the fitted values at the segment's first and last readings as knots. The map between two segments interpolates from the end of one to the start of the next. If the fitted knots do not increase, including across a join, the map is refused.
+When a device is restarted or corrected during a run, one line does not describe the whole of it. `segmentwise` takes a mask that marks the first pair of each segment, fits each segment by least squares, and uses the fitted values at the source readings of the segment's first and last rows as knots. The map between two segments interpolates from the end of one to the start of the next.
 
-The segments are numbered by a cumulative sum of the start mask, in which the first pair always starts a segment. Segment sums of the readings, their squares and their products then give every segment's coefficients at once, and segment minima and maxima of the row positions give its first and last rows. A segment with fewer than two pairs, or with a single source reading, is refused with `TooFewPairs`. The knots fill the first $2S$ rows of two columns of capacity $2n$, for $S$ segments.
+The segments are numbered by a cumulative sum of the start mask, in which the first pair always starts a segment. Segment sums of the readings, their squares, and their products then give the coefficients of every segment in one pass, and segment minima and maxima of the row positions give its first and last rows. The knots fill the first $2S$ rows of two columns of capacity $2n$, for $S$ segments.
+
+`segmentwise` returns `InvalidTime` for a reading that is not finite and `TooFewPairs` for fewer than two pairs in all, for a segment with fewer than two pairs, or for a segment whose sum of squares is zero. The knots then pass through [`piecewise_prefix`](maps.qvr.md), which returns `NonIncreasingKnots` when they do not increase in both coordinates. This covers a segment with a fitted slope of zero or less, a segment whose rows are not in increasing order of source reading, and a join at which either clock would run backward. A drift bound is applied to every pair of adjacent knots, and so to the joins between segments as well as to the fitted segments.
 
 ```qvr
 export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), x : Real[Fin n], y : Real[Fin n], segment_start : Bool[Fin n], drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
@@ -180,7 +188,11 @@ export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.
 
 ## Examples
 
-The first test fits four points on a line and one that lies far from it. Least squares gives a slope of $8.2$, while the repeated median recovers the slope of $1$ that the four points share. Later tests cover duplicate source readings, rows with an even number of slopes, and the ways in which a fit can be refused.
+The first test fits four points on the line $y = x$ and one that lies far from it. Least squares gives a slope of $8.2$, while the repeated median returns the slope of $1$ and the intercept of $0$ that the four points share. The same test fits three collinear points by least squares and checks that a single pair is refused.
+
+The next three tests concern the repeated median in floating point. One fits five collinear points, two of which share a source reading, and refuses two pairs with one source reading. One fits 1153 points whose last pair repeats the first source reading with a discrepant target, and checks that the fit is unchanged and that the largest residual is $499$. One checks a fit of three points in which each row has two slopes to average, together with the refusals for no pairs, one pair, a constant source, and an infinite reading. The comparisons of coefficients in these three tests are exact equalities, which the inputs permit because each median selects values that were computed without rounding.
+
+The fifth test runs under exact arithmetic and checks that a perfect fit has a residual standard deviation and a largest residual of exactly zero. The last test builds maps with `from_offsets`, `from_drift`, and `segmentwise` and compares their coefficients, and the value of the segmentwise map at a reading inside a join, with constants that the formulas above give, to within $10^{-12}$. No test supplies a drift bound to these functions.
 
 ```qvr
 define fit_checks() : Bool !{} =
