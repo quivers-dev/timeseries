@@ -8,8 +8,6 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. The package is used here from a checkout: in a local project, set the `meg` dependency to the path of this package and then run `qvr lock`. Import `meg` in a QVR module to obtain all three submodules and the shared measurement model. The [first worked example](src/meg/examples/coil_response.qvr.md) is a runnable QVR test that evaluates the response of a point coil.
 
-### Add to a QVR project
-
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the `qvr.toml` of the project.
 
 ```sh
@@ -34,11 +32,7 @@ The following table lists the public modules, their exports, and the mathematics
 | [`meg.coils`](src/meg/coils.qvr.md) | `Coil`, `respond`, `point`, `difference` | sensors as weighted sums of normal field components |
 | [`meg.sss`](src/meg/sss.qvr.md) | `sss`, `internal_operator`, `reconstruct`, `reconstruct_at`, `tsss`, `temporal_rank`, `reject_shared`, and the types `Spatial`, `Split`, `Temporal`, `SeparationProblem` | signal-space separation and its temporal extension |
 
-### Related packages
-
 [`electrophysiology`](https://github.com/quivers-dev/timeseries/tree/main/packages/electrophysiology) provides the noise models, source estimates, and connectivity measures that this package shares with [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg).
-
-[MIT license](LICENSE) · [References](src/meg.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 

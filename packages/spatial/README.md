@@ -8,9 +8,7 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. In a local project, set the `spatial` dependency to the path of this package and then run `qvr lock`. A QVR module that needs both submodules can `import spatial`, and one that needs only the priors can `import spatial.priors as P` and call `P.icar_precision[n, m](edges, scale)` for `n` locations and `m` edges.
 
-The [first worked example](src/spatial/examples/graph_edges.qvr.md) is a checked call to the edge validator. Installation with `qvr add` is described under [Add to a QVR project](#add-to-a-qvr-project).
-
-### Add to a QVR project
+The [first worked example](src/spatial/examples/graph_edges.qvr.md) is a checked call to the edge validator.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
 
@@ -35,11 +33,7 @@ Every function is pure. Those that can fail return a `Result` whose error is a `
 
 The client chooses the edges and their weights, the region membership, and the parameters of each prior. The package does not derive edges from coordinates, and it does not check that the edge weights discretize a differential operator. Whether `spde_precision` approximates a continuous field thus depends on the weights the client supplies.
 
-### Related packages
-
 [`patterns`](https://github.com/quivers-dev/timeseries/tree/main/packages/patterns) compares patterns of activity across locations. [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg), [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg), and [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri) relate activity at each location to a recording.
-
-[MIT license](LICENSE) · [References](src/spatial.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 

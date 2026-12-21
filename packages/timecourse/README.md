@@ -6,9 +6,7 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers 0.91 or later with its `layers` extra, which `timecourse.layers` and `timecourse.sessions` need. In a checkout, set the `timecourse` dependency of a local project to the path of this package and run `qvr lock`. A module then imports the root as `import timecourse as T` and a submodule by its dotted name, as in `import timecourse.intervals as I`. The [first worked example](src/timecourse/examples/touching_intervals.qvr.md) is a short module with a runnable test, which shows the import and one call. The commands for a project that resolves the package from a registry are given under [Add to a QVR project](#add-to-a-qvr-project).
-
-### Add to a QVR project
+Use Quivers 0.91 or later with its `layers` extra, which `timecourse.layers` and `timecourse.sessions` need. In a checkout, set the `timecourse` dependency of a local project to the path of this package and run `qvr lock`. A module then imports the root as `import timecourse as T` and a submodule by its dotted name, as in `import timecourse.intervals as I`. The [first worked example](src/timecourse/examples/touching_intervals.qvr.md) is a short module with a runnable test, which shows the import and one call.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the project's `qvr.toml`.
 
@@ -37,11 +35,7 @@ The client chooses the clock domains, the tolerances for admissibility and for p
 | [`timecourse.layers`](src/timecourse/layers.qvr.md) | `equally`, `Projection` | equal-share anchors from a [Layers](https://layers.pub) token alignment and a table of acquisition times |
 | [`timecourse.sessions`](src/timecourse/sessions.qvr.md) | `spans`, `stream_map` | spans and stream clock maps from Layers session records |
 
-### Related packages
-
 [`clocks`](https://github.com/quivers-dev/timeseries/tree/main/packages/clocks) defines the clocks and the maps between them, and [`convolution`](https://github.com/quivers-dev/timeseries/tree/main/packages/convolution) computes the response to a stream.
-
-[MIT license](LICENSE) · [References](src/timecourse.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 

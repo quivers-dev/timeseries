@@ -8,9 +8,7 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. In a local project, set the `patterns` dependency to the path of this package and then run `qvr lock`. A QVR module that needs the distances, the likelihood and the correlation can `import patterns`. The design check is not re-exported by the root, so import it with `import patterns.design as Design`.
 
-The [first worked example](src/patterns/examples/correlation_support.qvr.md) is a checked call to `correlation`. Installation with `qvr add` is described under [Add to a QVR project](#add-to-a-qvr-project).
-
-### Add to a QVR project
+The [first worked example](src/patterns/examples/correlation_support.qvr.md) is a checked call to `correlation`.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
 
@@ -35,11 +33,7 @@ Two functions report failure in their result. `correlation` returns `None` when 
 
 The client also chooses how the data are partitioned for the cross-validated distance, how the observations are centered for the likelihood, and the absolute tolerance on singular values for the rank comparison.
 
-### Related packages
-
 [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg), [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg), and [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri) model the recordings from which patterns are estimated, and [`spatial`](https://github.com/quivers-dev/timeseries/tree/main/packages/spatial) the arrangement of their channels.
-
-[MIT license](LICENSE) · [References](src/patterns.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 

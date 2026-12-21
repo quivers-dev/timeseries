@@ -8,8 +8,6 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. In a local project, set the `clocks` dependency to the path of this package before running `qvr lock`, and then import `clocks` in a QVR module. The [first worked example](src/clocks/examples/finite_coordinates.qvr.md) is a short module with a runnable test, which shows the import and one call.
 
-### Add to a QVR project
-
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
 
 ```sh
@@ -33,11 +31,7 @@ The client chooses the clock domains, the tolerance on drift that a map must mee
 | [`clocks.grids`](src/clocks/grids.qvr.md) | `Rate`, `Grid`, `Placement`, `grid`, `times`, `channel_times`, `nearest`, `ratio`, `subgrid`, `placement`, `placed`, `cumulative` | rational-rate grids $t_i = t_0 + iq/p$; order-preserving placements of ordinal ticks held as columns of ticks and times |
 | [`clocks.sync`](src/clocks/sync.qvr.md) | `Fit`, `least_squares`, `repeated_median`, `fitted`, `from_offsets`, `from_drift`, `segmentwise` | least-squares and repeated-median fits to matched readings; maps from recorded offsets and drift |
 
-### Related packages
-
 [`timecourse`](https://github.com/quivers-dev/timeseries/tree/main/packages/timecourse) places events, intervals, and samples on these clocks.
-
-[MIT license](LICENSE) · [References](src/clocks.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 

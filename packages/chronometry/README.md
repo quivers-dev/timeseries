@@ -10,8 +10,6 @@ The package requires Quivers 0.91 or later with its `layers` extra, and it depen
 
 A module then imports the records with `import chronometry as C` and a scorer with, for instance, `import chronometry.events as E`. The [first worked example](src/chronometry/examples/duration_support.qvr.md) is a runnable test of the check that a duration is positive.
 
-### Add to a QVR project
-
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`. The block below gives the two commands.
 
 ```sh
@@ -21,7 +19,7 @@ qvr add chronometry
 
 ## Interface
 
-The package rests on two abstractions. A `Duration` records what is known about a latency: its exact value, a bound on one or both sides, or nothing. A `LatencyLaw` is a module with a parameter type, a validity check and a function from parameters to a distribution on the real line. `chronometry.events.score` takes any law and any duration and returns a log density for an exact time or a log probability for a censored one. The functors of `chronometry.composition` take a law and return a law, so that delays, selection windows and lapses compose with every family.
+The package has two principal abstractions. A `Duration` records what is known about a latency: its exact value, a bound on one or both sides, or nothing. A `LatencyLaw` is a module with a parameter type, a validity check and a function from parameters to a distribution on the real line. `chronometry.events.score` takes any law and any duration and returns a log density for an exact time or a log probability for a censored one. The functors of `chronometry.composition` take a law and return a law, so that delays, selection windows and lapses compose with every family.
 
 Every function is pure, with the empty effect row `!{}`. The scorers `events.score`, `events.lognormal`, `choice` and `races.score` return a `Result` whose error is a `Problem` of `observation`: `InvalidParameters`, `InvalidObservation` or `NoAlternatives`, in the order that each module states. The vector functions `observed_lognormal` and `bernoulli_logit` check nothing and return one score per element. `races.score` takes distributions directly and does not validate their parameters.
 
@@ -38,11 +36,7 @@ The table lists the public modules, in manifest order, with their exports and th
 | [`chronometry.races`](src/chronometry/races.qvr.md) | `score`, `Record`, `Finish`, `Deadline` | the joint law $f_i(t) \prod_{j \neq i} S_j(t)$ of an independent race |
 | [`chronometry.composition`](src/chronometry/composition.qvr.md) | `Shifted`, `Selected`, `Contaminated` | nondecision delay, conditioning on a window, and lapse mixtures |
 
-### Related packages
-
 [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) combines these likelihoods in mixtures. [`accumulators`](https://github.com/aaronstevenwhite/process-models/tree/main/packages/accumulators) scores choices and latencies under diffusion and linear ballistic accumulator models, and [`reading`](https://github.com/aaronstevenwhite/process-models/tree/main/packages/reading) applies the likelihoods of this package to fixations and self-paced reading.
-
-[MIT license](LICENSE) · [Changelog](CHANGELOG.md)
 
 ## Examples
 

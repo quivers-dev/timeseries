@@ -10,8 +10,6 @@ The package answers a question that arises once a lead field is available: how t
 
 Use Quivers >=0.91 with its `layers` extra. In a local project, set the `electrophysiology` dependency to the path of this package before running `qvr lock`, and import `electrophysiology` in a QVR module. The [first worked example](src/electrophysiology/examples/sensor_coordinates.qvr.md) contains a runnable QVR test.
 
-### Add to a QVR project
-
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
 
 ```sh
@@ -38,11 +36,7 @@ Every exported function is pure. The type checker establishes that array shapes 
 
 The client chooses the lead field and the sensor map, the basis of retained directions, the prior and noise covariances, any regularization of a covariance, and the names and digests that identify preprocessing steps.
 
-### Related packages
-
 [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg) and [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg) compute lead fields and sensor maps for the two instruments. [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) provides models of noise that is correlated over time, and [`convolution`](https://github.com/quivers-dev/timeseries/tree/main/packages/convolution) relates the currents to events in an experiment.
-
-[MIT license](LICENSE) · [References](src/electrophysiology.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 

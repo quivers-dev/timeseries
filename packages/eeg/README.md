@@ -8,8 +8,6 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. The package is used here from a checkout: in a local project, set the `eeg` dependency to the path of this package and then run `qvr lock`. Import `eeg` in a QVR module to obtain the forward operators and montages, and import `eeg.reference` separately for the reference matrices. The [first worked example](src/eeg/examples/average_reference.qvr.md) is a runnable QVR test that builds an average reference for two electrodes.
 
-### Add to a QVR project
-
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the `qvr.toml` of the project.
 
 ```sh
@@ -32,11 +30,7 @@ The following table lists the public modules, their exports, and the mathematics
 | [`eeg.reference`](src/eeg/reference.qvr.md) | `average`, `common`, `bipolar`, `average_basis` | references as linear maps; the Helmert basis of the average reference |
 | [`eeg.montage`](src/eeg/montage.qvr.md) | `spline_kernel`, `interpolate`, `surface_laplacian`, `current_source_density` | spherical spline interpolation and its Laplacian |
 
-### Related packages
-
 [`electrophysiology`](https://github.com/quivers-dev/timeseries/tree/main/packages/electrophysiology) provides the noise models, source estimates, and connectivity measures that this package shares with [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg).
-
-[MIT license](LICENSE) · [References](src/eeg.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 

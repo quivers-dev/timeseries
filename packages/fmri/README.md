@@ -8,8 +8,6 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. In a local project, set the `fmri` dependency to the path of this package before running `qvr lock`, and then import `fmri` in a QVR module. The package depends on its siblings `convolution` and `observation`. The [first worked example](src/fmri/examples/classic_vascular.qvr.md) contains runnable QVR tests.
 
-### Add to a QVR project
-
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`. The two commands below do this.
 
 ```sh
@@ -44,11 +42,7 @@ The table below lists every public module with its principal exports and the mat
 
 The package does not read scanner or BIDS files, preprocess images, or fit models. It supplies the means and likelihoods that a fitting procedure evaluates.
 
-### Related packages
-
 [`convolution`](https://github.com/quivers-dev/timeseries/tree/main/packages/convolution) computes predicted signals from events and response functions, [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) provides the noise models, and [`neurodynamics`](https://github.com/aaronstevenwhite/process-models/tree/main/packages/neurodynamics) provides models of neural activity.
-
-[MIT license](LICENSE) · [References](src/fmri.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 

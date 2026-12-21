@@ -10,8 +10,6 @@ The package requires Quivers 0.91 or later with its `layers` extra, and it depen
 
 A module then imports the root, `import population as P`, or a single submodule such as `import population.thresholds as T`. The [first worked example](src/population/examples/step_up.qvr.md) is a runnable test that applies the step-up rule to two $p$-values.
 
-### Add to a QVR project
-
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`. The block below gives the two commands.
 
 ```sh
@@ -34,11 +32,7 @@ The table lists the public modules with their exports and the quantity that each
 | [`population.frequencies`](src/population/frequencies.qvr.md) | `marginal`, `score` | $\sum_s \log \sum_m r_m e^{\ell_{sm}}$ |
 | [`population.thresholds`](src/population/thresholds.qvr.md) | `benjamini_hochberg` | control of the false discovery rate |
 
-### Related packages
-
 [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) provides the mixture likelihood that `population.frequencies` applies to each participant. The estimates and log evidences can come from any model, including those of [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg), [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg), [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri), and [`reading`](https://github.com/aaronstevenwhite/process-models/tree/main/packages/reading).
-
-[MIT license](LICENSE) · [References](src/population.qvr.md#package-references) · [Changelog](CHANGELOG.md)
 
 ## Examples
 
