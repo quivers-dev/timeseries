@@ -3,27 +3,43 @@ title: "Higher-order and moving-average noise"
 description: "Log densities of residual series under stationary AR(p) and ARMA(1,1) noise, scored by a Kalman filter over a companion state that allows missing samples and segment restarts."
 ---
 
-The first-order model of [`observation.series`](../series.qvr.md) predicts each residual from the last one. This module gives noise models whose prediction needs more of the past. For each Gaussian model, the scores for different masks are marginals of the same joint law. The `ConditionalSeriesNoise` interface thus permits prediction across missing volumes, while the `Innovations` interface provides the prediction errors and scales used in the Student model.
+How is a residual series scored when the prediction of a sample needs more of the past than the previous residual? The first-order model of [`observation.series`](../series.qvr.md) predicts each residual from the last one. This module gives two Gaussian noise models with longer memory: the autoregression of order $p$ and the ARMA(1,1) process. For each, the scores for different masks are marginals of the same joint law. The `ConditionalSeriesNoise` interface thus permits prediction across missing samples, while the `Innovations` interface provides the prediction errors and scales used in the Student model.
+
+## Autoregression of order p
 
 In an autoregression of order $p$, the residual depends on the last $p$ residuals,
 
-$$r_i = \phi_1 r_{i-1} + \cdots + \phi_p r_{i-p} + \varepsilon_i.$$
+$$r_i = \phi_1 r_{i-1} + \cdots + \phi_p r_{i-p} + \varepsilon_i, \qquad \varepsilon_i \sim \mathcal{N}(0, \sigma^2).$$
 
-With missing samples, a prediction needs the joint uncertainty about all $p$ of them. Following [Jones (1980)](https://doi.org/10.1080/00401706.1980.10486171), we write the process as a linear state space model and score it with the [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter). The state $x_i = (r_i, \ldots, r_{i-p+1})$ evolves as $x_i = A x_{i-1} + \eta_i$, where
+With missing samples, a prediction needs the joint uncertainty about all $p$ of them. I follow [Jones (1980)](https://doi.org/10.1080/00401706.1980.10486171) in writing the process as a linear state space model and scoring it with the [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter). The state $x_i = (r_i, \ldots, r_{i-p+1})$ evolves as $x_i = A x_{i-1} + \eta_i$, where
 
 $$A = \begin{pmatrix} \phi_1 & \phi_2 & \cdots & \phi_p\\ 1 & & & 0\\ & \ddots & & \vdots\\ & & 1 & 0 \end{pmatrix}$$
 
-and $\eta_i$ has covariance $Q$ with $Q_{11} = \sigma^2$ and zeros elsewhere. Each segment starts from the stationary covariance $P$, the solution of $P = A P A^{\mathsf T} + Q$. When sample $i$ is observed, the filter conditions on the first coordinate of the state. Otherwise it only advances. The conditioning step is `kalman_update` with loading $(1, 0, \ldots, 0)$, no measurement noise and weight one for an observed sample or zero for a missing one, and the advance is `kalman_predict` with transition $A$ and noise $Q$.
+and $\eta_i$ has covariance $Q$ with $Q_{11} = \sigma^2$ and zeros elsewhere. Each segment starts from the stationary covariance $P$, the solution of $P = A P A^{\mathsf T} + Q$, which `ar_filter` obtains by solving the equivalent linear system in the $p^2$ entries of $P$.
 
-A prediction is a `Filter` value: the predicted mean and variance of the next residual together with the function that conditions on that residual and advances. `filter_score` folds over the residuals, carrying the next prediction and the running score, and it returns to the stationary prediction at each segment start. The filter is held as a function because its state has $p$ coordinates, and `Ar.Parameters` must be one type for every order.
+When sample $i$ is observed, the filter conditions on the first coordinate of the state, and otherwise it only advances. The conditioning step is `kalman_update` with loading $(1, 0, \ldots, 0)$, no measurement noise and weight one for an observed sample or zero for a missing one. The advance is `kalman_predict` with transition $A$ and noise $Q$.
 
-The coefficients must define a stationary process. `Ar.parameters` checks this with the recursion of [Barndorff-Nielsen and Schou (1973)](https://doi.org/10.1016/0047-259X(73)90030-4), which converts the coefficients to partial autocorrelations. The process is stationary exactly when all of them lie in $(-1, 1)$. `stable_ar` folds the recursion over the orders from $p$ down to one, carrying the lowered coefficients and whether every reflection coefficient so far lay in $(-1, 1)$.
+A prediction is a `Filter` value: the predicted mean and variance of the next residual together with the function that conditions on that residual and advances. `filter_score` folds over the residuals, carrying the next prediction and the running score, and it returns to the stationary prediction at each segment start. The filter is held as a function because its state has $p$ coordinates, while `Ar.Parameters` must be one type for every order.
+
+## Stationarity
+
+The coefficients must define a stationary process. `Ar.parameters` checks this with the recursion of [Barndorff-Nielsen and Schou (1973)](https://doi.org/10.1016/0047-259X(73)90030-4), which converts the coefficients to partial autocorrelations. The process is stationary exactly when all of them lie in $(-1, 1)$. `stable_ar` folds the recursion over the orders from $p$ down to one, carrying the lowered coefficients and whether every reflection coefficient so far lay in $(-1, 1)$. At order $k$ the reflection coefficient is $\kappa = \phi_{k,k}$, and the coefficients of order $k - 1$ are
+
+$$\phi_{k-1,j} = \frac{\phi_{k,j} + \kappa\, \phi_{k,k-j}}{1 - \kappa^2}, \qquad j = 1, \ldots, k - 1.$$
+
+`Ar.parameters(innovation_sd, coefficients)` returns the stationary filter when the scale is positive and finite, the order is at least one and the coefficients pass this check. It otherwise returns an invalid parameter value, for which `Ar.valid` is false and the log density is $-\infty$.
+
+## ARMA(1,1)
 
 The ARMA(1,1) process adds a multiple of the previous innovation,
 
 $$r_i = \phi\, r_{i-1} + \varepsilon_i + \theta\, \varepsilon_{i-1}.$$
 
 Here the state is $(r_i, \varepsilon_i)$. The stationary variance of the residual is $\sigma^2(1 + 2\phi\theta + \theta^2)/(1 - \phi^2)$, and its covariance with the current innovation is $\sigma^2$. An AR(1) process observed with independent measurement noise has the autocovariance of an ARMA(1,1) process, so this model suits slow fluctuations recorded by a noisy instrument.
+
+`Arma11.valid` requires a positive finite `innovation_sd`, $|\phi| < 1$ and a finite $\theta$. It does not require invertibility, $|\theta| < 1$, so a client that needs an identified moving-average coefficient must constrain $\theta$ itself.
+
+The block below defines the filter, the stationarity check and the two models.
 
 ```qvr
 import observation.series as S
@@ -170,7 +186,9 @@ export module Arma11
 
 ## Tests
 
-With one coefficient, the companion filter reproduces the AR(1) scores of [`observation.series`](../series.qvr.md), and so does the ARMA(1,1) filter with $\theta = 0$. AR(2) with coefficients $(1/2, 1/5)$ has stationary variance $1/0.585$ and lag-one autocorrelation $0.625$, and ARMA(1,1) with $\phi = 1/2$ and $\theta = 1/4$ has stationary variance $1.75$ and lag-one autocovariance $1.125$. These values determine the lag-two covariances, so the conditional test scores the first residual given only the third and compares with the bivariate Gaussian formula.
+With one coefficient, the companion filter reproduces the AR(1) scores of [`observation.series`](../series.qvr.md), and so does the ARMA(1,1) filter with $\theta = 0$. AR(2) with coefficients $(1/2, 1/5)$ has stationary variance $1/0.585$ and lag-one autocorrelation $0.625$, and ARMA(1,1) with $\phi = 1/2$ and $\theta = 1/4$ has stationary variance $1.75$ and lag-one autocovariance $1.125$. These values determine the lag-two covariances, so the conditional test scores the first residual given only the third and compares the result with the bivariate Gaussian formula.
+
+The three tests below make these comparisons to within $10^{-12}$. The first uses a series with a missing sample and a second segment. The others use fully observed starts, and the conditional test leaves the middle sample out of both masks.
 
 ```qvr
 define score[n : Nat](module E : S.SeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
@@ -226,7 +244,7 @@ test "higher-order Gaussian scores condition on a later observation across a gap
     expect backward_prediction()
 ```
 
-The stationarity check must reach the lowest order. The AR(2) coefficients $(1/2, 3/5)$ have reflection coefficient $3/5$ at order two, but lowering gives $1.25$ at order one, so $\phi_1 + \phi_2 > 1$ is detected there. The coefficients $(3/2, -3/5)$ give $-3/5$ and then $0.9375$, a stationary process, and a reflection coefficient of one at the top order is refused at once.
+The stationarity check must reach the lowest order. The AR(2) coefficients $(1/2, 3/5)$ have reflection coefficient $3/5$ at order two, but lowering gives $1.25$ at order one, so $\phi_1 + \phi_2 > 1$ is detected there. The coefficients $(3/2, -3/5)$ give $-3/5$ and then $0.9375$, a stationary process, and a reflection coefficient of one at the top order is refused at once. The test below checks the three decisions.
 
 ```qvr
 define validity(coefficients : Real[Fin 2]) : Bool !{} =

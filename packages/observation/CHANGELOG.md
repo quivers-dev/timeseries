@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-- Score whole-response mixtures from vectors of log weights and log likelihoods, with derivatives shared equally between tied alternatives.
-- Score Gaussian AR(1) and independent series from response, mean and mask vectors.
-- Define the `SeriesNoise` interface with observed-sample masks and stationary segment starts. Use `ConditionalSeriesNoise` for exact conditional prediction under independent Gaussian, AR, and ARMA noise.
-- Add exact Gaussian companion-state scoring for AR and ARMA(1,1) in `observation.series.arma`, and Student innovation scoring under the base model's observation mask.
+- `observation`: `mixture` scores a whole response from vectors of log weights and log likelihoods, and its derivatives divide equally between tied alternatives. `Problem` is the error type of the checked likelihoods.
+- `observation.series`: `gaussian_ar1` and `gaussian_iid` score Gaussian AR(1) and independent residuals from response, mean and mask vectors.
+- `observation.series`: the `SeriesNoise` signature takes an observed-sample mask and a mask of stationary segment starts. `ConditionalSeriesNoise` adds exact conditional prediction, which the independent Gaussian, AR, and ARMA models implement.
+- `observation.series.arma`: `Ar` and `Arma11` score Gaussian AR(p) and ARMA(1,1) noise exactly through a companion state. `Student` in `observation.series` scores Student innovations under the observation mask of its base model.
