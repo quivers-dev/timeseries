@@ -3,7 +3,7 @@ title: "Regional covariance and cross-spectra"
 description: "Covariance implied by a structural equation model, beta-series correlations across trials, and recorded cross-spectra that include regional vascular gains."
 ---
 
-What covariance between regions does a model of their relations predict? Models differ in what they take a relation to be: an effect of one region on another, a correlation between their responses, or a coupling between their dynamics. This module gives the covariance or spectrum that each of the three predicts or measures, in that order.
+A model of the relations between regions predicts a covariance between them. Models differ in what they take a relation to be: an effect of one region on another, a correlation between their responses, or a coupling between their dynamics. This module gives the covariance or spectrum that each of the three predicts or measures, in that order.
 
 ## Structural equations
 

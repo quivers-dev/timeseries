@@ -3,7 +3,7 @@ title: "Converting and combining streams"
 description: "Moves a stream to another clock by a clock map, derives the onsets and offsets of interval streams, and merges two streams on one clock."
 ---
 
-How is a stream that was recorded on one clock brought onto another, and how are two streams on one clock combined? A stream of [`timecourse`](../timecourse.qvr.md) is tied to a single metric clock, and so an analysis that relates a stimulus log to an acquisition clock must first move one of the two. This module moves a stream along a clock map between two clocks of one run, derives point streams from an interval stream, and joins two streams on one clock.
+An analysis often has to bring a stream that was recorded on one clock onto another and to combine two streams on one clock. A stream of [`timecourse`](../timecourse.qvr.md) is tied to a single metric clock, and so an analysis that relates a stimulus log to an acquisition clock must first move one of the two. This module moves a stream along a clock map between two clocks of one run, derives point streams from an interval stream, and joins two streams on one clock.
 
 ## Changing clocks
 

@@ -3,7 +3,7 @@ title: "Aligning Layers tokens"
 description: "Derives equal-share anchors from a checked Layers token alignment and a table of acquisition times."
 ---
 
-When a parser and a recording tokenize the same text differently, at which recorded times does a parser measure belong? The parser may read *don't* as one token where a forced aligner timed *do* and *n't* separately, and the times that are available belong to the recording's tokens. Placing a parser measure in time thus takes two tables: one that says which recording tokens correspond to each parser token, and one that says when each recording token was acquired.
+A parser and a recording may tokenize the same text differently, and a parser measure must still be placed at recorded times. The parser may read *don't* as one token where a forced aligner timed *do* and *n't* separately, and the times that are available belong to the recording's tokens. Placing a parser measure in time thus takes two tables: one that says which recording tokens correspond to each parser token, and one that says when each recording token was acquired.
 
 This module derives [anchors](alignment.qvr.md) from those two tables. The correspondence comes from a [Layers](https://layers.pub) token alignment that [`std.layers`](https://quivers.dev/reference/stdlib/layers.qvr/) has already checked against the tokenizations it names, and the times come from the caller, on the acquisition clock of the study. `equally` composes the two and gives each matched recording token an equal share of the measure. The sections below define the composition, show that its output satisfies the constraint that [allocation](alignment.qvr.md#anchors-and-shares) imposes, and list the ways in which the two tables can fail to agree.
 

@@ -3,7 +3,7 @@ title: "Electrode forward operators"
 description: "Lead fields of a current dipole in an unbounded medium or a homogeneous sphere with an insulating boundary, paired with an electrode reference."
 ---
 
-What potential does a current in the brain produce at each electrode, and what does each channel then report? The forward model for EEG answers both questions with a pair of matrices. This module pairs a lead field with a [reference](reference.qvr.md), and it computes lead fields for two conductors in which the potential of a current dipole has a closed form.
+The forward model for EEG gives the potential that a current in the brain produces at each electrode and what each channel then reports, as a pair of matrices. This module pairs a lead field with a [reference](reference.qvr.md), and it computes lead fields for two conductors in which the potential of a current dipole has a closed form.
 
 ## A lead field with a reference
 

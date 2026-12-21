@@ -58,6 +58,8 @@ The versioning unit is the member. A workspace release records its Git commit an
 
 Of the members, only `timecourse` has a published version: 0.1.0, under `quivers.dev`. The other members and the workspace record `timeseries` are unpublished.
 
+Of the members, only `timecourse` has a published version: 0.1.0, under `quivers.dev`. The other members and the workspace record `timeseries` are unpublished.
+
 ### Prerequisites
 
 The workspace must be in the public `quivers-dev/timeseries` repository that `.github/qvr-ci.toml` names, since consumers fetch member sources at the published Git commit. The Quivers version that the setup action pins must be available on PyPI.

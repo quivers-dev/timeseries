@@ -3,7 +3,7 @@ title: "The vascular interfaces"
 description: "Signatures for interchangeable coupling, balloon, and readout parts, the shared baseline constants, and the composed vascular model."
 ---
 
-What must a part of a [vascular model](../vascular.qvr.md) provide so that it can be replaced without changing the other two? This module answers with three signatures, `Coupling`, `Balloon` and `Readout`, the records that the parts exchange, and a fourth signature, `VascularModel`, for the composed model.
+Each part of a [vascular model](../vascular.qvr.md) should be replaceable without changing the other two. This module gives three signatures, `Coupling`, `Balloon` and `Readout`, the records that the parts exchange, and a fourth signature, `VascularModel`, for the composed model.
 
 ## Shared quantities
 

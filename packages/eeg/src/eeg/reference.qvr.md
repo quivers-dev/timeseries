@@ -3,7 +3,7 @@ title: "Electrode references"
 description: "Average, common, and bipolar reference matrices for EEG channels, with an orthonormal Helmert basis for average-referenced data."
 ---
 
-Against what is an EEG channel measured? Only differences of electric potential can be recorded, so every channel is defined relative to a reference, and a change of reference is a linear map. If $v$ is a row of electrode potentials, the channels are $vR$ for a matrix $R$ with a row for each electrode and a column for each channel. Each column of $R$ sums to zero, so that a potential common to all electrodes has no effect on any channel.
+Only differences of electric potential can be recorded, so every channel is defined relative to a reference, and a change of reference is a linear map. If $v$ is a row of electrode potentials, the channels are $vR$ for a matrix $R$ with a row for each electrode and a column for each channel. Each column of $R$ sums to zero, so that a potential common to all electrodes has no effect on any channel.
 
 ## Reference maps
 

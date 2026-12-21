@@ -3,7 +3,7 @@ title: "Spherical spline montages"
 description: "Spherical spline weights for interpolating failed electrodes and for the reference-free surface Laplacian and current source density."
 ---
 
-What is the scalp potential at a site where no working electrode sits? Electrodes sample the potential at a limited number of sites, and an estimate elsewhere serves two purposes: it replaces a channel that failed during a recording, and it yields the surface Laplacian, a second spatial derivative that does not depend on the reference. This module computes both with the spherical splines of [Perrin, Pernier, Bertrand, and Echallier (1989)](https://doi.org/10.1016/0013-4694(89)90180-6).
+An analysis often needs the scalp potential at a site where no working electrode sits. Electrodes sample the potential at a limited number of sites, and an estimate elsewhere serves two purposes: it replaces a channel that failed during a recording, and it yields the surface Laplacian, a second spatial derivative that does not depend on the reference. This module computes both with the spherical splines of [Perrin, Pernier, Bertrand, and Echallier (1989)](https://doi.org/10.1016/0013-4694(89)90180-6).
 
 ## Spherical splines
 

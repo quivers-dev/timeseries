@@ -3,7 +3,7 @@ title: "Nuisance regressors"
 description: "Discrete cosine drift columns, expanded head-motion regressors, spike columns for discarded volumes, and cardiac phase for physiological correction."
 ---
 
-Which columns should a regression include for variance that has nothing to do with the experiment? The scanner drifts, the head moves, and the heart beats, and a regression can account for such effects by including columns that represent them. This module constructs the usual ones.
+A regression should include columns for variance that has nothing to do with the experiment. The scanner drifts, the head moves, and the heart beats, and a regression can account for such effects by including columns that represent them. This module constructs the usual ones.
 
 ## Slow drift
 

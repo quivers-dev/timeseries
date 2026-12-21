@@ -3,7 +3,7 @@ title: "Magnetic forward operators"
 description: "Current dipole fields in unbounded and spherical conductors, and lead fields for any coil array and channel map."
 ---
 
-What does each magnetic sensor record when a current flows at a known place in the brain? The forward model for MEG answers with a lead field and a map from sensors to channels. This module pairs the two, and it computes lead fields for two conductors with closed-form fields and for any array of [coils](coils.qvr.md).
+The forward model for MEG gives what each magnetic sensor records when a current flows at a known place in the brain, as a lead field and a map from sensors to channels. This module pairs the two, and it computes lead fields for two conductors with closed-form fields and for any array of [coils](coils.qvr.md).
 
 ## A lead field with a channel map
 

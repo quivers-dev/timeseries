@@ -3,7 +3,7 @@ title: "Layers session annotations and streams"
 description: "Reads the temporal spans of a Layers annotation layer onto a session clock, and builds the clock map of a recorded stream from its offset and drift."
 ---
 
-Which times does a recording session itself supply? A [Layers](https://layers.pub) session can record times directly, without a token alignment. An annotation can have a span on the session's clock, and a session can list the streams recorded by its devices, each with the offset and drift that relate its clock to the session's. This module reads both onto the typed clocks of `clocks`. [`timecourse.layers`](layers.qvr.md) covers the other route, from a parser's tokens to the times of a recording's tokens.
+A recording session can itself supply times. A [Layers](https://layers.pub) session can record times directly, without a token alignment. An annotation can have a span on the session's clock, and a session can list the streams recorded by its devices, each with the offset and drift that relate its clock to the session's. This module reads both onto the typed clocks of `clocks`. [`timecourse.layers`](layers.qvr.md) covers the other route, from a parser's tokens to the times of a recording's tokens.
 
 ## Annotations on a session clock
 

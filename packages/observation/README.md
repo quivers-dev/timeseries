@@ -45,7 +45,7 @@ The table lists the public modules with their exports and the quantity that each
 
 ## Examples
 
-- [Checking a Gaussian residual scale](src/observation/examples/residual_scale.qvr.md) Which scales can define a Gaussian residual density? `positive_sd` accepts a standard deviation of one and refuses zero.
+- [Checking a Gaussian residual scale](src/observation/examples/residual_scale.qvr.md) checks which scales can define a Gaussian residual density. `positive_sd` accepts a standard deviation of one and refuses zero.
 
 ## Checks
 

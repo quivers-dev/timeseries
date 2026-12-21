@@ -3,7 +3,7 @@ title: "The false discovery rate"
 description: "The Benjamini–Hochberg step-up procedure, returning a rejection decision for each p-value in its original order."
 ---
 
-Which of many tested hypotheses can be rejected while keeping the share of mistaken rejections small? An analysis that tests many hypotheses at a fixed level rejects some true ones by chance. [Benjamini and Hochberg (1995)](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x) propose to control the false discovery rate: the expected proportion of the rejected hypotheses that are in fact true, with the proportion taken to be zero when nothing is rejected.
+An analysis that tests many hypotheses at a fixed level rejects some true ones by chance. [Benjamini and Hochberg (1995)](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x) propose to control the false discovery rate: the expected proportion of the rejected hypotheses that are in fact true, with the proportion taken to be zero when nothing is rejected.
 
 Let $p_{(1)} \leq \cdots \leq p_{(m)}$ be the ordered $p$-values of $m$ tests, and let $q$ be the desired rate. The procedure finds
 

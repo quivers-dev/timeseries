@@ -3,7 +3,7 @@ title: "Noise in retained sensor coordinates"
 description: "A Gaussian log density for referenced or projected recordings, evaluated on an orthonormal basis of the directions that remain."
 ---
 
-How should a recording be scored once a reference or a projection has removed part of it? Referencing a recording to the average of its channels, or projecting an artifact out of it, removes one or more directions from the space of sensor values. The noise in the processed recording then has a singular covariance matrix, and a Gaussian density over all of the channels does not exist. This module defines the density on the directions that remain.
+A recording from which a reference or a projection has removed a part must be scored with that removal taken into account. Referencing a recording to the average of its channels, or projecting an artifact out of it, removes one or more directions from the space of sensor values. The noise in the processed recording then has a singular covariance matrix, and a Gaussian density over all of the channels does not exist. This module defines the density on the directions that remain.
 
 Let $C$ be the number of channels and $T$ the number of times, and let the columns of $U \in \mathbb{R}^{C \times K}$ be an orthonormal basis of the $K < C$ retained directions. For a recording $Y$ and a prediction $\widehat{Y}$, the coordinates of the residual are $Z = (Y - \widehat{Y})\,U$, a matrix with $T$ rows and $K$ columns. If the noise before processing is independent across channels with standard deviation $\sigma$, and the processing is an orthogonal projection, then the entries of $Z$ are also independent with standard deviation $\sigma$, and
 

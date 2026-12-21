@@ -3,7 +3,7 @@ title: "Higher-order and moving-average noise"
 description: "Log densities of residual series under stationary AR(p) and ARMA(1,1) noise, scored by a Kalman filter over a companion state that allows missing samples and segment restarts."
 ---
 
-How is a residual series scored when the prediction of a sample needs more of the past than the previous residual? The first-order model of [`observation.series`](../series.qvr.md) predicts each residual from the last one. This module gives two Gaussian noise models with longer memory: the autoregression of order $p$ and the ARMA(1,1) process. For each, the scores for different masks are marginals of the same joint law. The `ConditionalSeriesNoise` interface thus permits prediction across missing samples, while the `Innovations` interface provides the prediction errors and scales used in the Student model.
+The prediction of a sample may need more of the past than the previous residual. The first-order model of [`observation.series`](../series.qvr.md) predicts each residual from the last one. This module gives two Gaussian noise models with longer memory: the autoregression of order $p$ and the ARMA(1,1) process. For each, the scores for different masks are marginals of the same joint law. The `ConditionalSeriesNoise` interface thus permits prediction across missing samples, while the `Innovations` interface provides the prediction errors and scales used in the Student model.
 
 ## Autoregression of order p
 

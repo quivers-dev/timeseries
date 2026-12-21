@@ -3,7 +3,7 @@ title: "Reconstructing signals from samples"
 description: "Holds each sample of a stream until the next, or interpolates linearly between samples, to assign values to the times between them."
 ---
 
-Which value does a sampled signal have between two of its samples? A sampled stream says what a signal was at its sample times and nothing about the times between them, and so a predictor that needs a value at every moment must choose a rule for those times. This module provides two such rules for the sampled streams of [`timecourse`](../timecourse.qvr.md): the zero-order hold, which keeps each value until the next sample and yields an interval stream, and linear interpolation at given times. Both read the samples in one pass, as a fold over the stream's entries, and both require the sample times to increase strictly.
+A sampled stream says what a signal was at its sample times and nothing about the times between them, and so a predictor that needs a value at every moment must choose a rule for those times. This module provides two such rules for the sampled streams of [`timecourse`](../timecourse.qvr.md): the zero-order hold, which keeps each value until the next sample and yields an interval stream, and linear interpolation at given times. Both read the samples in one pass, as a fold over the stream's entries, and both require the sample times to increase strictly.
 
 ## Holding samples
 

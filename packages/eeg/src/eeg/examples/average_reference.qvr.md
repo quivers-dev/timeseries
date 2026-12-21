@@ -3,7 +3,7 @@ title: An average reference for two electrodes
 description: The average reference subtracts half the sum of the two channel values from each channel.
 ---
 
-What does the average reference do to a recording with two electrodes? For $C$ electrodes, [`eeg.reference`](../reference.qvr.md) defines it as the matrix $R = I - \mathbf{1}\mathbf{1}^{\mathsf T}/C$, which subtracts the mean of all electrodes from each one. With $C = 2$, the mean is half the sum of the two channel values, so each diagonal entry of $R$ is $1/2$ and each off-diagonal entry is $-1/2$.
+This example applies the average reference to a recording with two electrodes. For $C$ electrodes, [`eeg.reference`](../reference.qvr.md) defines it as the matrix $R = I - \mathbf{1}\mathbf{1}^{\mathsf T}/C$, which subtracts the mean of all electrodes from each one. With $C = 2$, the mean is half the sum of the two channel values, so each diagonal entry of $R$ is $1/2$ and each off-diagonal entry is $-1/2$.
 
 The test below builds the matrix for two electrodes, whose integer labels are both 1 here because `average` uses only their number, and checks one diagonal entry to within $10^{-12}$. It thus illustrates the call, and it would not detect an error in the off-diagonal entries.
 

@@ -3,7 +3,7 @@ title: "Design columns and contrast efficiency"
 description: "Normalizes, modulates, and orthogonalizes convolved regressors, builds single-trial and PPI columns, and computes a design's efficiency for a contrast."
 ---
 
-How should the columns of a design be scaled and combined, and how precisely does the resulting design estimate a contrast? A design matrix states what a regression assumes about a recording: each row is a volume, and each column is the predicted time course of one effect. This module provides operations on columns that have already been convolved with a [response](response.qvr.md), and it computes the efficiency of a design for a contrast.
+An analysis must scale and combine the columns of a design, and it needs to know how precisely the resulting design estimates a contrast. A design matrix states what a regression assumes about a recording: each row is a volume, and each column is the predicted time course of one effect. This module provides operations on columns that have already been convolved with a [response](response.qvr.md), and it computes the efficiency of a design for a contrast.
 
 ## Scaling and products of columns
 

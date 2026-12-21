@@ -3,7 +3,7 @@ title: "Regression on recorded volumes"
 description: "Regression means and masked likelihoods for recorded volumes, with conditional prediction under noise models that provide it."
 ---
 
-How well does a predicted time course account for the volumes that were recorded, and for volumes that were held out? In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module computes regression means and scores recorded volumes under a [series noise model](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series.qvr.md).
+A regression on fMRI data is judged by how well a predicted time course accounts for the volumes that were recorded and for volumes that were held out. In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module computes regression means and scores recorded volumes under a [series noise model](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series.qvr.md).
 
 ## Means
 

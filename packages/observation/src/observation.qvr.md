@@ -3,7 +3,7 @@ title: "Observation likelihoods"
 description: "Log-space mixtures over unobserved discrete alternatives for a whole response, and the problem type that likelihoods in the workspace report."
 ---
 
-What is the likelihood of a response when it depends on a discrete variable that the experiment does not observe? A reader assigns one of several parses to a sentence, for instance, and only the reading times are recorded. The likelihood of the response is then a mixture over the values of that variable. This module computes such a mixture for a whole response at once, and it defines the `Problem` type through which the likelihoods of this workspace report invalid input. [`observation.series`](observation/series.qvr.md) gives likelihoods for series of residuals.
+A response may depend on a discrete variable that the experiment does not observe. A reader assigns one of several parses to a sentence, for instance, and only the reading times are recorded. The likelihood of the response is then a mixture over the values of that variable. This module computes such a mixture for a whole response at once, and it defines the `Problem` type through which the likelihoods of this workspace report invalid input. [`observation.series`](observation/series.qvr.md) gives likelihoods for series of residuals.
 
 ## Mixtures
 

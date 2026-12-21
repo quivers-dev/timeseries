@@ -3,7 +3,7 @@ title: "Allocating events to times"
 description: "Places a parser measure at one or more onsets through anchors whose shares sum to one, conserving its mass."
 ---
 
-At which time does a measure computed at a word enter a model of a recording when the word has two recorded onsets, or none? A parser reports a measure at an occurrence, such as a token of a word, but an occurrence need not have exactly one time on the recording clock. A word that the parser treats as one token may be presented as two, each with its own onset, and a word whose onset was never recorded has no time at all. In the first case some rule must say how much of the measure each onset receives, and in the second the measure must not be treated as though it had been placed.
+A measure computed at a word must enter a model of a recording at some time, even when the word has two recorded onsets or none. A parser reports a measure at an occurrence, such as a token of a word, but an occurrence need not have exactly one time on the recording clock. A word that the parser treats as one token may be presented as two, each with its own onset, and a word whose onset was never recorded has no time at all. In the first case some rule must say how much of the measure each onset receives, and in the second the measure must not be treated as though it had been placed.
 
 This module handles both cases with a list of *anchors*, each of which assigns a share of the measure at one occurrence to one time, with the shares for an occurrence constrained to sum to one. The sections below define the allocation that a list of anchors determines, state the sense in which it conserves the measure, and list the inputs that it refuses.
 
