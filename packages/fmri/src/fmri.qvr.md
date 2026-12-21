@@ -3,9 +3,11 @@ title: "Functional magnetic resonance imaging"
 description: "Hemodynamic, acquisition, and noise models that turn neural activity into a BOLD series, plus the usual regression tools."
 ---
 
-Functional magnetic resonance imaging (fMRI) measures a change in blood oxygenation that follows neural activity by several seconds. A model of the measurements thus has two parts: a model of what the neurons do, and a model of how blood flow, the scanner, and noise turn that activity into a recorded series. This package provides the second part, along with the regressions commonly used in place of an explicit neural model.
+How does a hypothesis about neural activity become a prediction about recorded volumes? Functional magnetic resonance imaging (fMRI) measures the blood oxygenation level dependent (BOLD) signal, a change in blood oxygenation that follows neural activity by several seconds. A model of the measurements thus has two parts: a model of what the neurons do, and a model of how blood flow, the scanner, and noise turn that activity into a recorded series. This package provides the second part, along with the regressions commonly used in place of an explicit neural model.
 
-This module re-exports four of the package's modules.
+## Modules
+
+The root module re-exports four of the package's modules, so their declarations are available under `fmri` itself. Each is explained in the module that defines it.
 
 - [`fmri.acquisition`](fmri/acquisition.qvr.md) gives the times at which volumes and slices are measured.
 - [`fmri.response`](fmri/response.qvr.md) gives hemodynamic response functions and their integrals.
@@ -19,13 +21,13 @@ export import fmri.response
 export import fmri.vascular
 ```
 
-The others are imported separately.
+The remaining modules are imported separately.
 
 - [`fmri.design`](fmri/design.qvr.md) and [`fmri.nuisance`](fmri/nuisance.qvr.md) construct the columns of a design matrix.
 - [`fmri.noise`](fmri/noise.qvr.md) gives autocorrelated noise with independent measurement error.
 - [`fmri.connectivity`](fmri/connectivity.qvr.md) relates activity in different regions, and [`fmri.resting`](fmri/resting.qvr.md) measures the amplitude of slow fluctuations.
 
-The [classic balloon model example](fmri/examples/classic_vascular.qvr.md) composes the vascular equations, and an [example in `neurodynamics`](https://github.com/aaronstevenwhite/process-models/blob/main/packages/neurodynamics/src/neurodynamics/examples/spm_dcm.qvr.md) pairs them with the regional neural equations and priors of SPM12.
+The [classic balloon model example](fmri/examples/classic_vascular.qvr.md) composes the vascular equations, and the [SPM12 response example](fmri/examples/spm_response.qvr.md) states the default response of that software. An [example in `neurodynamics`](https://github.com/aaronstevenwhite/process-models/blob/main/packages/neurodynamics/src/neurodynamics/examples/spm_dcm.qvr.md) pairs the vascular equations with the regional neural equations and priors of SPM12.
 
 ## Package references
 

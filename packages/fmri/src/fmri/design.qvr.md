@@ -3,13 +3,13 @@ title: "Design columns and contrast efficiency"
 description: "Normalizes, modulates, and orthogonalizes convolved regressors, builds single-trial and PPI columns, and computes a design's efficiency for a contrast."
 ---
 
-A design matrix states what a regression assumes about a recording: each row is a volume, and each column the predicted time course of one effect. This module provides operations on columns that have already been convolved with a [response](response.qvr.md), and it computes how precisely a design estimates a contrast.
+How should the columns of a design be scaled and combined, and how precisely does the resulting design estimate a contrast? A design matrix states what a regression assumes about a recording: each row is a volume, and each column is the predicted time course of one effect. This module provides operations on columns that have already been convolved with a [response](response.qvr.md), and it computes the efficiency of a design for a contrast.
 
 ## Scaling and products of columns
 
-A coefficient is interpretable only relative to the scale of its column. `normalize` divides a column by its sum, its largest absolute value, or an area that the caller supplies, and it reports a scale that is zero or not finite.
+A coefficient is interpretable only relative to the scale of its column. `normalize` divides a column by its sum (`UnitSum`), by its largest absolute value (`UnitPeak`), or by an area that the caller supplies (`UnitArea`), and it returns the column unchanged under `Unscaled`. The `area` argument is read only under `UnitArea`. The result is `InvalidNormalization` when the divisor is zero or not finite, or when `UnitPeak` is requested for a column of length zero.
 
-`modulated` gives the powers $1, x, x^2, \ldots$ of a value that varies across trials, such as the surprisal of a word. `volterra` gives the products $X_{tj} X_{tl}$ of every pair of columns, which allow the response to one event to depend on another ([Friston et al., 2000](https://doi.org/10.1006/nimg.2000.0630)).
+`modulated` gives the $k$ powers $1, x, \ldots, x^{k-1}$ of a value $x$ that varies across trials, such as the surprisal of a word. `volterra` gives the products $X_{tj} X_{tl}$ of every ordered pair of columns, including each column with itself, which allow the response to one event to depend on another ([Friston et al., 2000](https://doi.org/10.1006/nimg.2000.0630)). Since the products are symmetric in $j$ and $l$, a regression should use only one of each pair.
 
 ```qvr
 import std.data as D
@@ -56,11 +56,11 @@ export define volterra[n : Nat, k : Nat](design : Real[Fin n, Fin k]) : Real[Fin
 
 ## Orthogonalization, single trials, and interactions
 
-`orthogonalize` removes from each column its projection onto the columns before it. With the decomposition $X = QR$, column $j$ of the result is $R_{jj}$ times column $j$ of $Q$. The span of the columns is unchanged, as are the fitted values, but variance shared by two columns is now attributed to the earlier one, so the order of the columns is part of the model.
+`orthogonalize` removes from each column its projection onto the columns before it. With the decomposition $X = QR$, column $j$ of the result is $R_{jj}$ times column $j$ of $Q$. When the columns are linearly independent, their span is unchanged and so are the fitted values, but variance shared by two columns is attributed to the earlier one, so the order of the columns is part of the model. The function returns `InvalidDesign` for a design with no columns or with more columns than rows. A column that depends linearly on the earlier ones is returned as zero, up to rounding.
 
-Estimating a response to every trial in one regression is unstable when trials are close together, since their columns are highly correlated. [Mumford et al. (2012)](https://doi.org/10.1016/j.neuroimage.2011.08.076) compare this with fitting a separate regression for each trial, in which one column is the trial and a second is the sum of all the others. `single_trial` gives these two columns.
+Estimating a response to every trial in one regression is unstable when trials are close together, since their columns are highly correlated. [Mumford et al. (2012)](https://doi.org/10.1016/j.neuroimage.2011.08.076) compare this with fitting a separate regression for each trial, in which one column is the trial and a second is the sum of all the others. `single_trial` gives these two columns for a trial index, and it returns `InvalidDesign` when the index is not that of a column.
 
-`ppi_columns` gives the columns of a psychophysiological interaction ([Friston et al., 1997](https://doi.org/10.1006/nimg.1997.0291)): the series of a seed region, a condition, and their product. The coefficient of the product measures how the relation between the seed and the modeled region differs with the condition. The product is taken between the two series as given.
+`ppi_columns` gives the columns of a psychophysiological interaction ([Friston et al., 1997](https://doi.org/10.1006/nimg.1997.0291)): the series of a seed region, a condition, and their product. The coefficient of the product measures how the relation between the seed and the modeled region differs with the condition. The product is taken between the two series as given, so any centering of the condition or deconvolution of the seed is the caller's to apply beforehand.
 
 ```qvr
 export define orthogonalize[n : Nat, k : Nat](design : Real[Fin n, Fin k]) : D.Result[DesignProblem, Real[Fin n, Fin k]] !{} =
@@ -96,6 +96,8 @@ $$\frac{1}{c^{\mathsf T} (X^{\mathsf T} V^{-1} X)^{-1} c}.$$
 
 It depends on the design and the noise but not on the data, so designs can be compared before an experiment is run. Efficiencies for different contrasts are comparable only if the contrasts are on the same scale.
 
+`efficiency` takes the design, the covariance $V$ itself, and the contrast. It returns `InvalidContrast` when the computed variance is not positive and finite, which includes a contrast of zero.
+
 ```qvr
 export define efficiency[n : Nat, k : Nat](
     design : Real[Fin n, Fin k], covariance : Real[Fin n, Fin n], contrast : Real[Fin k],
@@ -111,7 +113,7 @@ export define efficiency[n : Nat, k : Nat](
 
 ## Examples
 
-For an orthonormal design with independent unit-variance noise, the contrast $(1, 2)$ has variance $1 + 4 = 5$ and efficiency $0.2$. The test also checks that the two single-trial columns sum to the total of the design in every row and that orthogonalized columns are orthogonal.
+For an orthonormal design with independent unit-variance noise, the contrast $(1, 2)$ has variance $1 + 4 = 5$ and efficiency $0.2$. The test checks this value, that the two single-trial columns sum to the total of the design in every row, and that the two orthogonalized columns of a second design have a zero inner product, each to within $10^{-12}$. It does not exercise `normalize`, `modulated`, `volterra`, `ppi_columns`, or any of the error results.
 
 ```qvr
 define design_example() : Bool !{} =

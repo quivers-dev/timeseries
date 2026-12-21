@@ -3,15 +3,21 @@ title: "Scan times"
 description: "Times of volumes, slices, and microtime bins from a start and repetition time, including the acquisition left after dropping volumes."
 ---
 
-A scanner measures the brain one volume at a time, and within a volume, most sequences measure slices or groups of slices at different times. A prediction should be evaluated at the time of each measurement, since a response can change appreciably over a volume that takes two seconds.
+At what time was each measurement in a run taken? A scanner measures the brain one volume at a time, and most sequences measure the slices, or groups of slices, within a volume at different times. Since a hemodynamic response can change appreciably over a volume that takes two seconds, a prediction should be evaluated at the time of each measurement.
 
-An `Acquisition` has a start $t_0$ and a repetition time $T_R$, in seconds. `volume_times` gives the time of volume $j$, counted from zero, and `unit_times` that of a slice, or another unit $u$, measured at offset $\delta_u$ within the volume:
+## Volumes, units, and microtime bins
+
+An `Acquisition` has a start $t_0$ and a repetition time $T_R$, both in seconds. `volume_times` gives the time of volume $j$, counted from zero, and `unit_times` gives the time of a slice, or of any other unit $u$, that is measured at offset $\delta_u$ within its volume:
 
 $$t_j = t_0 + j\, T_R, \qquad t_{ju} = t_j + \delta_u.$$
 
-Evaluating the model at $t_{ju}$ takes the place of interpolating the data to a common time.
+Evaluating the model at $t_{ju}$ takes the place of interpolating the data to a common time. The offsets are the caller's, and `unit_times` does not require them to fall within one repetition time.
 
-`microtime_grid` divides each volume into $M$ bins and returns the resulting $nM$ times, at a spacing of $T_R/M$, for models that must be computed on a regular grid. `retained` gives the acquisition that remains after the first $d$ volumes are discarded, whose start is $t_0 + d\,T_R$. The times of the remaining volumes do not change, so stimulus onsets need no correction.
+`microtime_grid` divides each volume into $M$ bins and returns the resulting $nM$ times at a spacing of $T_R/M$, for models that must be computed on a regular grid. Bin $jM$ thus coincides with volume $j$.
+
+`retained` gives the acquisition that remains after the first $d$ volumes are discarded, whose start is $t_0 + d\,T_R$. The times of the remaining volumes do not change, so stimulus onsets need no correction.
+
+The three functions that return times are total and do not validate their argument. `valid_acquisition` holds when the start and the repetition time are finite and the repetition time is positive. `retained` returns `None` when the acquisition is invalid, when $d$ is negative, or when the shifted start is not finite. The type checker establishes the shapes of the returned arrays, including the length $nM$ of the grid, and the tests below check the times for one acquisition.
 
 ```qvr
 import std.data as D
@@ -51,7 +57,7 @@ export define retained(acquisition : Acquisition, dropped : Int) : D.Option[Acqu
 
 ## Examples
 
-A run of 362 volumes that starts at 20 seconds with a repetition time of 2 seconds has its last volume at $20 + 361 \times 2 = 742$ seconds. A slice measured half a second into that volume is at 742.5 seconds, and on a grid with 16 bins per volume, the volume is bin $361 \times 16 = 5776$.
+A run of 362 volumes that starts at 20 seconds with a repetition time of 2 seconds has its last volume at $20 + 361 \times 2 = 742$ seconds. A slice measured half a second into that volume is at 742.5 seconds, and on a grid with 16 bins per volume, the volume is bin $361 \times 16 = 5776$. Discarding two volumes moves the start to 24 seconds. The first test checks these four values by exact comparison, which is possible because each is a small integer or half-integer in `float64`, and the second checks that a repetition time of zero is rejected.
 
 ```qvr
 define acquisition_example() : Bool !{} =

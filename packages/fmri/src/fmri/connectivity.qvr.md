@@ -3,7 +3,7 @@ title: "Regional covariance and cross-spectra"
 description: "Covariance implied by a structural equation model, beta-series correlations across trials, and recorded cross-spectra that include regional vascular gains."
 ---
 
-Regions of the brain do not act independently, and models of their relations differ in what they take a relation to be: an effect of one region on another, a correlation between their responses, or a coupling between their dynamics. This module gives the covariance or spectrum that each of the three predicts or measures.
+What covariance between regions does a model of their relations predict? Models differ in what they take a relation to be: an effect of one region on another, a correlation between their responses, or a coupling between their dynamics. This module gives the covariance or spectrum that each of the three predicts or measures, in that order.
 
 ## Structural equations
 
@@ -11,11 +11,11 @@ In a structural equation model, activity in each region is a linear function of 
 
 $$\operatorname{Cov}(y) = (I - B)^{-1}\, \Psi\, (I - B)^{-\mathsf T}.$$
 
-Different choices of $B$ can give the same covariance, so the direction of an effect is identified only by the restrictions placed on $B$ and $\Psi$. The model requires $I - B$ to be invertible, and `sem_covariance` raises an error otherwise.
+Different choices of $B$ can give the same covariance, so the direction of an effect is identified only by the restrictions placed on $B$ and $\Psi$. The model requires $I - B$ to be invertible. `sem_covariance` takes $B$ and $\Psi$ and returns the covariance directly, without a `Result`, so a singular $I - B$ is an error in the linear solve. It does not check that $\Psi$ is a covariance.
 
 ## Beta-series correlation
 
-If a [separate response](design.qvr.md#orthogonalization-single-trials-and-interactions) is estimated for each trial, the estimates for two regions can be correlated across the trials of a condition ([Rissman et al., 2004](https://doi.org/10.1016/j.neuroimage.2004.06.035)). `beta_series` takes a row for each trial and a column for each region and returns the matrix of correlations. It returns `None` if there are fewer than two trials or if a column is constant or not finite.
+If a [separate response](design.qvr.md#orthogonalization-single-trials-and-interactions) is estimated for each trial, the estimates for two regions can be correlated across the trials of a condition ([Rissman et al., 2004](https://doi.org/10.1016/j.neuroimage.2004.06.035)). `beta_series` takes a row for each trial and a column for each region and returns the matrix of Pearson correlations between columns. It returns `None` if there are fewer than two trials, if there are no regions, or if a column is constant or not finite.
 
 ```qvr
 import convolution.transfer as T
@@ -58,7 +58,9 @@ $$
 \operatorname{diag}(g)\, H\, S_u\, H^{*} \operatorname{diag}(g)^{*} + S_\epsilon.
 $$
 
-The phase of entry $(i, j)$ includes the difference between the phases of $g_i$ and $g_j$. If two regions differ in their vascular responses, then one can appear to precede the other without any difference in the timing of their neural activity. All quantities are evaluated at one angular frequency $\omega$, in units consistent with the rates in the dynamics.
+The phase of entry $(i, j)$ includes the difference between the phases of $g_i$ and $g_j$. If two regions differ in their vascular responses, then one can appear to precede the other without any difference in the timing of their neural activity.
+
+`regional_spectrum` takes the state matrix, input matrix, and output matrix of the dynamics, the gains, and the two spectra, and it evaluates all of them at one angular frequency $\omega$, in units consistent with the rates in the dynamics. The caller supplies the gains already evaluated at $\omega$.
 
 ```qvr
 export define regional_spectrum[State : Nat, Drive : Nat, Region : Nat](
@@ -74,7 +76,9 @@ export define regional_spectrum[State : Nat, Drive : Nat, Region : Nat](
 
 ## Examples
 
-An effect of $1/2$ from the first region to the second, with independent unit-variance innovations, gives variances $1$ and $1 + 1/4$ and covariance $1/2$. Trial estimates in opposite orders have correlation $-1$. In the spectral example, $\dot{x} = -x + u$ has $|H(1)|^2 = 1/2$, so a gain of 2 gives power $4 \times 1/2 = 2$, and noise raises it to $2.25$.
+An effect of $1/2$ from the first region to the second, with independent unit-variance innovations, gives variances $1$ and $1 + 1/4$ and covariance $1/2$. Trial estimates in opposite orders have correlation $-1$, and a constant column has no correlation, so the result is `None`. The first test checks these values.
+
+In the spectral example, $\dot{x} = -x + u$ has $|H(1)|^2 = 1/2$, so a gain of 2 gives power $4 \times 1/2 = 2$, and noise raises it to $2.25$. Since the gain in the second test is real and there is one region, the test checks the amplitude of the gain but not the phase differences described above. Both tests compare to within $10^{-12}$.
 
 ```qvr
 define connectivity_example() : Bool !{} =

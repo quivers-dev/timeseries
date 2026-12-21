@@ -3,7 +3,7 @@ title: "Regression on recorded volumes"
 description: "Regression means and masked likelihoods for recorded volumes, with conditional prediction under noise models that provide it."
 ---
 
-In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module computes regression means and scores recorded volumes under a [series noise model](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series.qvr.md).
+How well does a predicted time course account for the volumes that were recorded, and for volumes that were held out? In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module computes regression means and scores recorded volumes under a [series noise model](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series.qvr.md).
 
 ## Means
 
@@ -18,6 +18,8 @@ $$\mu_t = \sum_{i,j} X_{tij}\, \beta_i\, a_j.$$
 Multiplying $\beta$ by a constant and dividing $a$ by it leaves $\mu$ unchanged, so a model must fix the scale of one of them.
 
 A multi-echo acquisition measures each volume at several echo times. `echoes` gives each echo $e$ a gain and an offset on a shared signal, $\mu_{te} = g_e s_t + b_e$. The noise in different echoes is usually correlated, which the likelihood below, for a single series, does not represent.
+
+The three functions are total, and the type checker establishes that the design, the coefficients, and the basis agree in their dimensions.
 
 ```qvr
 import observation as O
@@ -44,15 +46,17 @@ export define echoes[n : Nat, e : Nat](
 
 ## Scoring recorded and held-out volumes
 
-`Series` combines a mean with a noise model. `log_density` scores the volumes marked by `observed`, and `first` marks those that begin a run, where the noise starts anew.
+`Series(Noise)` combines a mean with a noise model that has the `SeriesNoise` interface. Its `log_density` scores the residuals at the volumes marked by `observed`, and `first` marks the volumes that begin a run, where the noise starts anew. Residuals at unmarked volumes are set to zero before the noise model sees them, so a missing value there does not affect the score.
 
-Held-out volumes can be scored conditional on measurements at nearby volumes, which are informative when the noise is correlated. Let $C$ be the conditioning set and $H$ the held-out set. For a module with the `ConditionalSeriesNoise` capability, `ConditionalSeries.held_out_score` returns $\log p(y_H \mid y_C, \mu)/|H|$. When the masked likelihoods are marginals of one joint law, this is
+Held-out volumes can be scored conditional on measurements at nearby volumes, which are informative when the noise is correlated. Let $C$ be the conditioning set and $H$ the held-out set. For a module with the `ConditionalSeriesNoise` interface, `ConditionalSeries.held_out_score` returns $\log p(y_H \mid y_C, \mu)/|H|$. When the masked likelihoods are marginals of one joint law, this is
 
 $$
 \frac{\log p(y_{C\cup H}\mid\mu)-\log p(y_C\mid\mu)}{|H|}.
 $$
 
 With $C$ empty, the held-out volumes are scored jointly from the mean alone. For a prediction of future volumes, choose $C$ to precede $H$.
+
+Both functions return a `Result`. The error is `InvalidParameters` when the noise parameters are not valid, and `InvalidObservation` when a residual at a marked volume is not finite. `held_out_score` also returns `InvalidObservation` when $H$ is empty, when $C$ and $H$ share a volume, or when the score is not a number.
 
 ```qvr
 define observed_residuals[n : Nat](residual : Real[Fin n], observed : Bool[Fin n]) : D.Result[O.Problem, Real[Fin n]] !{} =
@@ -111,7 +115,11 @@ export module ConditionalSeries(Noise : S.ConditionalSeriesNoise)
 
 ## Examples
 
-The first test applies the three mean functions to a small design. In the second, the noise is AR(1) with coefficient $1/2$ and unit innovation variance, and the middle of three volumes is neither used nor scored. Given a first residual of $2$, the third has mean $2/4 = 1/2$ and variance $1 + 1/4$.
+The first test applies the three mean functions to a small design. With a single basis function of weight one, `separable` agrees with `linear`, and the second echo, with gain 2 and offset 1, maps the means $(2, 3)$ to $(5, 7)$.
+
+In the second test, the noise is first-order autoregressive (AR(1)) with coefficient $1/2$ and unit innovation variance, and the middle of three volumes is neither used nor scored. Given a first residual of $2$, the third has mean $2/4 = 1/2$ and variance $1 + 1/4$, and the test compares the conditional score of a third residual of $1$ with the normal log density at those values. Under independent noise with unit variance, the same volume is scored from the mean alone. The test also checks that identical conditioning and held-out sets are rejected.
+
+The third test places Student noise with one degree of freedom over an AR(1) model with coefficient $0.8$ and scores only the second of two volumes, with a residual of zero. The stationary scale is $1/\sqrt{1 - 0.64} = 5/3$, so the density is that of a Cauchy distribution at its center, $3/(5\pi)$. All comparisons are to within $10^{-12}$.
 
 ```qvr
 module Independent = ConditionalSeries(S.Iid)

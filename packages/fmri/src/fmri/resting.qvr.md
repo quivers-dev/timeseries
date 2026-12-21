@@ -3,19 +3,25 @@ title: "Band amplitude in a regularly sampled series"
 description: "Mean amplitude and fractional amplitude of slow fluctuations in a frequency band, as in ALFF and fALFF for resting-state fMRI."
 ---
 
-In recordings made at rest, there are no events to regress on, and one property of interest is the strength of slow fluctuations. This module measures the amplitude of a series in a frequency band, along with the fraction that the band contributes to the amplitude at all frequencies ([Zou et al., 2008](https://doi.org/10.1016/j.jneumeth.2008.04.012)).
+How strong are the slow fluctuations in a recording made at rest? Such a recording has no events to regress on, and one property of interest is the amplitude of the series in a low frequency band. This module measures that amplitude, the amplitude of low-frequency fluctuations (ALFF), along with the fraction that the band contributes to the amplitude at all frequencies, the fractional ALFF of [Zou et al. (2008)](https://doi.org/10.1016/j.jneumeth.2008.04.012).
 
-Let a series have $N$ samples at spacing $\Delta$, and let $X_k$ be the discrete Fourier transform of the series minus its mean. The positive frequencies are $f_k = k/(N\Delta)$ for $1 \leq k \leq \lfloor N/2 \rfloor$, with amplitudes
+## One-sided amplitudes
+
+Let a series have $N$ samples at spacing $\Delta$, in seconds, and let $X_k$ be the discrete Fourier transform of the series minus its mean. The positive frequencies are $f_k = k/(N\Delta)$ for $1 \leq k \leq \lfloor N/2 \rfloor$, with amplitudes
 
 $$a_k = \begin{cases} |X_k|/N & k = N/2\\ 2|X_k|/N & \text{otherwise.}\end{cases}$$
 
 The factor of two accounts for the negative frequency paired with each positive one, which the Nyquist frequency $k = N/2$ lacks. A cosine of unit amplitude at any $f_k$ thus has $a_k = 1$.
 
-For a band $B$, `band_amplitude` returns the number of bins, the mean amplitude, and the fraction
+## Mean and fractional amplitude in a band
+
+For a band $B$ of the positive frequencies between `low` and `high`, inclusive at both ends, `band_amplitude` returns the number of bins $|B|$, the mean amplitude, and the fraction
 
 $$\frac{1}{|B|} \sum_{k \in B} a_k, \qquad \frac{\sum_{k \in B} a_k}{\sum_{k \geq 1} a_k}.$$
 
-The mean depends on the units of the signal, while the fraction does not. Both depend on the preprocessing: removing slow drift, for instance, lowers the denominator of the fraction. A constant series has no amplitude at any positive frequency, and its fraction is undefined.
+The mean depends on the units of the signal, while the fraction does not. Both depend on the preprocessing: removing slow drift, for instance, lowers the denominator of the fraction.
+
+The function returns one of three errors in place of a value. `InvalidBand` is returned when the spacing is not positive and finite, when `low` is negative, or when `high` is below `low`. `EmptyBand` is returned for a series of fewer than two samples or a band that contains no positive frequency. A constant series has no amplitude at any positive frequency, so its fraction is undefined and the result is `NoPositiveFrequencyAmplitude`.
 
 ```qvr
 import std.data as D
@@ -64,6 +70,8 @@ define included_bin(k : Int, samples : Int, spacing : Real, low : Real, high : R
 ## Example
 
 Four samples at a spacing of one second have the positive frequencies $1/4$ and $1/2$. The series $(3, 0, 1, 0)$ is $1 + \cos(\pi t/2) + \cos(\pi t)$, a constant plus a unit cosine at each, so the band at $1/4$ has mean amplitude 1 and fraction $1/2$.
+
+The test checks these two values and that the full band has two bins with mean amplitude 1, each to within $10^{-12}$. Since the second cosine is at the Nyquist frequency, the full band distinguishes the two cases of $a_k$. The test also checks that a band between $0.3$ and $0.4$ is empty and that a constant series is rejected.
 
 ```qvr
 define single_bin() : Bool !{} =

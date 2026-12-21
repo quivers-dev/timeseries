@@ -3,11 +3,13 @@ title: "The SPM12 response"
 description: "Sets the SPM12 double-gamma parameters and checks the response, its integral, and its onset and dispersion columns."
 ---
 
-The default hemodynamic response in SPM12 is a [double-gamma function](../response.qvr.md#the-double-gamma-response) with delays of 6 and 16 seconds, dispersions of 1 second, and a ratio of 6 ([`spm_hrf.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_hrf.m)):
+How is the default hemodynamic response of SPM12 stated in this package? SPM12 uses a [double-gamma function](../response.qvr.md#the-double-gamma-response) with delays of 6 and 16 seconds, dispersions of 1 second, a ratio of 6, and an onset of zero ([`spm_hrf.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_hrf.m)). With unit dispersions the two shapes are the integers 6 and 16, and the response is
 
 $$h(\ell) = \frac{\ell^5 e^{-\ell}}{5!} - \frac{1}{6} \cdot \frac{\ell^{15} e^{-\ell}}{15!}.$$
 
-This example gives these parameters and checks the general implementation against the formula. SPM12 divides its sampled response by its sum, so its values differ from $h$ by a constant factor.
+This example sets these parameters and compares the general implementation with the formula. SPM12 divides its sampled response by its sum, so its values differ from $h$ by a constant factor that depends on the sampling.
+
+The code below writes $h$ and its integral directly, the latter as a difference of [Erlang integrals](../response.qvr.md#the-erlang-integral), and then gives the same response as parameters of `GammaDifference` and of `GammaPerturbations` with the SPM12 steps of 1 and 0.01 seconds.
 
 ```qvr
 import fmri.response as Response
@@ -39,7 +41,9 @@ define spm_continuous_perturbations() : Response.GammaPerturbations.Parameters !
 
 ## Values
 
-At five seconds, $h$ is about $0.1754$ and its integral about $0.3840$. By 32 seconds, the integral is about $0.8334$, close to its limit of $1 - 1/6$. The response crosses zero between 12 and 12.1 seconds.
+At five seconds, $h$ is about $0.1754$ and its integral is about $0.3840$. By 32 seconds, the integral is about $0.8334$, close to its limit of $1 - 1/6$. The response crosses zero between 12 and 12.1 seconds.
+
+The test checks that `GammaDifference` and the two scalar functions agree with the direct formula at five seconds, and that the formula takes the three values above, each to within $10^{-12}$. It also checks that the direct formula is zero at and before a lag of zero, positive at 12 seconds, and negative at 12.1 seconds.
 
 ```qvr
 define canonical_values() : Bool !{} =
@@ -61,10 +65,9 @@ test "the double-gamma density and integral agree with the gamma basis" [numbers
     expect canonical_density(12.1) < 0.0
 ```
 
-
 ## Onset and dispersion columns
 
-With an increment of one second, the onset column at lag $5$ is $h(5) - h(4)$. The test also checks numerically that each column of integrals has the corresponding column of values as its derivative.
+With a step of one second, the onset column at a lag of 5 seconds is $h(5) - h(4)$, which the test checks to within $10^{-12}$. The test also compares each of the three columns of values with a central difference of the corresponding column of integrals over $2 \times 10^{-4}$ seconds, requiring the absolute errors to sum to less than $10^{-8}$. This comparison illustrates, at one lag, that `integrals` is the integral of `values`.
 
 ```qvr
 define perturbation_example() : Bool !{} =

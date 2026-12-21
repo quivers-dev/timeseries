@@ -3,7 +3,7 @@ title: "Nuisance regressors"
 description: "Discrete cosine drift columns, expanded head-motion regressors, spike columns for discarded volumes, and cardiac phase for physiological correction."
 ---
 
-Some of the variance in an fMRI series has nothing to do with the experiment: the scanner drifts, the head moves, and the heart beats. A regression can account for such effects by including columns that represent them. This module constructs the usual ones.
+Which columns should a regression include for variance that has nothing to do with the experiment? The scanner drifts, the head moves, and the heart beats, and a regression can account for such effects by including columns that represent them. This module constructs the usual ones.
 
 ## Slow drift
 
@@ -11,7 +11,9 @@ Drift is modeled by the lowest frequencies of a discrete cosine basis. For $n$ v
 
 $$\sqrt{\frac{2}{n}}\, \cos\!\Big(\frac{\pi\,(t + \tfrac12)\, j}{n}\Big).$$
 
-The columns are orthonormal and orthogonal to a constant. Column $j$ completes $j/2$ cycles in the run, so its period is $2 n T_R / j$. Removing periods longer than a cutoff $T_c$ thus requires $k = \lfloor 2 n T_R / T_c \rfloor$ columns, which `cosine_count` computes, up to the $n - 1$ that exist. The cutoff should be well above the period of the experimental design, since the columns would otherwise absorb the effect of interest.
+The columns are orthonormal and orthogonal to a constant, which the basis omits. Column $j$ completes $j/2$ cycles in the run, so its period is $2 n T_R / j$. Removing periods longer than a cutoff $T_c$ thus requires $k = \lfloor 2 n T_R / T_c \rfloor$ columns, which `cosine_count` computes, up to the $n - 1$ that exist. The cutoff should be well above the period of the experimental design, since the columns would otherwise absorb the effect of interest.
+
+`cosine_count` returns `None` for an empty run or when the repetition time or the cutoff is not positive and finite. `cosine[n, k]` returns `None` when $n = 0$ or $k \geq n$.
 
 ```qvr
 import std.data as D
@@ -42,9 +44,11 @@ export define cosine[n : Nat, k : Nat]() : D.Option[Real[Fin n, Fin k]] !{} =
 
 ## Head motion and discarded volumes
 
-Realignment estimates six parameters for each volume, three translations and three rotations. `motion_twelve` adds their first differences, with zero for the first volume, and `motion_twenty_four` adds the squares of all twelve, following the observation of [Friston et al. (1996)](https://doi.org/10.1002/mrm.1910350312) that the signal depends nonlinearly on the current and previous positions. The differences should be computed within a run, so a recording with several runs requires a separate call for each.
+Realignment estimates six parameters for each volume, three translations and three rotations. `motion_twelve` appends their first differences, with zero for the first volume, and `motion_twenty_four` appends the squares of all twelve. The differences should be computed within a run, so a recording with several runs requires a separate call for each.
 
-`spikes` gives a column for each listed volume that is one there and zero elsewhere. Each such column fits its volume exactly, which removes that volume from the estimation of every other effect.
+The expansion is motivated by the observation of [Friston et al. (1996)](https://doi.org/10.1002/mrm.1910350312) that the signal depends nonlinearly on the current and previous positions of the head. Their expansion uses the six parameters at the current volume, the six at the previous volume, and the squares of both. The twelve linear columns here span the same space as theirs, but the squared differences do not: $(p_t - p_{t-1})^2$ contains the product $p_t\, p_{t-1}$, which is not in the span of $p_t^2$ and $p_{t-1}^2$.
+
+`spikes` gives a column for each listed volume that is one there and zero elsewhere. Each such column fits its volume exactly, which removes that volume from the estimation of every other effect. The function returns `None` when a listed index is not that of a volume.
 
 ```qvr
 export define motion_twelve[n : Nat](motion : Real[Fin n, Fin 6]) : Real[Fin n, Fin 12] !{} =
@@ -71,7 +75,7 @@ Pulsation produces effects that depend on when in the cardiac cycle a slice is m
 
 $$\varphi(t) = 2\pi\, \frac{t - a}{b - a}, \qquad a \leq t < b.$$
 
-Sines and cosines of multiples of $\varphi$ can then serve as regressors. `cardiac_phase` returns `None` for a time outside the interval.
+Sines and cosines of multiples of $\varphi$ can then serve as regressors. `cardiac_phase` returns `None` for a time outside the half-open interval or when either peak time is not finite.
 
 ```qvr
 export define cardiac_phase(time : Real, last_peak : Real, next_peak : Real) : D.Option[Real] !{} =
@@ -86,7 +90,9 @@ export define cardiac_phase(time : Real, last_peak : Real, next_peak : Real) : D
 
 ## Examples
 
-For 362 volumes at a repetition time of 2 seconds and a cutoff of 128 seconds, $2 \times 362 \times 2/128 = 11.3$, so there are 11 columns. The test checks that their Gram matrix is the identity and that each sums to zero. A head that does not move has zero differences.
+For 362 volumes at a repetition time of 2 seconds and a cutoff of 128 seconds, $2 \times 362 \times 2/128 = 11.3$, so there are 11 columns. The first test checks this count, that the Gram matrix of the 11 columns is the identity, and that each column sums to zero, with every entry within $10^{-12}$. It also checks that the phase halfway between two peaks is $\pi$.
+
+The second test expands a motion estimate that is the same at every volume. It checks that three entries among the differences and the squared differences are zero and that the square of the first parameter, which is 1, is in column 12. Since a constant estimate has zero differences in either direction, this test does not determine the sign or the lag of the differences.
 
 ```qvr
 define nuisance_example() : Bool !{} =

@@ -3,7 +3,7 @@ title: "Autoregressive noise with independent measurement error"
 description: "Scores fMRI residuals under AR(1) plus white noise via the equivalent ARMA(1,1) process, and whitens any noise covariance."
 ---
 
-Noise in fMRI has at least two sources. Slow drifts and physiological fluctuations are correlated from one volume to the next, while thermal noise in the scanner is not. A first-order autoregression alone cannot represent their sum, since it forces the correlation to decay geometrically from lag zero ([Purdon & Weisskoff, 1998](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)). This module scores a series under the sum.
+How should the residuals of a regression be scored when part of the noise is correlated over time and part is not? Noise in fMRI has at least two sources: slow drifts and physiological fluctuations are correlated from one volume to the next, while thermal noise in the scanner is not. A first-order autoregression alone cannot represent their sum, since it forces the correlation to decay geometrically from lag zero ([Purdon & Weisskoff, 1998](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)). This module scores a series under the sum.
 
 ## The model and its equivalent ARMA process
 
@@ -11,7 +11,7 @@ Let the residual be $Y_t = A_t + W_t$, where
 
 $$A_t = \rho A_{t-1} + U_t, \qquad U_t \sim \mathcal{N}(0, \sigma_a^2), \qquad W_t \sim \mathcal{N}(0, \sigma_w^2),$$
 
-with all $U_t$ and $W_t$ independent. The covariance at lag $h$ is
+with all $U_t$ and $W_t$ independent and $|\rho| < 1$. The covariance at lag $h$ is
 
 $$\operatorname{Cov}(Y_t, Y_{t+h}) = \frac{\sigma_a^2\, \rho^{|h|}}{1 - \rho^2} + \sigma_w^2\, [h = 0].$$
 
@@ -19,11 +19,15 @@ Subtracting $\rho Y_{t-1}$ from $Y_t$ gives $U_t + W_t - \rho W_{t-1}$, which ha
 
 $$K = \sigma_a^2 + \sigma_w^2 (1 + \rho^2), \qquad q = -\rho\, \sigma_w^2,$$
 
-and is uncorrelated at longer lags. It is thus a first-order moving average, and $Y$ is an ARMA(1,1) process with the same $\rho$, innovation variance $v$, and moving-average coefficient $\theta$, where
+and is uncorrelated at longer lags. It is thus a first-order moving average, and $Y$ is an autoregressive moving-average process, ARMA(1,1), with the same $\rho$, innovation variance $v$, and moving-average coefficient $\theta$, where
 
 $$v = \frac{K + \sqrt{K^2 - 4q^2}}{2} = \frac{\big(\sqrt{K - 2|q|} + \sqrt{K + 2|q|}\big)^2}{4}, \qquad \theta = \frac{q}{v}.$$
 
-The implementation uses the second form with $K \mp 2|q| = \sigma_a^2 + \sigma_w^2(1 \mp |\rho|)^2$, which involves no subtraction of nearly equal numbers when $|\rho|$ is near one. `ArPlusWhite` then scores the series with [`Arma11`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/arma.qvr.md), including its treatment of missing volumes and run starts. Both representations have the same joint Gaussian law, so the difference of masked log densities gives the conditional log density. When either variance is zero, the model is the remaining component alone.
+Taking the larger root for $v$ gives $|\theta| \leq 1$, the invertible representation. The implementation uses the second form with $K \mp 2|q| = \sigma_a^2 + \sigma_w^2(1 \mp |\rho|)^2$, which involves no subtraction of nearly equal numbers when $|\rho|$ is near one.
+
+`ArPlusWhite` has the parameters `innovation_sd` ($\sigma_a$), `white_sd` ($\sigma_w$), and `rho`. It scores the series with [`Arma11`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/arma.qvr.md) and inherits that module's treatment of missing volumes and run starts. When either standard deviation is zero, the model is the remaining component alone, and the score is that of `Iid` or `Ar1`. The parameters are valid when both standard deviations are nonnegative, $|\rho| < 1$, and the model that does the scoring accepts its own parameters.
+
+Since the two representations have the same joint Gaussian law, the masked log densities are marginals of one distribution, and `conditional_log_density` is the difference of two of them.
 
 ```qvr
 import observation.series as S
@@ -74,7 +78,7 @@ export module ArPlusWhite : S.ConditionalSeriesNoise
 
 ## Whitening
 
-An alternative to scoring one step at a time is to transform the whole series so that its noise is independent. If the noise has covariance $V = L L^{\mathsf T}$, with $L$ lower triangular, then $L^{-1} y$ has the identity as its covariance, and applying $L^{-1}$ to both the data and the design turns generalized into ordinary least squares. `whitening` returns $L^{-1}$. Its cost grows with the cube of the number of volumes, while the ARMA likelihood takes linear time.
+An alternative to scoring one step at a time is to transform the whole series so that its noise is independent. If the noise has covariance $V = L L^{\mathsf T}$, with $L$ lower triangular, then $L^{-1} y$ has the identity as its covariance, and applying $L^{-1}$ to both the data and the design turns generalized least squares into ordinary least squares. `whitening` returns $L^{-1}$ for any symmetric positive definite covariance, which it does not check beyond what the Cholesky factorization requires. Its cost grows with the cube of the number of volumes, while the ARMA likelihood takes linear time.
 
 ```qvr
 export define whitening[n : Nat](covariance : Real[Fin n, Fin n]) : Real[Fin n, Fin n] !{} =
@@ -85,7 +89,9 @@ export define whitening[n : Nat](covariance : Real[Fin n, Fin n]) : Real[Fin n, 
 
 ## Examples
 
-With $\rho = 1/2$, $\sigma_a = 1$, and $\sigma_w = 1/2$, the covariances at lags zero, one, and two are $4/3 + 1/4 = 19/12$, $2/3$, and $1/3$. The first test compares the ARMA score of three volumes with the Gaussian density computed from this covariance matrix and the whitening transformation. The second sets $\sigma_w = 0$ and checks that the score with a missing volume is that of the AR(1) model. The third scores the earliest volume given only the last and checks the predicted mean and variance from the same dense covariance.
+With $\rho = 1/2$, $\sigma_a = 1$, and $\sigma_w = 1/2$, the covariances at lags zero, one, and two are $4/3 + 1/4 = 19/12$, $2/3$, and $1/3$. The first test has two parts. One compares the ARMA score of three volumes with the Gaussian log density computed from this covariance matrix through its Cholesky factor and the whitening transformation. The other sets $\sigma_w = 0$ and checks that the score with a missing volume is that of the AR(1) model.
+
+The second test scores the earliest volume given only the last and compares the result with the normal log density at the conditional mean and variance derived from the same covariance matrix. Each comparison is to within $10^{-12}$, on a single series of three residuals.
 
 ```qvr
 define dense_example() : Bool !{} =
