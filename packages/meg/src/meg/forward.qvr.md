@@ -110,6 +110,21 @@ define sphere_example() : Bool !{} =
 
 test "the sphere preserves the radial induction and screens a radial source" [numbers=float64] =
     expect sphere_example()
+
+define tangential_example() : Bool !{} =
+    let origin = [1.0, 0.0, 0.0]
+    let moment = [0.0, 1.0, 0.0]
+    let above <- sphere_dipole(origin, moment, [0.0, 0.0, 2.0], 1.0)
+    let oblique = [1.0, 1.0, 2.0]
+    let field <- sphere_dipole(origin, moment, oblique, 1.0)
+    let unbounded <- infinite_dipole(origin, moment, oblique, 1.0)
+    let reference = [0.015586122014445146, 0.04973360445974702, 0.056782855862950544]
+    let tangential = abs(above[0] + 1.0 / (10.0 * sqrt(5.0))) < 1e-12 && abs(above[1]) < 1e-12
+    let radial = abs(sum(field * oblique) - sum(unbounded * oblique)) < 1e-12
+    return tangential && radial && sum(abs(field - reference)) < 1e-10
+
+test "the sphere adds return currents to the tangential field" [numbers=float64] =
+    expect tangential_example()
 ```
 
 ## Lead fields

@@ -25,6 +25,7 @@ The bases and the recording must be in the same units, and where magnetometers a
 
 ```qvr
 import std.data as D
+import std.math as Math
 
 export family SeparationProblem : Type
     constructor EmptyAxis : SeparationProblem
@@ -252,6 +253,70 @@ test "a shared waveform is removed while an independent waveform is retained" [n
 
 test "the correlation threshold selects reference directions and a zero reference removes none" [numbers=float64] =
     expect threshold_fixture()
+
+define spatial_problem[Sensor : Nat, Internal : Nat, External : Nat](result : D.Result[SeparationProblem, Spatial[Sensor, Internal, External]]) : Int !{} =
+    case result
+        D.Err(EmptyAxis) =>
+            return 1
+        D.Err(InvalidTolerance) =>
+            return 2
+        D.Err(NonfiniteBasis) =>
+            return 3
+        D.Err(NonfiniteWindow) =>
+            return 4
+        _ =>
+            return 0
+
+define temporal_problem[Time : Nat](result : D.Result[SeparationProblem, Temporal[Time, 1]]) : Int !{} =
+    case result
+        D.Err(EmptyAxis) =>
+            return 1
+        D.Err(InvalidTolerance) =>
+            return 2
+        D.Err(NonfiniteBasis) =>
+            return 3
+        D.Err(NonfiniteWindow) =>
+            return 4
+        _ =>
+            return 0
+
+define refused_separations() : Bool !{} =
+    let inside = [[1.0], [1.0], [0.0]]
+    let outside = [[0.0], [1.0], [1.0]]
+    let undefined <- Math.nan()
+    let no_sensors <- sss[0, 1, 1](for s : Fin 0, k : Fin 1. 1.0, for s : Fin 0, k : Fin 1. 1.0, 1e-10)
+    let no_internal <- sss[3, 0, 1](for s : Fin 3, k : Fin 0. 1.0, outside, 1e-10)
+    let whole <- sss[3, 1, 1](inside, outside, 1.0)
+    let zero <- sss[3, 1, 1](inside, outside, 0.0)
+    let missing <- sss[3, 1, 1]([[1.0], [undefined], [0.0]], outside, 1e-10)
+    let empty_code <- spatial_problem[0, 1, 1](no_sensors)
+    let internal_code <- spatial_problem[3, 0, 1](no_internal)
+    let whole_code <- spatial_problem[3, 1, 1](whole)
+    let zero_code <- spatial_problem[3, 1, 1](zero)
+    let missing_code <- spatial_problem[3, 1, 1](missing)
+    return empty_code == 1 && internal_code == 1 && whole_code == 2 && zero_code == 2 && missing_code == 3
+
+define refused_windows() : Bool !{} =
+    let internal = [[1.0], [0.0]]
+    let reference = [[0.8], [0.6]]
+    let unbounded <- Math.inf()
+    let no_times <- tsss[0, 1, 1](for t : Fin 0, k : Fin 1. 1.0, for t : Fin 0, k : Fin 1. 1.0, 1e-10, 0.9)
+    let no_limit <- tsss[2, 1, 1](internal, reference, 1e-10, 0.0)
+    let above_one <- tsss[2, 1, 1](internal, reference, 1e-10, 1.5)
+    let full_energy <- tsss[2, 1, 1](internal, reference, 1.0, 0.9)
+    let infinite <- tsss[2, 1, 1]([[unbounded], [0.0]], reference, 1e-10, 0.9)
+    let empty_code <- temporal_problem[0](no_times)
+    let limit_code <- temporal_problem[2](no_limit)
+    let above_code <- temporal_problem[2](above_one)
+    let energy_code <- temporal_problem[2](full_energy)
+    let infinite_code <- temporal_problem[2](infinite)
+    return empty_code == 1 && limit_code == 2 && above_code == 2 && energy_code == 2 && infinite_code == 4
+
+test "the spatial fit refuses an empty axis, a cutoff outside the unit interval, and a nonfinite basis" [numbers=float64] =
+    expect refused_separations()
+
+test "the temporal fit refuses an empty window, a limit or cutoff out of range, and a nonfinite window" [numbers=float64] =
+    expect refused_windows()
 ```
 
 ## References
