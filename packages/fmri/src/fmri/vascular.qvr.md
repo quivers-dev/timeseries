@@ -76,11 +76,15 @@ export module Compose(C : V.Coupling, B : V.Balloon, R : V.Readout)
             let input <- Math.finite(drive)
             if state && input then
                 let f <- C.inflow(p.coupling, xc)
-                let dc <- C.rates(p.coupling, xc, drive)
-                let db <- B.rates(p.balloon, p.baseline, xb, f)
-                let select_rate = case { coupled(c) => dc[c], venous(v) => db[v] }
-                let result = for k : Component. select_rate(k)
-                return D.Ok(result)
+                let flowing <- Math.finite(f)
+                if flowing && f > 0.0 then
+                    let dc <- C.rates(p.coupling, xc, drive)
+                    let db <- B.rates(p.balloon, p.baseline, xb, f)
+                    let select_rate = case { coupled(c) => dc[c], venous(v) => db[v] }
+                    let result = for k : Component. select_rate(k)
+                    return D.Ok(result)
+                else
+                    return D.Err(V.InvalidState)
             else
                 return D.Err(V.InvalidState)
         else
@@ -93,9 +97,13 @@ export module Compose(C : V.Coupling, B : V.Balloon, R : V.Readout)
             let state <- physical(xc, xb)
             if state then
                 let f <- C.inflow(p.coupling, xc)
-                let observables <- B.observables(p.balloon, p.baseline, xb, f)
-                let result <- R.value(p.readout, p.baseline, observables)
-                return D.Ok(result)
+                let flowing <- Math.finite(f)
+                if flowing && f > 0.0 then
+                    let observables <- B.observables(p.balloon, p.baseline, xb, f)
+                    let result <- R.value(p.readout, p.baseline, observables)
+                    return D.Ok(result)
+                else
+                    return D.Err(V.InvalidState)
             else
                 return D.Err(V.InvalidState)
         else
@@ -165,4 +173,218 @@ define block_structure() : Bool !{} =
 
 test "the balloon does not feed back on the coupling and the drive enters the coupling alone" [numbers=float64] =
     expect block_structure()
+
+module Metabolic : V.Readout
+    export family Parameters : Type = {scale : Real}
+
+    export define valid(p : Parameters, b : V.Baseline) : Bool !{} =
+        let baseline <- V.valid_baseline(b)
+        let finite <- Math.finite(p.scale)
+        return baseline && finite
+
+    export define value(p : Parameters, b : V.Baseline, state : V.VenousState) : Real !{} =
+        return p.scale * (state.metabolism - 1.0)
+
+    export define gradient(p : Parameters, b : V.Baseline) : V.ReadoutGradient !{} =
+        return {volume = 0.0, deoxy = 0.0, inflow = 0.0, metabolism = p.scale}
+
+module Shifted : V.Coupling
+    export object Component : {signal, flow}
+    export family Parameters : Type = Unit
+
+    export define valid(p : Parameters) : Bool !{} =
+        return true
+
+    export define physical(x : Real[Component]) : Bool !{} =
+        let finite_signal <- Math.finite(x[signal])
+        let finite_flow <- Math.finite(x[flow])
+        return finite_signal && finite_flow
+
+    export define rest(p : Parameters) : Real[Component] !{} =
+        return [0.0, 1.0]
+
+    export define rates(p : Parameters, x : Real[Component], drive : Real) : Real[Component] !{} =
+        return [0.0, x[signal]]
+
+    export define inflow(p : Parameters, x : Real[Component]) : Real !{} =
+        return x[flow] - 1.0
+
+    export define jacobian(p : Parameters) : V.CouplingJacobian[Component] !{} =
+        let dynamics : Real[Component, Component] = [[0.0, 0.0], [1.0, 0.0]]
+        return {dynamics = dynamics, drive = [0.0, 0.0], inflow = [0.0, 1.0]}
+
+module Flow = Compose(Coupling.FlowInducing, Balloon.Windkessel, Readout.Perfusion)
+module Oxygen = Compose(Coupling.FlowInducing, Balloon.Windkessel, Metabolic)
+module Unchecked = Compose(Shifted, Balloon.Windkessel, Readout.RevisedReadout)
+
+define slope_matches(up : D.Result[V.VascularProblem, Real], down : D.Result[V.VascularProblem, Real], step : Real, expected : Real) : Bool !{} =
+    case (up, down)
+        (D.Ok(high), D.Ok(low)) =>
+            return abs((high - low) / (2.0 * step) - expected) < 1e-8
+        _ =>
+            return false
+
+define column_matches(
+    up : D.Result[V.VascularProblem, Real[Assembled.Component]],
+    down : D.Result[V.VascularProblem, Real[Assembled.Component]],
+    step : Real, expected : Real[Assembled.Component],
+) : Bool !{} =
+    case (up, down)
+        (D.Ok(high), D.Ok(low)) =>
+            return sum(abs((high - low) / (2.0 * step) - expected)) < 1e-8
+        _ =>
+            return false
+
+define is_problem[A : Type](result : D.Result[V.VascularProblem, A], expected : V.VascularProblem) : Bool !{} =
+    case result
+        D.Err(problem) =>
+            return problem == expected
+        D.Ok(_) =>
+            return false
+
+define flow_readout() : Bool !{} =
+    let baseline : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let coupling : Coupling.FlowInducing.Parameters = {efficacy = 1.0, signal_decay = 1.54, feedback = 2.46}
+    let balloon : Balloon.Windkessel.Parameters = {transit = 0.98, stiffness = 0.33}
+    let p : Flow.Parameters = {baseline = baseline, coupling = coupling, balloon = balloon, readout = {scale = 2.5}}
+    let step = 1e-6
+    let m <- Flow.linearization(p)
+    let up_signal <- Flow.readout(p, [step, 1.0, 1.0, 1.0])
+    let down_signal <- Flow.readout(p, [-step, 1.0, 1.0, 1.0])
+    let up_flow <- Flow.readout(p, [0.0, 1.0 + step, 1.0, 1.0])
+    let down_flow <- Flow.readout(p, [0.0, 1.0 - step, 1.0, 1.0])
+    let up_volume <- Flow.readout(p, [0.0, 1.0, 1.0 + step, 1.0])
+    let down_volume <- Flow.readout(p, [0.0, 1.0, 1.0 - step, 1.0])
+    let up_deoxy <- Flow.readout(p, [0.0, 1.0, 1.0, 1.0 + step])
+    let down_deoxy <- Flow.readout(p, [0.0, 1.0, 1.0, 1.0 - step])
+    let signal <- slope_matches(up_signal, down_signal, step, m.readout[0])
+    let flow <- slope_matches(up_flow, down_flow, step, m.readout[1])
+    let volume <- slope_matches(up_volume, down_volume, step, m.readout[2])
+    let deoxy <- slope_matches(up_deoxy, down_deoxy, step, m.readout[3])
+    let expected : Real[Flow.Component] = [0.0, 2.5, 0.0, 0.0]
+    return signal && flow && volume && deoxy && sum(abs(m.readout - expected)) == 0.0
+
+define oxygen_readout() : Bool !{} =
+    let baseline : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let coupling : Coupling.FlowInducing.Parameters = {efficacy = 1.0, signal_decay = 1.54, feedback = 2.46}
+    let balloon : Balloon.Windkessel.Parameters = {transit = 0.98, stiffness = 0.33}
+    let p : Oxygen.Parameters = {baseline = baseline, coupling = coupling, balloon = balloon, readout = {scale = 2.5}}
+    let step = 1e-6
+    let m <- Oxygen.linearization(p)
+    let up_signal <- Oxygen.readout(p, [step, 1.0, 1.0, 1.0])
+    let down_signal <- Oxygen.readout(p, [-step, 1.0, 1.0, 1.0])
+    let up_flow <- Oxygen.readout(p, [0.0, 1.0 + step, 1.0, 1.0])
+    let down_flow <- Oxygen.readout(p, [0.0, 1.0 - step, 1.0, 1.0])
+    let up_volume <- Oxygen.readout(p, [0.0, 1.0, 1.0 + step, 1.0])
+    let down_volume <- Oxygen.readout(p, [0.0, 1.0, 1.0 - step, 1.0])
+    let up_deoxy <- Oxygen.readout(p, [0.0, 1.0, 1.0, 1.0 + step])
+    let down_deoxy <- Oxygen.readout(p, [0.0, 1.0, 1.0, 1.0 - step])
+    let signal <- slope_matches(up_signal, down_signal, step, m.readout[0])
+    let flow <- slope_matches(up_flow, down_flow, step, m.readout[1])
+    let volume <- slope_matches(up_volume, down_volume, step, m.readout[2])
+    let deoxy <- slope_matches(up_deoxy, down_deoxy, step, m.readout[3])
+    return signal && flow && volume && deoxy && m.readout[1] > 0.0
+
+define assembled_derivatives() : Bool !{} =
+    let baseline : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let coupling : Coupling.FlowInducing.Parameters = {efficacy = 1.0, signal_decay = 1.54, feedback = 2.46}
+    let balloon : Balloon.Windkessel.Parameters = {transit = 0.98, stiffness = 0.33}
+    let readout : Readout.RevisedReadout.Parameters = {echo_time = 0.04, ratio = 1.0, relaxation_slope = 25.0, frequency_offset = 40.3}
+    let p : Assembled.Parameters = {baseline = baseline, coupling = coupling, balloon = balloon, readout = readout}
+    let step = 1e-6
+    let m <- Assembled.linearization(p)
+    let e_signal : Real[Assembled.Component] = [1.0, 0.0, 0.0, 0.0]
+    let e_flow : Real[Assembled.Component] = [0.0, 1.0, 0.0, 0.0]
+    let e_volume : Real[Assembled.Component] = [0.0, 0.0, 1.0, 0.0]
+    let e_deoxy : Real[Assembled.Component] = [0.0, 0.0, 0.0, 1.0]
+    let rest <- Assembled.rest(p)
+    let up_signal <- Assembled.rates(p, rest + step * e_signal, 0.0)
+    let down_signal <- Assembled.rates(p, rest - step * e_signal, 0.0)
+    let up_flow <- Assembled.rates(p, rest + step * e_flow, 0.0)
+    let down_flow <- Assembled.rates(p, rest - step * e_flow, 0.0)
+    let up_volume <- Assembled.rates(p, rest + step * e_volume, 0.0)
+    let down_volume <- Assembled.rates(p, rest - step * e_volume, 0.0)
+    let up_deoxy <- Assembled.rates(p, rest + step * e_deoxy, 0.0)
+    let down_deoxy <- Assembled.rates(p, rest - step * e_deoxy, 0.0)
+    let signal_column <- column_matches(up_signal, down_signal, step, matmul(m.dynamics, e_signal))
+    let flow_column <- column_matches(up_flow, down_flow, step, matmul(m.dynamics, e_flow))
+    let volume_column <- column_matches(up_volume, down_volume, step, matmul(m.dynamics, e_volume))
+    let deoxy_column <- column_matches(up_deoxy, down_deoxy, step, matmul(m.dynamics, e_deoxy))
+    let up_signal_readout <- Assembled.readout(p, rest + step * e_signal)
+    let down_signal_readout <- Assembled.readout(p, rest - step * e_signal)
+    let up_flow_readout <- Assembled.readout(p, rest + step * e_flow)
+    let down_flow_readout <- Assembled.readout(p, rest - step * e_flow)
+    let up_volume_readout <- Assembled.readout(p, rest + step * e_volume)
+    let down_volume_readout <- Assembled.readout(p, rest - step * e_volume)
+    let up_deoxy_readout <- Assembled.readout(p, rest + step * e_deoxy)
+    let down_deoxy_readout <- Assembled.readout(p, rest - step * e_deoxy)
+    let signal_slope <- slope_matches(up_signal_readout, down_signal_readout, step, m.readout[0])
+    let flow_slope <- slope_matches(up_flow_readout, down_flow_readout, step, m.readout[1])
+    let volume_slope <- slope_matches(up_volume_readout, down_volume_readout, step, m.readout[2])
+    let deoxy_slope <- slope_matches(up_deoxy_readout, down_deoxy_readout, step, m.readout[3])
+    let columns = signal_column && flow_column && volume_column && deoxy_column
+    let slopes = signal_slope && flow_slope && volume_slope && deoxy_slope
+    return columns && slopes
+
+define rejections() : Bool !{} =
+    let baseline : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let coupling : Coupling.FlowInducing.Parameters = {efficacy = 1.0, signal_decay = 1.54, feedback = 2.46}
+    let balloon : Balloon.Windkessel.Parameters = {transit = 0.98, stiffness = 0.33}
+    let stalled_balloon : Balloon.Windkessel.Parameters = {transit = 0.0, stiffness = 0.33}
+    let readout : Readout.RevisedReadout.Parameters = {echo_time = 0.04, ratio = 1.0, relaxation_slope = 25.0, frequency_offset = 40.3}
+    let p : Assembled.Parameters = {baseline = baseline, coupling = coupling, balloon = balloon, readout = readout}
+    let stalled : Assembled.Parameters = {baseline = baseline, coupling = coupling, balloon = stalled_balloon, readout = readout}
+    let infinity <- Math.inf()
+    let rest <- Assembled.rest(p)
+    let no_flow <- Assembled.rates(p, [0.0, 0.0, 1.0, 1.0], 0.0)
+    let negative_volume <- Assembled.rates(p, [0.0, 1.0, -1.0, 1.0], 0.0)
+    let unbounded_drive <- Assembled.rates(p, rest, infinity)
+    let invalid_rates <- Assembled.rates(stalled, rest, 0.0)
+    let no_flow_signal <- Assembled.readout(p, [0.0, 0.0, 1.0, 1.0])
+    let invalid_signal <- Assembled.readout(stalled, rest)
+    let invalid_linearization <- Assembled.linearize(stalled)
+    let checked_linearization <- Assembled.linearize(p)
+    let a <- is_problem(no_flow, V.InvalidState)
+    let b <- is_problem(negative_volume, V.InvalidState)
+    let c <- is_problem(unbounded_drive, V.InvalidState)
+    let d <- is_problem(invalid_rates, V.InvalidParameters)
+    let e <- is_problem(no_flow_signal, V.InvalidState)
+    let f <- is_problem(invalid_signal, V.InvalidParameters)
+    let g <- is_problem(invalid_linearization, V.InvalidParameters)
+    let h <- D.is_ok(checked_linearization)
+    return a && b && c && d && e && f && g && h
+
+define coupled_flow_checked() : Bool !{} =
+    let baseline : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let balloon : Balloon.Windkessel.Parameters = {transit = 0.98, stiffness = 0.33}
+    let readout : Readout.RevisedReadout.Parameters = {echo_time = 0.04, ratio = 1.0, relaxation_slope = 25.0, frequency_offset = 40.3}
+    let p : Unchecked.Parameters = {baseline = baseline, coupling = unit, balloon = balloon, readout = readout}
+    let zero_rates <- Unchecked.rates(p, [0.0, 1.0, 1.0, 1.0], 0.0)
+    let negative_rates <- Unchecked.rates(p, [0.0, 0.5, 1.0, 1.0], 0.0)
+    let zero_signal <- Unchecked.readout(p, [0.0, 1.0, 1.0, 1.0])
+    let negative_signal <- Unchecked.readout(p, [0.0, 0.5, 1.0, 1.0])
+    let unit_rates <- Unchecked.rates(p, [0.0, 2.0, 1.0, 1.0], 0.0)
+    let unit_signal <- Unchecked.readout(p, [0.0, 2.0, 1.0, 1.0])
+    let a <- is_problem(zero_rates, V.InvalidState)
+    let b <- is_problem(negative_rates, V.InvalidState)
+    let c <- is_problem(zero_signal, V.InvalidState)
+    let d <- is_problem(negative_signal, V.InvalidState)
+    case (unit_rates, unit_signal)
+        (D.Ok(rates), D.Ok(signal)) =>
+            return a && b && c && d && sum(abs(rates)) < 1e-12 && signal == 0.0
+        _ =>
+            return false
+
+test "the composed readout gradient matches central differences, including the flow and metabolism paths" [numbers=float64] =
+    expect flow_readout()
+    expect oxygen_readout()
+
+test "every column of the composed dynamics and every entry of its readout gradient match central differences" [numbers=float64] =
+    expect assembled_derivatives()
+
+test "composed rates, readout and linearize report invalid parameters and unphysical states" [numbers=float64] =
+    expect rejections()
+
+test "a coupling's flow must be positive and finite before the balloon receives it" [numbers=float64] =
+    expect coupled_flow_checked()
 ```
