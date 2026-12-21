@@ -17,7 +17,7 @@ $$
 
 in the order in which they first appear in the alignment's links. This is the result of [`token_matches`](https://quivers.dev/reference/stdlib/layers.qvr/#token_matches-computation), which also verifies that the space passed as the source is the alignment's own source, with the same snapshot and tokenization, and that $i$ is a position in it.
 
-The acquisition-time table has two columns, target positions and times, so that row $r$ pairs position $p_r$ with time $t_r$. The type of `equally` gives both columns the same static length, and so the type checker establishes that they agree. I say that the table is *determinate at* $j$ if exactly one row has $p_r = j$ and its time is finite, and I then write $\tau(j)$ for that time. For a source position $i$ with occurrence identifier $o$, `equally` returns the anchors
+The acquisition-time table has two columns, target positions and times, so that row $r$ pairs position $p_r$ with time $t_r$. The type of `equally` gives both columns the same static length, and so the type checker establishes that they agree. We say that the table is *determinate at* $j$ if exactly one row has $p_r = j$ and its time is finite, and I then write $\tau(j)$ for that time. For a source position $i$ with occurrence identifier $o$, `equally` returns the anchors
 
 $$
 \mathrm{equally}(\lambda, i, o, \tau) = \Bigl\langle \bigl(o,\ \tau(j_k),\ \tfrac{1}{n}\bigr) \Bigr\rangle_{k=1}^{n}, \tag{2}
@@ -50,7 +50,7 @@ The result is a `Projection`, which pairs the anchors with the identifier of the
 
 The matched positions are examined in the order of (1), and the first failure is returned. A duplicate is refused even when the repeated times agree, since a table with two rows for one token tends to indicate that rows from two runs or two tokenizations were concatenated.
 
-Equal shares are a substantive assumption. When one parser token corresponds to two recording tokens of unequal duration, one might instead divide the measure in proportion to duration, or place all of it at the first onset. While (2) is one choice among these, the allocation does not depend on it. `equally` only constructs anchors, and a caller who prefers another division can construct its own from $R_\lambda(i)$ and pass them to `place`, which enforces the constraint on the sum for any shares. I have not compared the alternatives empirically, and I offer the equal division only as a default.
+Equal shares are a substantive assumption. When one parser token corresponds to two recording tokens of unequal duration, one might instead divide the measure in proportion to duration, or place all of it at the first onset. While (2) is one choice among these, the allocation does not depend on it. `equally` only constructs anchors, and a caller who prefers another division can construct its own from $R_\lambda(i)$ and pass them to `place`, which enforces the constraint on the sum for any shares. We have not compared the alternatives empirically, and I offer the equal division only as a default.
 
 ```qvr
 import clocks as C

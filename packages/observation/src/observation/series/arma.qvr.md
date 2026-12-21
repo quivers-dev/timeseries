@@ -11,7 +11,7 @@ In an autoregression of order $p$, the residual depends on the last $p$ residual
 
 $$r_i = \phi_1 r_{i-1} + \cdots + \phi_p r_{i-p} + \varepsilon_i, \qquad \varepsilon_i \sim \mathcal{N}(0, \sigma^2).$$
 
-With missing samples, a prediction needs the joint uncertainty about all $p$ of them. I follow [Jones (1980)](https://doi.org/10.1080/00401706.1980.10486171) in writing the process as a linear state space model and scoring it with the [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter). The state $x_i = (r_i, \ldots, r_{i-p+1})$ evolves as $x_i = A x_{i-1} + \eta_i$, where
+With missing samples, a prediction needs the joint uncertainty about all $p$ of them. We follow [Jones (1980)](https://doi.org/10.1080/00401706.1980.10486171) in writing the process as a linear state space model and scoring it with the [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter). The state $x_i = (r_i, \ldots, r_{i-p+1})$ evolves as $x_i = A x_{i-1} + \eta_i$, where
 
 $$A = \begin{pmatrix} \phi_1 & \phi_2 & \cdots & \phi_p\\ 1 & & & 0\\ & \ddots & & \vdots\\ & & 1 & 0 \end{pmatrix}$$
 
