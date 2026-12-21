@@ -1,7 +1,7 @@
 [package]
 name = "patterns"
 version = "0.1.0"
-quivers = ">=0.91"
+quivers = ">=0.95"
 modules = ["patterns", "patterns.distances", "patterns.components", "patterns.intersubject", "patterns.design"]
 description = "Distances between condition patterns, pattern component likelihoods, intersubject correlations, and a check that two designs can be told apart."
 source = "src"

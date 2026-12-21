@@ -6,14 +6,14 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package requires Quivers 0.91 or later with its `layers` extra, and it depends on its sibling [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) for the `Problem` type. In a checkout of this workspace, set the `chronometry` dependency of your project to the path of this package and run `qvr lock`. `qvr add chronometry` resolves the package from the index only once a workspace release that contains it has been published.
+The package requires Quivers 0.95 or later with its `layers` extra, and it depends on its sibling [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) for the `Problem` type. In a checkout of this workspace, set the `chronometry` dependency of your project to the path of this package and run `qvr lock`. `qvr add chronometry` resolves the package from the index only once a workspace release that contains it has been published.
 
 A module then imports the records with `import chronometry as C` and a scorer with, for instance, `import chronometry.events as E`. The [first worked example](src/chronometry/examples/duration_support.qvr.md) is a runnable test of the check that a duration is positive.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`. The block below gives the two commands.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.91'
+python -m pip install 'quivers[layers]>=0.95'
 qvr add chronometry
 ```
 
@@ -50,7 +50,7 @@ The tests evaluate each scorer on fixed inputs in `float64` and compare the resu
 
 ## Versions
 
-The package is at version 0.1.0, its initial development version, and supports Quivers 0.91 or later. No workspace release that contains it has been published. The [changelog](CHANGELOG.md) records the changes in each version.
+The package is at version 0.1.0, its initial development version, and supports Quivers 0.95 or later. No workspace release that contains it has been published. The [changelog](CHANGELOG.md) records the changes in each version.
 
 ## License
 

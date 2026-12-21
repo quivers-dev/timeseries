@@ -1,7 +1,7 @@
 [package]
 name = "observation"
 version = "0.1.0"
-quivers = ">=0.91"
+quivers = ">=0.95"
 modules = ["observation", "observation.series", "observation.series.interface", "observation.series.student", "observation.series.arma"]
 description = "Log-space mixtures over unobserved discrete alternatives for a whole response, and the problem type that likelihoods in the workspace report."
 source = "src"

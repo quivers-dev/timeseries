@@ -6,12 +6,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers >=0.91 with its `layers` extra. The package is used here from a checkout: in a local project, set the `eeg` dependency to the path of this package and then run `qvr lock`. Import `eeg` in a QVR module to obtain the forward operators and montages, and import `eeg.reference` separately for the reference matrices. The [first worked example](src/eeg/examples/average_reference.qvr.md) is a runnable QVR test that builds an average reference for two electrodes.
+Use Quivers >=0.95 with its `layers` extra. The package is used here from a checkout: in a local project, set the `eeg` dependency to the path of this package and then run `qvr lock`. Import `eeg` in a QVR module to obtain the forward operators and montages, and import `eeg.reference` separately for the reference matrices. The [first worked example](src/eeg/examples/average_reference.qvr.md) is a runnable QVR test that builds an average reference for two electrodes.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the `qvr.toml` of the project.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.91'
+python -m pip install 'quivers[layers]>=0.95'
 qvr add eeg
 ```
 
@@ -44,7 +44,7 @@ The checks compare closed-form values in `float64`: dipole potentials, reference
 
 ## Versions
 
-The manifest identifies version 0.1.0, which requires Quivers >=0.91. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest identifies version 0.1.0, which requires Quivers >=0.95. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 
