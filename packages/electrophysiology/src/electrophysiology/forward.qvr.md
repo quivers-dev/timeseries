@@ -32,9 +32,9 @@ export define project[Time : Nat, Source : Nat, Raw : Nat, Channel : Nat](
         Field(field, sensors) =>
             return matmul(matmul(currents, field), sensors)
 
-export define raw_project[Time : Nat, Source : Nat, Channel : Nat](
-    currents : Real[Fin Time, Fin Source], field : Real[Fin Source, Fin Channel],
-) : Real[Fin Time, Fin Channel] !{} =
+export define raw_project[Time : Nat, Source : Nat, Raw : Nat](
+    currents : Real[Fin Time, Fin Source], field : Real[Fin Source, Fin Raw],
+) : Real[Fin Time, Fin Raw] !{} =
     return matmul(currents, field)
 ```
 
