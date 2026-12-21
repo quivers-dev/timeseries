@@ -123,7 +123,7 @@ export define spde_precision[n : Nat, m : Nat](
 
 Consider a path of three locations with unit weights, whose degrees are $(1, 2, 1)$. The rows of the intrinsic precision sum to zero, and its entry between the first two locations is $-1$ at $\tau = 1$. With $\tau = 2$, the middle diagonal entry of the proper precision is $\tau D_{11} = 2 \times 2 = 4$, a value that does not depend on $\rho$.
 
-The first test below checks these values by exact equality. It also checks that the Cholesky factor of the proper precision at $\rho = 1/2$ reproduces the matrix to within $10^{-12}$ in summed absolute error, which supports positive definiteness for this one matrix. It does not compare the off-diagonal entries of the proper precision with $-\tau\rho$. A second helper checks that, when the third location has no edge, `proper_car_precision` returns `InvalidPrecision`.
+The first test below checks these values by exact equality. It also checks that the Cholesky factor of the proper precision at $\rho = 1/2$ reproduces the matrix to within $10^{-12}$ in summed absolute error, which supports positive definiteness for this one matrix. It then compares every entry of the proper precision at $\tau = 2$ and $\rho = 1/4$ with $\tau(D - \rho A)$, whose off-diagonal entries are $-1/2$; this value of $\rho$ distinguishes $\rho$ from $1 - \rho$. A second helper checks that, when the third location has no edge, `proper_car_precision` returns `InvalidPrecision`.
 
 ```qvr
 define path_precisions() : Bool !{} =

@@ -132,7 +132,7 @@ All positions and moments must be expressed in one coordinate frame, and [`elect
 
 The test first compares the centered dipole with the unbounded medium. It then places a dipole halfway between the center and an electrode, pointing along the axis that joins them, in a sphere whose center is away from the origin. That electrode has $4\pi\sigma R^2 V = 10$, the opposite one has $-14/9$, and a bipolar channel records their difference. Both values follow from the series as well as from the closed form, since $\sum_n (2n+1)\,2^{1-n}(\pm 1)^n$ is $10$ and $-14/9$.
 
-Every dipole in the test is radial, so $v$, $d$, and $q$ are parallel throughout. The test thus supports the closed form for radial dipoles at these positions, and it leaves the component of the correction term perpendicular to the dipole position unexamined.
+Every dipole in the test is radial, so $v$, $d$, and $q$ are parallel throughout. That test thus supports the closed form for radial dipoles at these positions. A second test takes a tangential dipole in a unit sphere, at $(0, 0, 0.5)$ with moment $(1, 0, 0)$, and an electrode at $(1, 0, 0)$, for which $4\pi\sigma R^2 V = 2/h^3 + (1 + 1/h)/(1 + h)$ with $h = \sqrt{1.25}$. It compares the potential with this value to within $10^{-12}$, and the host check `checks/test_eeg_reference_values.py` confirms the value from the Legendre series to within $10^{-9}$.
 
 ```qvr
 module SphericalField = LeadField(HomogeneousSphere)

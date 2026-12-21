@@ -45,7 +45,7 @@ export define posterior_covariance[Source : Nat, Channel : Nat](
 
 ## Example
 
-For one source and one channel with $F = 2$ and $Q = R = 1$, the covariance of the recording is $V = 2 \cdot 1 \cdot 2 + 1 = 5$. The observation $y = 3$ then gives posterior mean $2 \cdot 3/5 = 6/5$ and variance $1 - 4/5 = 1/5$. The test compares both returned values with these to within $10^{-12}$. A scalar case cannot distinguish $F$ from $F^{\mathsf T}$, so the test checks the arithmetic of the formulas and not the placement of the transposes.
+For one source and one channel with $F = 2$ and $Q = R = 1$, the covariance of the recording is $V = 2 \cdot 1 \cdot 2 + 1 = 5$. The observation $y = 3$ then gives posterior mean $2 \cdot 3/5 = 6/5$ and variance $1 - 4/5 = 1/5$. The test compares both returned values with these to within $10^{-12}$. A scalar case cannot distinguish $F$ from $F^{\mathsf T}$, so this test checks the arithmetic of the formulas and not the placement of the transposes. The second test takes two sources and one channel, with $F = (1, 2)^{\mathsf T}$, $R = 1$ and $y = 6$. With $Q = \mathrm{diag}(1, 2)$ the posterior mean is $(0.6, 2.4)$ and the covariance is $\begin{pmatrix} 0.9 & -0.4 \\ -0.4 & 0.4 \end{pmatrix}$, and with $Q = I$ the mean is $(1, 2)$. The property then compares the posterior with its information form on 50 drawn cases: for $Q = AA^{\mathsf T} + I$, $R = BB^{\mathsf T} + I$ and a drawn square $F$ and $y$, the covariance should equal $(Q^{-1} + F R^{-1} F^{\mathsf T})^{-1}$ and the mean should equal that matrix times $F R^{-1} y$.
 
 ```qvr
 define source_fixture() : Bool !{} =

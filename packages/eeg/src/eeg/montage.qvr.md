@@ -95,7 +95,7 @@ With electrodes at the two poles and $N = 1$, each kernel is proportional to $z$
 
 On a sphere of radius 2, the Laplacian of $-z$ is $-2/r^2 = -1/2$ times $-z$, or $z/2$, which is $1/2$ at the north pole and $-1/2$ at the south. The second test checks these values, checks that adding 10 to both potentials leaves them unchanged, and checks that the current source density has the opposite sign.
 
-Both tests compare sums of absolute errors with $10^{-12}$. With a single degree, the factor $1/(4\pi)$ and the weight $2n + 1$ cancel between the fit and the evaluation, so the tests constrain the exponent $m - 1$ of the Laplacian and the treatment of $b$, and they leave the relative weights of different degrees unexamined.
+Both tests compare sums of absolute errors with $10^{-12}$. With a single degree, the factor $1/(4\pi)$ and the weight $2n + 1$ cancel between the fit and the evaluation, so the first two tests constrain the exponent $m - 1$ of the Laplacian and the treatment of $b$ alone. Two further tests fix the relative weights of the degrees. One requires `spline_kernel[3](1.0, 1.0)` to equal $(3/2 + 5/6)/(4\pi)$. The other fits four electrodes at $(0,0,1)$, $(1,0,0)$, $(0,1,0)$ and $(-1,0,0)$ with the potentials 1, 2, 3 and 4, with order 2, three degrees and no smoothing, and compares the interpolated values at three points with reference values. Those values come from `checks/test_eeg_reference_values.py`, which solves the bordered system directly.
 
 ```qvr
 define interpolation_example() : Bool !{} =

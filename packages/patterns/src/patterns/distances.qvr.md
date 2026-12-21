@@ -40,7 +40,7 @@ export define crossnobis[Channel : Nat](
 
 For $d = (2, 3)$ and $S = \operatorname{diag}(2, 3)$, the squared Euclidean distance is $4 + 9 = 13$ and the squared Mahalanobis distance is $4/2 + 9/3 = 5$. With no noise, the two estimates of the difference agree, and the cross-validated distance is also 5.
 
-The test checks the first value by exact equality and the other two to an absolute tolerance of $10^{-12}$. Since the covariance is diagonal and the two differences are equal, the test illustrates the three formulas on one input and does not exercise shared noise or distinct partitions.
+The test checks the first value by exact equality and the other two to an absolute tolerance of $10^{-12}$. Since the covariance is diagonal and the two differences are equal, the test illustrates the three formulas on one input. A second test takes the correlated noise covariance $\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$ and the distinct differences $d_1 = (1, 0)$ and $d_2 = (0, 1)$. The squared Mahalanobis distance of $d_1$ is $2/3$, and the cross-validated estimate from $d_1$ and $d_2$ is $-1/3$, a negative value that only an estimate from distinct partitions can take. Both are compared to within $10^{-12}$.
 
 ```qvr
 define distances() : Bool !{} =

@@ -31,7 +31,7 @@ With the weights, an epoch whose phase difference is near zero, and whose sign i
 
 `plv` and `ppc` take the $n$ phase differences $\theta_j$, and `pli` and `wpli` take the $n$ imaginary parts $y_j$. Each returns one real number. `plv`, `pli` and `wpli` return values in $[0, 1]$, and `ppc` returns a value in $[-1/(n-1), 1]$.
 
-None of the functions checks its input, so the conditions under which a measure is defined are the caller's to ensure. `ppc` requires at least two epochs, since it divides by $n(n-1)$. `wpli` is undefined when every $y_j$ is zero, since it divides by $\sum_j |y_j|$. The other two require at least one epoch.
+Each function returns `InvalidParameters`, the error of [`electrophysiology.preprocess`](preprocess.qvr.md), where its measure is undefined. `ppc` requires at least two epochs, since it divides by $n(n-1)$. `wpli` requires $\sum_j |y_j|$ to be positive, which fails when every $y_j$ is zero and when there are no epochs. The other two require at least one epoch.
 
 ```qvr
 import std.data as D
@@ -73,7 +73,7 @@ export define wpli[Epoch : Nat](imaginary : Real[Fin Epoch]) : D.Result[P.Proble
 
 The phase differences $0$ and $\pi/2$ have PLV $\sqrt{2}/2$ and PPC $0$, since the two vectors are orthogonal. Imaginary parts $(1, -1, 2)$ have PLI $1/3$ and wPLI $2/4$. The test compares the first three values to within $10^{-12}$ and the wPLI exactly.
 
-These fixtures would detect a missing normalizer or a missing absolute value in each measure. With two epochs, though, the PPC is the cosine of the single difference, so the test does not exercise the pairwise sum for larger $n$.
+These fixtures would detect a missing normalizer or a missing absolute value in each measure. With two epochs, though, the PPC is the cosine of the single difference. The second test thus takes three epochs at the phases $0$, $\pi/2$ and $\pi$, for which the PLV is $1/3$ and the PPC is $-1/3$, a negative value that the PLV cannot take. The third test checks the six refusals above, and that a single epoch gives a PLV of 1.
 
 ```qvr
 define measured(result : D.Result[P.Problem, Real]) : Real !{} =

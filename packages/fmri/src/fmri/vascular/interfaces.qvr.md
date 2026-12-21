@@ -85,7 +85,7 @@ export signature VascularModel
 
 ## Tests
 
-The test evaluates `valid_baseline` on three baselines: one with $E_0 = 0.4$ and $V_0 = 0.04$, which it accepts, one with $E_0 = 1$ and one with $V_0 = 0$, which it rejects. It thus checks the upper bound on extraction and the lower bound on volume, but not the other two bounds.
+The test evaluates `valid_baseline` on three baselines: one with $E_0 = 0.4$ and $V_0 = 0.04$, which it accepts, one with $E_0 = 1$ and one with $V_0 = 0$, which it rejects. It thus checks the upper bound on extraction and the lower bound on volume. A second test rejects $E_0 = 0$ and $V_0 = 1$, the other two bounds.
 
 ```qvr
 define baselines() : Bool !{} =

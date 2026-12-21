@@ -40,7 +40,7 @@ export define marginal_score[Observation : Nat, Component : Nat](
 
 With one observation, $G = 0$, $N = 1$, and $y = 1$, the covariance is $V = 1$ whatever the design, and the score is $-\tfrac12 \log 2\pi - \tfrac12 \approx -1.4189$, the log density of a standard normal at 1.
 
-The test below checks this value to within $10^{-12}$ with a design entry of 4, which confirms that a zero $G$ removes the design from the covariance. Since $\log\det V = 0$ here, the test does not exercise the $ZGZ^{\mathsf T}$ term or a nonzero log determinant.
+The test below checks this value to within $10^{-12}$ with a design entry of 4, which confirms that a zero $G$ removes the design from the covariance. Since $\log\det V = 0$ here, a second test takes a nonzero $G$. With $Z = 2$, $G = 1/2$ and $N = 2$, the covariance is $V = 4$, and $y = 1$ has log density $-\tfrac12(\log 2\pi + \log 4 + 1/4)$. With $Z = (1, 2)^{\mathsf T}$, $G = 1$ and $N = I$, the covariance is $\begin{pmatrix} 2 & 2 \\ 2 & 5 \end{pmatrix}$, which the test compares exactly, and $y = (1, 1)$ has log density $-\tfrac12(2 \log 2\pi + \log 6 + 1/2)$. Both densities are compared to within $10^{-12}$.
 
 ```qvr
 define noise_fixture() : Real !{} =

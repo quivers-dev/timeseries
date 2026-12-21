@@ -19,7 +19,7 @@ The recording and the geometry often come from different files, so a program can
 
 A `Recording` holds the data $Y$ and a history, and a `Geometry` holds the lead field $G$, the covariance $\Sigma$ and a history. A `Measurement` is a pair of the two whose histories have been found to agree. Two histories agree when they have the same length and the same name and digest at each position. `pair` decides this with the structural equality that [`std.data`](https://quivers.dev/reference/stdlib/data/) derives for lists, given the comparison of two stages.
 
-`pair` returns the recording and the geometry together if their histories agree, and the error `MismatchedHistory` otherwise. `apply` first returns `MissingStageIdentity` if the name or the digest of the new stage is the empty string. It then makes the same check as `pair`, and on success returns the three transformed arrays, with the new stage added at the front of both histories. The type checker establishes that the operator maps the channel axis of the recording and of the geometry to one new axis. It does not establish that the operator is the map that the stage identifies.
+The family `Problem` has three errors. `MismatchedHistory` and `MissingStageIdentity` are returned by this module, and `InvalidParameters` is the error that the other modules of the package, and the `eeg` and `meg` packages, return for an argument they refuse. `pair` returns the recording and the geometry together if their histories agree, and the error `MismatchedHistory` otherwise. `apply` first returns `MissingStageIdentity` if the name or the digest of the new stage is the empty string. It then makes the same check as `pair`, and on success returns the three transformed arrays, with the new stage added at the front of both histories. The type checker establishes that the operator maps the channel axis of the recording and of the geometry to one new axis. It does not establish that the operator is the map that the stage identifies.
 
 ```qvr
 import std.data as D
@@ -69,7 +69,7 @@ export define apply[Time : Nat, Source : Nat, Raw : Nat, Channel : Nat](
 
 ## Example
 
-The difference of two channels takes the recording $(3, 5)$ to $-2$ and the lead field $(1, 2)$ to $-1$. With noise variances 2 and 5 and covariance 1, the variance of the difference is $2 + 5 - 2 \cdot 1 = 5$. The test checks these three values exactly, and it also checks that `pair` refuses a geometry whose single stage has the same name and another digest. No test exercises the `MissingStageIdentity` error.
+The difference of two channels takes the recording $(3, 5)$ to $-2$ and the lead field $(1, 2)$ to $-1$. With noise variances 2 and 5 and covariance 1, the variance of the difference is $2 + 5 - 2 \cdot 1 = 5$. The test checks these three values exactly, and it also checks that `pair` refuses a geometry whose single stage has the same name and another digest. The second test checks that `apply` refuses a stage with an empty name, an empty digest or both with `MissingStageIdentity`. A stage with no name on a recording and a geometry whose histories differ gives the same error, which shows that the identity of the stage is checked before the histories are compared.
 
 ```qvr
 define together() : Bool !{} =

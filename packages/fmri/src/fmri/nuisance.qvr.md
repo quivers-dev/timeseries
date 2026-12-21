@@ -92,7 +92,7 @@ export define cardiac_phase(time : Real, last_peak : Real, next_peak : Real) : D
 
 For 362 volumes at a repetition time of 2 seconds and a cutoff of 128 seconds, $2 \times 362 \times 2/128 = 11.3$, so there are 11 columns. The first test checks this count, that the Gram matrix of the 11 columns is the identity, and that each column sums to zero, with every entry within $10^{-12}$. It also checks that the phase halfway between two peaks is $\pi$.
 
-The second test expands a motion estimate that is the same at every volume. It checks that three entries among the differences and the squared differences are zero and that the square of the first parameter, which is 1, is in column 12. Since a constant estimate has zero differences in either direction, this test does not determine the sign or the lag of the differences.
+The second test expands a motion estimate that is the same at every volume. It checks that three entries among the differences and the squared differences are zero and that the square of the first parameter, which is 1, is in column 12. A constant estimate has zero differences in either direction, and so a third test expands the trending estimate $p_{tj} = t\,(j + 1)$ over three volumes. Five of its entries fix the sign of the differences, which are the current volume minus the previous one, their lag, the zero first row and the columns of the squared differences.
 
 ```qvr
 define nuisance_example() : Bool !{} =

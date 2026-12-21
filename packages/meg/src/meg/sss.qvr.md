@@ -183,6 +183,8 @@ A pair of proportional bases at two sensors is reported as having rank 1 where 2
 
 In the first temporal example, the reference has two columns, one of them zero, and shares one of two internal waveforms. Rejection with a limit of $0.98$ removes that waveform, retains the other, and has no further effect when repeated. In the second, the internal waveform $(1, 0)$ and the reference waveform $(0.8, 0.6)$ have correlation $0.8$. The waveform is rejected with a limit of $0.79$, leaving $(0.36, -0.48)$, and the data are returned unchanged with a limit of $0.81$. A reference that is zero throughout selects no waveform.
 
+Two last tests reach every refusal. `sss` reports `EmptyAxis` with no sensors or no internal column, `InvalidTolerance` for a cutoff of 1 or 0, and `NonfiniteBasis` for a basis entry that is not a number. `tsss` reports `EmptyAxis` with no times, `InvalidTolerance` for a limit of 0 or 1.5 and for an energy cutoff of 1, and `NonfiniteWindow` for an infinite entry of the window.
+
 The tests compare sums of absolute errors with $10^{-12}$, and the data retained under the higher limit must equal the input exactly.
 
 ```qvr

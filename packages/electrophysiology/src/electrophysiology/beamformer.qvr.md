@@ -37,7 +37,7 @@ export define dics[Channel : Nat](
 
 For $l = (1, 1)$ and $C = \operatorname{diag}(1, 3)$, the weights are $(3/4, 1/4)$, in inverse proportion to the variances of the channels. The variance of the output is $9/16 + 3/16 = 3/4$, less than that of either channel. The test compares the weights, their sum (the gain $w^{\mathsf T} l$), and the output variance with these values to within $10^{-12}$.
 
-The test covers `lcmv` with a diagonal covariance. It does not exercise an off-diagonal covariance, and the package has no test of `dics`.
+The first test covers `lcmv` with a diagonal covariance. The second takes the lead field $(1, 0)$ and the covariance $\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$, for which the weights are $(1, -1/2)$ and the output variance is $3/2$. The third covers `dics` with the lead field $(1, 2i)$ and the covariance $\begin{pmatrix} 2 & i \\ -i & 2 \end{pmatrix}$. The weights are $(2/7, 5i/14)$ and satisfy $w^{\mathsf H} l = 1$, where a filter that omitted the conjugate would give $(-2/3, -5i/6)$. All comparisons are to within $10^{-12}$.
 
 ```qvr
 define beam_fixture() : Bool !{} =

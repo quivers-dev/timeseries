@@ -113,7 +113,7 @@ export define efficiency[n : Nat, k : Nat](
 
 ## Examples
 
-For an orthonormal design with independent unit-variance noise, the contrast $(1, 2)$ has variance $1 + 4 = 5$ and efficiency $0.2$. The test checks this value, that the two single-trial columns sum to the total of the design in every row, and that the two orthogonalized columns of a second design have a zero inner product, each to within $10^{-12}$. It does not exercise `normalize`, `modulated`, `volterra`, `ppi_columns`, or any of the error results.
+For an orthonormal design with independent unit-variance noise, the contrast $(1, 2)$ has variance $1 + 4 = 5$ and efficiency $0.2$. The test checks this value, that the two single-trial columns sum to the total of the design in every row, and that the two orthogonalized columns of a second design have a zero inner product, each to within $10^{-12}$. Three further tests cover the remaining exports with exact expected values. The second applies `normalize` under each of its four conventions and requires `InvalidNormalization` for a zero sum, an empty column under `UnitPeak`, a zero area and an infinite area. The third compares `modulated`, `volterra` and `ppi_columns` with arrays worked by hand. The fourth checks that `orthogonalize` keeps the first column and returns the residual $(0.5, -0.5, 1)$ of the second to within $10^{-12}$, and that a design with more columns than rows, a trial index outside the design and a zero contrast are refused.
 
 ```qvr
 define design_example() : Bool !{} =

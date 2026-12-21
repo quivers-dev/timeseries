@@ -46,7 +46,7 @@ The client chooses the lead field and the sensor map, the basis of retained dire
 
 Run `qvr ci source --member electrophysiology` at the workspace root to stage dependencies and check this package. With a lockfile in this package, `qvr test --no-cache src` run from the package directory runs the literate checks.
 
-The checks are worked fixtures and two properties. The fixtures of `forward`, `frames`, `preprocess` and the example compare exactly, and those of `noise`, `inverse`, `beamformer` and `connectivity` compare with hand-computed values to within $10^{-12}$. The property in `forward` checks staged projection exactly on 50 drawn arrays, and the property in `preprocess` checks the composition of two stages on 50 drawn arrays to a relative tolerance of $10^{-12}$. No check compares a result with an independent numerical implementation, and `dics` has no test.
+The checks are worked fixtures and four properties. The fixtures of `forward`, `frames`, `preprocess` and the example compare exactly, and those of `noise`, `inverse`, `beamformer` and `connectivity` compare with hand-computed values to within $10^{-12}$. The property in `forward` checks staged projection exactly on 50 drawn arrays, and the property in `preprocess` checks the composition of two stages on 50 drawn arrays to a relative tolerance of $10^{-12}$. The property in `noise` checks on 60 drawn rotations that two orthonormal bases of the same directions give the same score, and the property in `inverse` compares the posterior with its information form on 50 drawn cases. No check compares a result with an independent numerical implementation.
 
 ## Versions
 

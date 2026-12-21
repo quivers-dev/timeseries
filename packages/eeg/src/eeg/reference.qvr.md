@@ -13,7 +13,7 @@ For $C$ electrodes, the module constructs three such maps. Write $\mathbf{1}$ fo
 - `common` returns a common reference, which subtracts one electrode $r$ from each one: $R = I - e_r \mathbf{1}^{\mathsf T}$. The channel for the reference electrode itself is zero.
 - `bipolar` returns a bipolar montage, in which each channel has a positive and a negative electrode and the column for the channel is $e_{+} - e_{-}$.
 
-Electrodes are identified by integer labels, and the order of the labels is the order of the columns in the data. `average` uses only the number of labels. `common` and `bipolar` compare labels for equality and do not report a label that names no electrode: `common` then returns the identity, whose columns do not sum to zero, and `bipolar` returns a column that lacks the corresponding entry. A bipolar channel whose two labels coincide is a zero column. The labels should also be distinct, since a repeated label is matched at every position where it occurs.
+Electrodes are identified by integer labels, and the order of the labels is the order of the columns in the data. `average` uses only the number of labels. `common` and `bipolar` compare labels for equality, and both return `InvalidParameters`, the error of [`electrophysiology.preprocess`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/preprocess.qvr.md), when the electrode labels repeat. `common` also refuses a reference label that names no electrode, and `bipolar` a positive or negative label that names none. A bipolar channel whose two labels coincide is a zero column.
 
 ## Directions retained by the average reference
 
@@ -23,7 +23,7 @@ $$U_{jk} = \frac{1}{\sqrt{k(k+1)}} \times \begin{cases} 1 & j \leq k\\ -k & j = 
 
 Each column sums to zero and has unit length, and distinct columns are orthogonal, so that $U^{\mathsf T}U = I$ and $UU^{\mathsf T}$ is the average reference when all $C - 1$ columns are present.
 
-The argument `contrasts` is an array whose length `Rank` gives the number of columns, and its values are not read. The formula describes a column of the basis only for $k \leq C - 1$. The types do not relate `Rank` to `Channel`, and a column with $k \geq C$ has no negative entry and thus does not sum to zero, so the caller must pass at most $C - 1$ contrasts.
+The argument `contrasts` is an array whose length `Rank` gives the number of columns, and its values are not read. The formula describes a column of the basis only for $k \leq C - 1$. The types do not relate `Rank` to `Channel`, and a column with $k \geq C$ would have no negative entry and would not sum to zero, so `average_basis` returns `InvalidParameters` unless `Rank` is less than `Channel`.
 
 ```qvr
 import std.data as D
@@ -82,7 +82,7 @@ export define average_basis[Channel : Nat, Rank : Nat](
 
 For potentials $(1, 2, 4)$, whose mean is $7/3$, the average reference gives $(-4/3, -1/3, 5/3)$, and referencing to the first electrode gives $(0, 1, 3)$. The bipolar channel of the second electrode minus the first is $1$.
 
-The test checks the first and third of the average-referenced values, the third of the common-referenced values, and the bipolar value. It also checks that the first column of the Helmert basis for three electrodes sums to zero. The unit length and the orthogonality of the columns are stated above and are not tested.
+The test checks the first and third of the average-referenced values, the third of the common-referenced values, and the bipolar value. It also checks that the first column of the Helmert basis for three electrodes sums to zero. The second test checks, for four electrodes and to within $10^{-12}$, that the columns are orthonormal, $U^{\mathsf T} U = I$, and that $U U^{\mathsf T}$ is the average reference. The third checks six calls that the three functions refuse.
 
 ```qvr
 define unwrap[Row : Nat, Column : Nat](result : D.Result[P.Problem, Real[Fin Row, Fin Column]]) : Real[Fin Row, Fin Column] !{} =

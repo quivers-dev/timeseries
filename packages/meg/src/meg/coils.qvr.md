@@ -47,13 +47,13 @@ export define difference(
 
 For an axial gradiometer, $u$ is the normal $n$, and for a planar gradiometer, $u$ lies in the plane of the coil. Both respond weakly to distant sources, whose fields are nearly uniform over the sensor.
 
-`difference` does not check its arguments. The separation must be nonzero, since the weights divide by it, and a negative separation gives the same coil with its two points exchanged. The direction must be a unit vector for $\delta$ to be the distance between the points. A coil with spatial extent is described by supplying its own points and weights to the `Coil` record.
+`difference` returns `InvalidParameters`, the error of [`electrophysiology.preprocess`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/preprocess.qvr.md), for a separation that is zero or not finite, since the weights divide by it. A negative separation is accepted and gives the same coil with its two points exchanged. The function does not check that the normal and the direction are unit vectors, and the direction must be one for $\delta$ to be the distance between the points. A coil with spatial extent is described by supplying its own points and weights to the `Coil` record.
 
 ## Example
 
 In the field $B(x, y, z) = (2z, 0, 2x)$, a magnetometer at $x = 0.3$ with normal $z$ records $0.6$. A planar gradiometer along $x$ with a baseline of $0.1$ records the derivative $2$, which the central difference reproduces without truncation error because the field is linear. An axial gradiometer records zero, since $B_z$ does not depend on $z$.
 
-The test checks the first two values to within $10^{-12}$ and requires the axial response to be exactly zero. It also checks that a uniform field gives the planar gradiometer exactly no response, and that a point coil with normal $x$ and gain $0.9$ scales the $x$ component of a field by that gain.
+The test checks the first two values to within $10^{-12}$ and requires the axial response to be exactly zero. It also checks that a uniform field gives the planar gradiometer exactly no response, and that a point coil with normal $x$ and gain $0.9$ scales the $x$ component of a field by that gain. A second test checks that `difference` refuses a separation of zero, an infinite one and one that is not a number, and accepts a separation of $-0.1$.
 
 ```qvr
 define linear_field[Point : Nat](coil : Coil[Point]) : Real !{} =

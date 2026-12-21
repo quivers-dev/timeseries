@@ -91,7 +91,7 @@ export module Perfusion : V.Readout
 
 With $E_0 = 0.4$, $V_0 = 0.04$, $T_E = 0.04$, $\vartheta_0 = 40.3$, $r_0 = 25$, and $\varepsilon = 1$, the revised coefficients are $k_1 = 2.77264$, $k_2 = 0.4$, and $k_3 = 0$. The slopes at rest are thus $V_0 (k_2 - k_3) = 0.016$ in $v$ and $-V_0 (k_1 + k_2)$ in $q$.
 
-The test checks that the signal at rest is exactly zero, that raising $q$ by $0.01$ at $v = 1$ changes it by $-0.01\, V_0 (2.77264 + 0.4)$, and that `gradient` returns the two slopes, each to within $10^{-14}$. The equation is linear in $q$ at fixed $v$, and so the displaced value tests `value` against the coefficients themselves and involves no approximation. The test covers `RevisedReadout` at this one setting. `ClassicReadout` is exercised by the [classic vascular example](../examples/classic_vascular.qvr.md), and no test in the package evaluates `Perfusion`.
+The test checks that the signal at rest is exactly zero, that raising $q$ by $0.01$ at $v = 1$ changes it by $-0.01\, V_0 (2.77264 + 0.4)$, and that `gradient` returns the two slopes, each to within $10^{-14}$. The equation is linear in $q$ at fixed $v$, and so the displaced value tests `value` against the coefficients themselves and involves no approximation. The test covers `RevisedReadout` at this one setting. `ClassicReadout` is exercised by the [classic vascular example](../examples/classic_vascular.qvr.md), and `Perfusion` by the composed tests of [`fmri.vascular`](../vascular.qvr.md#tests), which check its gradient in flow exactly and by central differences.
 
 ```qvr
 define revised_example() : Bool !{} =

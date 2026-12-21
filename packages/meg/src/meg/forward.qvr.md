@@ -97,7 +97,7 @@ export define sphere_dipole(
     return (cross * denominator - sum(cross * pickup) * gradient) * (scale / (denominator * denominator))
 ```
 
-For a source at $r_0 = (1, 0, 0)$ and a sensor at $r = (0, 0, 2)$, the tangential moment $(0, 1, 0)$ gives a radial component of $1/(5\sqrt{5})$ in both conductors, with the constant set to one. The radial moment $(1, 0, 0)$ gives no field. The test checks the radial component in each conductor to within $10^{-12}$ and requires the field of the radial source to be exactly zero. It does not examine the tangential components of the field in the sphere, which are where the two conductors differ.
+For a source at $r_0 = (1, 0, 0)$ and a sensor at $r = (0, 0, 2)$, the tangential moment $(0, 1, 0)$ gives a radial component of $1/(5\sqrt{5})$ in both conductors, with the constant set to one. The radial moment $(1, 0, 0)$ gives no field. The test checks the radial component in each conductor to within $10^{-12}$ and requires the field of the radial source to be exactly zero. A second test examines the tangential components of the field in the sphere, which are where the two conductors differ. At the same pickup the $x$ component is $-1/(10\sqrt{5})$, by Equation 25 of [Sarvas (1987)](https://doi.org/10.1088/0031-9155/32/1/004), and the $y$ component is zero. At the oblique pickup $(1, 1, 2)$ the radial component again equals that of the unbounded conductor, and the field vector matches reference values to within $10^{-10}$. The host check `checks/test_meg_reference_values.py` obtains those values by integrating the unbounded radial field along the ray and differentiating the resulting potential.
 
 ```qvr
 define sphere_example() : Bool !{} =
