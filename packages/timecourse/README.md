@@ -8,6 +8,15 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers 0.91 or later with its `layers` extra, which `timecourse.layers` and `timecourse.sessions` need. In a checkout, set the `timecourse` dependency of a local project to the path of this package and run `qvr lock`. A module then imports the root as `import timecourse as T` and a submodule by its dotted name, as in `import timecourse.intervals as I`. The [first worked example](src/timecourse/examples/touching_intervals.qvr.md) is a short module with a runnable test, which shows the import and one call. The commands for a project that resolves the package from a registry are given under [Add to a QVR project](#add-to-a-qvr-project).
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the project's `qvr.toml`.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add timecourse
+```
+
 ## Interface
 
 The package has four principal abstractions. A `Stream` is a list of timed entries on one metric clock, and its type records whether the entries are point events, held intervals or samples. A `Mark` is a value with an occurrence identifier and an availability on an ordinal evidence clock. An `Anchor` assigns a share of a mark to one time. A `Series` is a masked array of samples on a grid, with segment restarts and a processing history.
@@ -27,15 +36,6 @@ The client chooses the clock domains, the tolerances for admissibility and for p
 | [`timecourse.epochs`](src/timecourse/epochs.qvr.md) | `epochs`, `baseline`, `lock` | windows locked to events and baseline subtraction |
 | [`timecourse.layers`](src/timecourse/layers.qvr.md) | `equally`, `Projection` | equal-share anchors from a [Layers](https://layers.pub) token alignment and a table of acquisition times |
 | [`timecourse.sessions`](src/timecourse/sessions.qvr.md) | `spans`, `stream_map` | spans and stream clock maps from Layers session records |
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the project's `qvr.toml`.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add timecourse
-```
 
 ### Related packages
 
