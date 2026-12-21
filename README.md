@@ -56,6 +56,8 @@ Run `qvr ci layout` at the workspace root to check the layout, and `qvr ci sourc
 
 The versioning unit is the member. A workspace release records its Git commit and the selected version of each member. Set member versions in their `qvr.toml` files and the workspace version in `.github/qvr-ci.toml`, which gives 0.1.0 for the initial release. No lockfile is part of a release, since members resolve their dependencies afresh.
 
+Of the members, only `timecourse` has a published version: 0.1.0, under `quivers.dev`. The other members and the workspace record `timeseries` are unpublished.
+
 ### Prerequisites
 
 The workspace must be in the public `quivers-dev/timeseries` repository that `.github/qvr-ci.toml` names, since consumers fetch member sources at the published Git commit. The Quivers version that the setup action pins must be available on PyPI.
