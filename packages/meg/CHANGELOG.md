@@ -2,6 +2,6 @@
 
 ## 0.1.0
 
-- Construct magnetic fields from precomputed lead fields and sensor maps.
-- Compute lead fields with spherical or infinite conductors and apply coil geometry and gain.
-- Separate internal and external signal spaces and reject shared temporal components.
+- Pair a precomputed lead field with a map from raw sensors to channels, and project source currents with or without that map.
+- Compute the field of a current dipole in an unbounded medium and outside a spherically symmetric conductor, and assemble lead fields for coils given by points, normals, and weights.
+- Separate internal and external signal spaces by a joint fit of two harmonic bases, and reject waveforms that the internal part shares with a reference.

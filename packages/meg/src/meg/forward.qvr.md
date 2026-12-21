@@ -3,9 +3,13 @@ title: "Magnetic forward operators"
 description: "Current dipole fields in unbounded and spherical conductors, and lead fields for any coil array and channel map."
 ---
 
-The forward model for MEG predicts the response of each sensor from the currents in the brain. This module combines a lead field with a map from sensors to channels, and it computes lead fields for two conductors and for any [coil](coils.qvr.md).
+What does each magnetic sensor record when a current flows at a known place in the brain? The forward model for MEG answers with a lead field and a map from sensors to channels. This module pairs the two, and it computes lead fields for two conductors with closed-form fields and for any array of [coils](coils.qvr.md).
 
-Let $F$ give the response of each raw sensor to a unit current at each source, including the orientation and sensitivity of the sensor, and let $P$ map raw sensors to channels, as when a system subtracts the signal of reference sensors. `magnetic` packages them as the `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md), which predicts the recording $JFP$ from currents $J$. `project_unmixed` computes $JF$, for systems whose channels are the raw sensors.
+## A lead field with a channel map
+
+Let $F$ give the response of each raw sensor to a unit current at each source, including the orientation and sensitivity of the sensor, and let $P$ map raw sensors to channels, as when a system subtracts the signal of reference sensors. For source amplitudes $J$, with a row for each time, the predicted recording is $JFP$.
+
+`magnetic` packages $F$ and $P$ as the `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md), whose `project` computes that product. `project_unmixed` computes $JF$ alone, for systems whose channels are the raw sensors. The types ensure that the dimensions of the matrices agree, and the order of the sensors in the columns of $F$ and the rows of $P$ is a precondition on the caller.
 
 ```qvr
 import electrophysiology.forward as F
@@ -24,7 +28,7 @@ export define project_unmixed[Time : Nat, Source : Nat, Channel : Nat](
     return values
 ```
 
-In the test, the lead field is the identity, so the raw sensors record the currents $(3, 5)$, and a channel that subtracts the second from the first records $-2$.
+In the test below, the lead field is the identity, so the raw sensors record the currents $(3, 5)$, and a channel that subtracts the second sensor from the first records $-2$.
 
 ```qvr
 define field_example() : Bool !{} =
@@ -45,7 +49,7 @@ A current dipole with moment $q$ at $r_0$ in an unbounded homogeneous conductor 
 
 $$B(r) = \frac{\mu_0}{4\pi} \, \frac{q \times (r - r_0)}{\lVert r - r_0 \rVert^3}.$$
 
-The functions take the constant $\mu_0/4\pi$ as the argument `scale`, so that the units are the caller's choice.
+The functions take the constant $\mu_0/4\pi$ as the argument `scale`, so that the units are the caller's choice. In SI units it is $10^{-7}$ tesla-meters per ampere, which gives a field in tesla for a moment in ampere-meters and distances in meters.
 
 The head is closer to a sphere than to an unbounded medium, and the currents that return through the tissue then contribute to the field. For a conductor with spherical symmetry, the field outside it has a closed form that does not depend on the conductivity or the radius. With positions relative to the center, $a = r - r_0$, and
 
@@ -55,7 +59,11 @@ the field is ([Sarvas, 1987, §§3–4](https://doi.org/10.1088/0031-9155/32/1/0
 
 $$B(r) = \frac{\mu_0}{4\pi F^2} \Big[ F\, (q \times r_0) - \big((q \times r_0) \cdot r\big)\, \nabla F \Big].$$
 
-Two consequences are important for interpreting recordings. The radial component $B(r) \cdot r$ is the same as in an unbounded medium, so the return currents do not affect a sensor that points at the center. And the field is zero when $q$ is parallel to $r_0$, so that MEG does not detect a radial source in a sphere. EEG does.
+Here $F$ is a scalar function of $r$, unrelated to the lead field above, and $\nabla F$ is its gradient with respect to $r$, which the implementation expands by the product rule.
+
+Two consequences of this formula bear on the interpretation of recordings. First, the radial component $B(r) \cdot r/\lVert r \rVert$ is the same as in an unbounded medium, so the return currents do not affect a sensor whose normal points at the center. Second, the field is zero when $q$ is parallel to $r_0$, so that MEG does not detect a radial source in a sphere, though EEG does.
+
+`infinite_dipole` and `sphere_dipole` return the field vector at one point. `sphere_dipole` takes positions relative to the center of the sphere, and its result is the field only for a point outside the conductor. Neither function checks its arguments: the point must differ from the position of the dipole, and for the sphere it must also differ from the center.
 
 ```qvr
 define cross3(left : Real[Fin 3], right : Real[Fin 3]) : Real[Fin 3] !{} =
@@ -89,7 +97,7 @@ export define sphere_dipole(
     return (cross * denominator - sum(cross * pickup) * gradient) * (scale / (denominator * denominator))
 ```
 
-For a source at $r_0 = (1, 0, 0)$ and a sensor at $r = (0, 0, 2)$, the tangential moment $(0, 1, 0)$ gives a radial component of $1/(5\sqrt{5})$ in both conductors, with the constant set to one. The radial moment $(1, 0, 0)$ gives no field.
+For a source at $r_0 = (1, 0, 0)$ and a sensor at $r = (0, 0, 2)$, the tangential moment $(0, 1, 0)$ gives a radial component of $1/(5\sqrt{5})$ in both conductors, with the constant set to one. The radial moment $(1, 0, 0)$ gives no field. The test checks the radial component in each conductor to within $10^{-12}$ and requires the field of the radial source to be exactly zero. It does not examine the tangential components of the field in the sphere, which are where the two conductors differ.
 
 ```qvr
 define sphere_example() : Bool !{} =
@@ -106,13 +114,15 @@ test "the sphere preserves the radial induction and screens a radial source" [nu
 
 ## Lead fields
 
-`Conductor` is the interface to a model of the head, with the field at a point for a source as its one operation. `InfiniteMedium` and `Sphere` are its two instances. `LeadField` computes $F$ for any instance: for source $s$ and a sensor with points $x_k$, normals $n_k$, and weights $w_k$,
+`Conductor` is the interface to a model of the head: a type of parameters and one operation, `induction`, which gives the field at a point for a source. `InfiniteMedium` and `Sphere` are its two instances, and `Sphere` subtracts its `center` from both positions before calling `sphere_dipole`. `LeadField` takes any instance and exports `values`, which computes $F$: for source $s$ and a sensor $j$ with points $x_k$, normals $n_k$, and weights $w_k$,
 
-$$F_{sj} = \sum_k w_k\; n_k \cdot B_s(x_k).$$
+$$F_{sj} = \sum_k w_k\; n_k \cdot B_s(x_k),$$
 
-Positions and orientations must be in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames. Every sensor in an array must have the same number of points, though weights of zero can pad the smaller ones.
+where $B_s$ is the field of a dipole at the position of source $s$ with its moment. Each source has a fixed moment, so a source with free orientation occupies three rows.
 
-The test places a tangential and a radial source in a sphere whose center is not the origin. Two sensors at one position with opposite normals have opposite responses to the first source, so their difference is twice the response of either, and neither responds to the second.
+Positions and orientations must be expressed in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames. Every sensor in an array must have the same number of points, though weights of zero can pad the smaller ones. A padding point must still be a valid point for the conductor, since its field is evaluated before it is multiplied by zero.
+
+The test places a tangential and a radial source at one position in a sphere whose center is not the origin. Two sensors at one position with opposite normals have opposite responses to the first source, so a channel that takes their difference records twice the response of either, and neither responds to the second source, whose amplitude of 5 thus leaves the channel unchanged.
 
 ```qvr
 export signature Conductor
