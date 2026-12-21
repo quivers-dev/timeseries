@@ -42,7 +42,7 @@ The following table lists the public modules, their exports, and the mathematics
 
 Run `qvr ci source --member meg` at the workspace root to stage the dependencies and check this package. With a lockfile in this package directory, `qvr test --no-cache src` runs the literate checks alone.
 
-The forward and separation checks compare hand-computed values in `float64` at an absolute tolerance of $10^{-12}$, and they require exact zeros where a response vanishes identically. Two properties in `meg.coils`, each with 50 generated cases in exact arithmetic, check that a coil's response is linear in the field and that a difference coil gives no response to a uniform field.
+The forward and separation checks compare hand-computed values in `float64` at an absolute tolerance of $10^{-12}$, and they require exact zeros where a response vanishes identically. Two properties in `meg.coils`, each with 50 generated cases in exact arithmetic, check that a coil's response is linear in the field and that a difference coil gives no response to a uniform field. `python -m pytest -q checks` runs a host check, `checks/test_meg_reference_values.py`, which recomputes the reference field of a tangential dipole in the sphere by integrating the unbounded radial field along the ray and differentiating the resulting potential.
 
 ## Versions
 

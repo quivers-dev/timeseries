@@ -40,7 +40,7 @@ The following table lists the public modules, their exports, and the mathematics
 
 Run `qvr ci source --member eeg` at the workspace root to stage the dependencies and check this package. With a lockfile in this package directory, `qvr test --no-cache src` runs the literate checks alone.
 
-The checks compare closed-form values in `float64`: dipole potentials, reference maps, and spline weights are each compared with a hand-computed value at an absolute tolerance of $10^{-12}$. One property draws 60 cases of three potentials and a shift and checks that a constant added to every electrode changes no referenced channel by more than $10^{-12}$ times the scale of the inputs. The module pages say which claims these checks leave untested.
+The checks compare closed-form values in `float64`: dipole potentials, reference maps, and spline weights are each compared with a hand-computed value at an absolute tolerance of $10^{-12}$. One property draws 60 cases of three potentials and a shift and checks that a constant added to every electrode changes no referenced channel by more than $10^{-12}$ times the scale of the inputs. The module pages say which claims these checks leave untested. `python -m pytest -q checks` runs a host check, `checks/test_eeg_reference_values.py`, which recomputes the reference values of the tangential dipole from the Legendre series and those of the spline interpolation by solving the bordered system directly.
 
 ## Versions
 
