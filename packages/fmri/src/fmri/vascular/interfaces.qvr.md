@@ -3,13 +3,25 @@ title: "The vascular interfaces"
 description: "Signatures for interchangeable coupling, balloon, and readout parts, the shared baseline constants, and the composed vascular model."
 ---
 
-This module states what each part of a [vascular model](../vascular.qvr.md) must provide, so that one part can be replaced without changing the others.
+What must a part of a [vascular model](../vascular.qvr.md) provide so that it can be replaced without changing the other two? This module answers with three signatures, `Coupling`, `Balloon` and `Readout`, the records that the parts exchange, and a fourth signature, `VascularModel`, for the composed model.
 
-Every `Coupling`, `Balloon`, and `Readout` has a type of parameters and a check that they are valid. Couplings and balloons also have a set of state components, a resting state, the rates at which the state changes, and the derivatives of the rates at rest. The parts exchange only a few quantities: a coupling gives blood flow, and a balloon gives a `VenousState` of volume, deoxyhemoglobin, flow, and oxygen metabolism, all relative to rest, from which a readout computes the signal.
+## Shared quantities
 
-Two physiological constants are shared. A `Baseline` holds the fraction $E_0$ of oxygen extracted at rest and the fraction $V_0$ of a voxel that venous blood occupies at rest, both between zero and one.
+Two physiological constants are shared by the balloon and the readout. A `Baseline` holds the fraction $E_0$ of oxygen extracted from the blood at rest (`extraction`) and the fraction $V_0$ of a voxel that venous blood occupies at rest (`resting_volume`). `valid_baseline` accepts a baseline exactly when both fractions lie strictly between zero and one.
 
-`VascularModel` is the interface of the composed model. Its `linearization` assumes valid parameters, while `linearize` checks them first.
+The parts exchange only a few quantities. A coupling gives blood flow, and a balloon gives a `VenousState` of volume, deoxyhemoglobin, flow and oxygen metabolism, each relative to its value at rest, from which a readout computes the signal.
+
+## What each part provides
+
+Every part has a type of `Parameters` and a `valid` check on them, which for a balloon and a readout also receives the baseline. A coupling and a balloon each have, in addition, a finite set of state components (`Component`), a `physical` check on a state, a resting state (`rest`), the `rates` at which the state changes, and a `jacobian` of those rates at rest. A coupling's `inflow` reads flow from its state, and a balloon's `observables` returns the `VenousState` for a state and a flow. A readout has a `value` and its `gradient` at rest.
+
+The three records of derivatives have one field for each quantity through which a part is connected to the others. A `CouplingJacobian` holds the derivatives of the rates with respect to the state (`dynamics`) and the drive (`drive`), and the gradient of flow in the state (`inflow`). A `BalloonJacobian` holds the derivatives of the rates with respect to the state and flow, the gradients of volume and deoxyhemoglobin in the state, and the derivative of oxygen metabolism with respect to flow. A `ReadoutGradient` holds the derivative of the signal with respect to each field of a `VenousState`.
+
+The signatures fix types only. That `rest` is a stationary point at zero drive, and that `jacobian` and `gradient` are the derivatives of `rates` and `value` there, are obligations on each implementation. The modules that define the parts test them at chosen parameter settings.
+
+## The composed model
+
+`VascularModel` is the interface of the composed model, and a `Linearization` holds the matrices of its linear approximation at rest. `rates` and `readout` return a `VascularProblem` in place of a value when the parameters are invalid (`InvalidParameters`) or the state is not physical (`InvalidState`). `linearization` assumes valid parameters, while `linearize` checks them first.
 
 ```qvr
 import std.data as D
@@ -73,7 +85,7 @@ export signature VascularModel
 
 ## Tests
 
-A baseline needs an extraction fraction and a resting blood volume strictly between zero and one.
+The test evaluates `valid_baseline` on three baselines: one with $E_0 = 0.4$ and $V_0 = 0.04$, which it accepts, one with $E_0 = 1$ and one with $V_0 = 0$, which it rejects. It thus checks the upper bound on extraction and the lower bound on volume, but not the other two bounds.
 
 ```qvr
 define baselines() : Bool !{} =

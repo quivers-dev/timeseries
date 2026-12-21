@@ -3,28 +3,42 @@ title: "Venous volume and deoxyhemoglobin"
 description: "Implements the Buxton balloon model of venous volume and deoxyhemoglobin driven by blood inflow, along with its derivatives at rest."
 ---
 
-In the balloon model of [Buxton et al. (1998)](https://doi.org/10.1002/mrm.1910390602), the veins that drain a region expand as blood flows in, and the signal depends on how much deoxyhemoglobin they contain. This explains the initial rise and later undershoot of the signal: flow brings in more oxygen than is extracted, while volume returns to baseline more slowly than flow.
+Why does the BOLD signal rise after a stimulus and then fall below baseline before it recovers? In the balloon model of [Buxton, Wong and Frank (1998)](https://doi.org/10.1002/mrm.1910390602), the veins that drain a region expand as blood flows in, and the signal depends on how much deoxyhemoglobin they contain. The rise follows because added flow brings in more oxygen than the tissue extracts, and the undershoot follows because venous volume returns to baseline more slowly than flow does.
 
-Let $v$ be venous volume, $q$ total deoxyhemoglobin, and $f$ inflow, each relative to its value at rest. Blood flows out at rate $v^{1/\alpha}$, where $\alpha$ is the stiffness exponent. The fraction of oxygen extracted depends on flow as
+## The state equations
+
+Let $v$ be venous volume, $q$ the total deoxyhemoglobin content of the veins, and $f$ the inflow, each relative to its value at rest. Blood flows out at the rate $v^{1/\alpha}$, where the stiffness exponent $\alpha$ (`stiffness`) relates steady-state volume to flow as $v = f^{\alpha}$. The fraction of oxygen extracted from the blood falls as flow rises,
 
 $$E(f) = 1 - (1 - E_0)^{1/f},$$
 
-where $E_0$ is the fraction at rest. With mean transit time $\tau_0$, the state follows
+where $E_0$ is the fraction extracted at rest. With mean transit time $\tau_0$ (`transit`) through the venous compartment, the state follows
 
 $$
 \tau_0\,\dot v = f - v^{1/\alpha},\qquad
 \tau_0\,\dot q = f\, \frac{E(f)}{E_0} - v^{1/\alpha}\, \frac{q}{v}.
 $$
 
-The first term of each equation is what enters, and the second what leaves. Deoxyhemoglobin leaves at the concentration $q/v$ of the venous blood.
+The first term of each equation is what enters the veins and the second is what leaves. Deoxyhemoglobin enters at the rate $m(f) = f E(f)/E_0$, which is the oxygen metabolism relative to rest, and leaves with the outflow at the concentration $q/v$ of the venous blood.
 
-At rest, $v = q = f = 1$. The derivative there of the rate $m(f) = f E(f)/E_0$ at which deoxyhemoglobin enters is
+## Derivatives at rest
+
+At rest, $v = q = f = 1$, and both rates are zero. The derivative of $m$ there is
 
 $$m'(1) = 1 + \frac{(1 - E_0) \log(1 - E_0)}{E_0},$$
 
-which lies between zero and one. Since $m'(1) < 1$, an increase in flow dilutes the deoxyhemoglobin in the veins. The derivatives of the rates with respect to $(v, q)$ are
+which lies strictly between zero and one for $0 < E_0 < 1$. Since $m'(1) < 1$, deoxyhemoglobin enters more slowly than in proportion to flow, and so an increase in flow dilutes the deoxyhemoglobin in the veins.
 
-$$\frac{1}{\tau_0} \begin{pmatrix} -1/\alpha & 0\\ 1 - 1/\alpha & -1 \end{pmatrix}.$$
+The derivatives of the rates with respect to $(v, q)$ are
+
+$$\frac{1}{\tau_0} \begin{pmatrix} -1/\alpha & 0\\ 1 - 1/\alpha & -1 \end{pmatrix},$$
+
+and those with respect to $f$ are $(1,\ m'(1))/\tau_0$.
+
+## The module
+
+`Windkessel` implements the [`Balloon`](interfaces.qvr.md) signature with the components `volume` and `deoxy`, in that order. `valid` requires a valid baseline and a positive, finite transit time and stiffness. `physical` requires both components to be positive and finite, since the equations take the logarithm of $v$ and divide by it.
+
+`rates` and `observables` evaluate the equations without checking their arguments. Both divide by the inflow, and so they assume that it is positive. `observables` returns the state and the inflow unchanged, together with $m(f)$. `jacobian` returns the two sets of derivatives above, the gradients $(1, 0)$ and $(0, 1)$ of volume and deoxyhemoglobin in the state, and $m'(1)$.
 
 ```qvr
 import std.math as Math
@@ -70,7 +84,9 @@ export module Windkessel : V.Balloon
 
 ## Tests
 
-At rest, with unit inflow, both rates are zero. The second test compares the Jacobian with central differences of the rates in volume, deoxyhemoglobin and inflow, and the metabolic slope with a difference of `observables`.
+Both tests use $\tau_0 = 2$, $\alpha = 0.32$ and $E_0 = 0.4$. The first checks that the two rates at rest with unit inflow sum to less than $10^{-15}$ in absolute value.
+
+The second compares `jacobian` with central differences of `rates` in volume, deoxyhemoglobin and inflow, and compares the metabolic slope with a central difference of `observables`, each with a step of $10^{-6}$ and a tolerance of $10^{-8}$. At this step the truncation and rounding errors of a central difference are both well below the tolerance, and so the test detects an error of more than about $10^{-8}$ in any entry.
 
 ```qvr
 define balloon_rest() : Bool !{} =

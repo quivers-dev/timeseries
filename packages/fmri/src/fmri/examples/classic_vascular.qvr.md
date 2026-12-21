@@ -3,9 +3,13 @@ title: "A classic vascular response"
 description: "Assembles the Friston balloon model from vascular parts, checks its resting and steady states, and derives its linear response function."
 ---
 
-This example builds the hemodynamic model of [Friston et al. (2000)](https://doi.org/10.1006/nimg.2000.0630) from the parts in [`fmri.vascular`](../vascular.qvr.md): a vasodilatory signal, the balloon, and the classic BOLD readout. It then derives a response function from the model.
+What response function does a physiological model of the vasculature imply? This example builds the hemodynamic model of [Friston, Mechelli, Turner and Price (2000)](https://doi.org/10.1006/nimg.2000.0630) from the parts in [`fmri.vascular`](../vascular.qvr.md): the [flow-inducing coupling](../vascular/coupling.qvr.md), the [balloon](../vascular/balloon.qvr.md), and the [classic BOLD readout](../vascular/readout.qvr.md). It then checks the model's resting and steady states and derives a response function from its linearization.
 
-`Compose` represents the state as a sum of the two parts' components. `Classic` renames them as signal, flow, volume, and deoxyhemoglobin, in that order, and otherwise passes every operation to the composed model. The parameters are $\epsilon = 1$, $\tau_s = 1.54$, $\tau_f = 2.46$, $\tau_0 = 0.98$, $\alpha = 0.33$, $E_0 = 0.34$, and $V_0 = 0.02$.
+## Assembling the model
+
+`Compose` indexes the state by the disjoint union of the two parts' components. `Classic` renames them as `signal`, `flow`, `volume` and `deoxy`, in that order, and otherwise passes every operation to the composed model, reordering states and the rows and columns of the linearization by position. Its ascription to `V.VascularModel` is checked by the type checker.
+
+The example fixes one parameter setting: $\epsilon = 1$, $\tau_s = 1.54$, $\tau_f = 2.46$, $\tau_0 = 0.98$, $\alpha = 0.33$, $E_0 = 0.34$, and $V_0 = 0.02$. The classic readout has no parameters, and so its entry is `unit`.
 
 ```qvr
 import std.data as D
@@ -85,7 +89,11 @@ At rest, the rates and the signal are zero. Under a constant drive $u$, setting 
 
 $$s = 0, \qquad f = 1 + \epsilon \tau_f u, \qquad v = f^{\alpha}, \qquad q = v\, \frac{E(f)}{E_0},$$
 
-which the first test also checks, for $u = 0.1$. The second compares the derivatives with the change in the rates when flow or volume is displaced by $10^{-6}$.
+where $E(f) = 1 - (1 - E_0)^{1/f}$ is the extraction fraction of the balloon.
+
+The first test checks both statements to within $10^{-12}$, the second for $u = 0.1$. It also checks that `linearize` accepts the parameters and that displacing $q$ by $0.01$ from rest changes the signal by the corresponding entry of the readout gradient times $0.01$, which holds without approximation because the signal is linear in $q$ at $v = 1$.
+
+The second test compares the linearization with evaluations of `rates`. Displacing flow or volume by $\delta = 10^{-6}$ from rest should change the rates by $\delta$ times the corresponding column of $A$, up to a remainder of order $\delta^2$, and the test allows a discrepancy of $10^{-9}$. It thus detects an error of more than about $10^{-3}$ in an entry of those two columns, and it does not examine the signal and deoxyhemoglobin columns. A unit drive at rest should give rates equal to $b$, which the test checks to within $10^{-12}$.
 
 ```qvr
 define matches_rates(
@@ -153,7 +161,9 @@ test "the classic linearization agrees with the rate derivatives" [numbers=float
 
 ## The derived response
 
-A linear system held at a unit input settles at $-c^{\mathsf T} A^{-1} b$, the integral of its response over all lags. For these parameters it is about $0.1274$. The test checks that the integral at 60 seconds has reached this value and that the derivative of the integral at 5 seconds is the response there.
+A stable linear system held at a unit input settles at the output $-c^{\mathsf T} A^{-1} b$, which is also the integral of its impulse response over all lags. For these parameters it is about $0.1274$.
+
+`Response.Linearized(Classic)` is the response basis with one component that [`fmri.response`](../response.qvr.md#responses-derived-from-a-vascular-model) derives from the linearization. The test checks three things: (i) that the integral of the response up to 60 seconds is within $10^{-6}$ of $-c^{\mathsf T} A^{-1} b$; (ii) that this quantity is $0.12738170068792845$ to within $10^{-12}$; and (iii) that a central difference of the integral around 5 seconds, with a step of $10^{-4}$ seconds, is within $10^{-8}$ of the response at 5 seconds. The numbers are output for this one parameter setting and illustrate the calculation.
 
 ```qvr
 module ClassicBasis = Response.Linearized(Classic)

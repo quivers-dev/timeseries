@@ -3,26 +3,34 @@ title: "Composing the vascular model"
 description: "Combines a chosen coupling, balloon, and readout into one vascular model with checked rates and a linearization at rest."
 ---
 
-Neural activity changes the fMRI signal through several physiological steps. It increases blood flow, the flow expands the veins and changes how much deoxygenated blood they hold, and that blood alters the magnetic resonance signal. Models of the steps have been proposed and revised separately, so this module lets each be chosen separately and composes them.
+How does neural activity at a location become a change in the fMRI signal measured there? The hemodynamic models that this package follows divide the answer into three physiological steps: activity raises blood flow, the added flow distends the veins and changes how much deoxyhemoglobin they hold, and the deoxyhemoglobin alters the magnetic resonance signal. Models of the three steps have been proposed and revised separately, and so this module takes each step as an argument and composes them.
 
-A vascular model has three parts, whose [interfaces](vascular/interfaces.qvr.md) are in a module of their own:
+A vascular model thus has three parts, whose [interfaces](vascular/interfaces.qvr.md) are defined in a module of their own: (i) a [coupling](vascular/coupling.qvr.md), which maps a neural drive $u$ to blood flow $f$; (ii) a [balloon](vascular/balloon.qvr.md), which maps blood flow to venous volume $v$ and deoxyhemoglobin content $q$; and (iii) a [readout](vascular/readout.qvr.md), which maps these quantities to a signal $y$. Flow, volume and deoxyhemoglobin are each stated relative to their resting values, so that $f = v = q = 1$ at rest, and the signal is a change from rest, so that $y = 0$ there.
 
-- a [coupling](vascular/coupling.qvr.md), from neural drive $u$ to blood flow $f$,
-- a [balloon](vascular/balloon.qvr.md), from blood flow to venous volume $v$ and deoxyhemoglobin $q$,
-- and a [readout](vascular/readout.qvr.md), from these quantities to a signal $y$.
+`Compose(C, B, R)` returns a model whose state is indexed by the disjoint union of the coupling's components and the balloon's components, since a readout has no state of its own. Its `valid` is the conjunction of the three parts' checks, and its `rest` joins the two resting states.
 
-`Compose` returns a model whose state consists of the states of the first two. Its `rates` and `readout` check the parameters and the state before they evaluate the equations.
+`rates` and `readout` check their arguments before they evaluate the equations. Both return `InvalidParameters` when `valid` fails, and both return `InvalidState` when either part's `physical` check rejects its share of the state. `rates` returns `InvalidState` for a drive that is not finite as well. The balloon receives the coupling's flow without a further check, so a coupling is responsible for returning a positive flow on every state that its own `physical` accepts.
 
 ## Linearization
 
-For a weak input, the model behaves as a linear system, which [`fmri.response`](response.qvr.md#responses-derived-from-a-vascular-model) uses as a response function. Let $A_C$ and $b_C$ be the derivatives of the coupling's rates with respect to its state and the drive, $\varphi_C$ the gradient of flow with respect to the coupling's state, and $A_B$ and $a_B$ the derivatives of the balloon's rates with respect to its state and flow, all evaluated at rest. By the chain rule, the composed system has
+To first order in a small drive, the model is a linear system in the displacement of the state $x$ from its resting value $x_0$,
+
+$$
+\dot x = A\,(x - x_0) + b\,u, \qquad y = c^{\mathsf T}(x - x_0),
+$$
+
+which [`fmri.response`](response.qvr.md#responses-derived-from-a-vascular-model) uses as a response function. `linearization` returns $A$, $b$ and $c$ as the fields `dynamics`, `drive` and `readout`.
+
+Let $A_C$ and $b_C$ be the derivatives of the coupling's rates with respect to its state and the drive, $\varphi_C$ the gradient of flow with respect to the coupling's state, and $A_B$ and $a_B$ the derivatives of the balloon's rates with respect to its state and flow, all evaluated at rest. By the chain rule, the composed system has
 
 $$
 A=\begin{pmatrix} A_C &0\\ a_B\varphi_C^{\mathsf T}&A_B\end{pmatrix},\qquad
 b=\begin{pmatrix} b_C\\0\end{pmatrix}.
 $$
 
-The zero block reflects that the balloon does not affect the coupling. The gradient of the readout is computed in the same way. It reaches the coupling's state through flow and oxygen metabolism, and the balloon's state through $v$ and $q$.
+The upper right block is zero because the balloon does not act on the coupling, and the lower block of $b$ is zero because the drive enters the balloon only through flow. The gradient $c$ follows from the chain rule in the same way. Its coupling block is $\varphi_C$ scaled by the readout's sensitivity to flow plus its sensitivity to oxygen metabolism times the balloon's metabolic slope, and its balloon block combines the readout's sensitivities to $v$ and $q$ with the gradients of those two observables in the balloon's state.
+
+`linearization` assumes valid parameters and does not check them. `linearize` checks them first and returns `InvalidParameters` when they fail.
 
 ```qvr
 import std.data as D
@@ -128,7 +136,9 @@ export module Compose(C : V.Coupling, B : V.Balloon, R : V.Readout)
 
 ## Tests
 
-The test assembles the flow-inducing coupling, the Windkessel balloon and the revised readout. Its linearization has no block from the balloon's state to the coupling's rates, the drive enters only the coupling, and the model rests at zero drive.
+The test assembles the flow-inducing coupling, the Windkessel balloon and the revised readout at one parameter setting. It checks (i) that the linearization has no block from the balloon's state to the coupling's rates; (ii) that the drive enters only the coupling's components; and (iii) that the rates at the resting state under zero drive sum to less than $10^{-12}$ in absolute value. The first two comparisons are exact.
+
+This test does not examine the lower left block or the readout gradient. The [classic vascular example](examples/classic_vascular.qvr.md) compares the flow and volume columns of $A$, and the sensitivity of the signal to $q$, with displaced evaluations of `rates` and `readout`.
 
 ```qvr
 module Assembled = Compose(Coupling.FlowInducing, Balloon.Windkessel, Readout.RevisedReadout)

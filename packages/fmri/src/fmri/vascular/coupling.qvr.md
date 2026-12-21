@@ -3,19 +3,27 @@ title: "Flow-inducing coupling"
 description: "Neural drive sets blood flow through a decaying vasodilatory signal opposed by feedback, with the system's derivatives at rest."
 ---
 
-Neural activity does not change blood flow instantly. In the model of [Friston et al. (2000)](https://doi.org/10.1006/nimg.2000.0630), it produces a vasodilatory signal $s$ that drives flow, decays, and is opposed by a feedback that restores flow to its resting level.
+How quickly does blood flow follow a change in neural activity, and how does it return to rest? In the model of [Friston, Mechelli, Turner and Price (2000)](https://doi.org/10.1006/nimg.2000.0630), activity does not act on flow directly. It produces a vasodilatory signal $s$ that drives flow, decays on its own, and is opposed by a feedback that restores flow to its resting level.
 
-With drive $u$ and normalized flow $f$,
+## The state equations
+
+Let $u$ be the neural drive and $f$ the blood flow relative to its resting value, so that $f = 1$ at rest. The signal and the flow follow
 
 $$
 \dot s=\epsilon u-\frac{s}{\tau_s}-\frac{f-1}{\tau_f},\qquad \dot f=s.
 $$
 
-The parameters are the efficacy $\epsilon$, the decay time $\tau_s$ (`signal_decay`), and the feedback constant $\tau_f$ (`feedback`). The system is a damped oscillator in $f$, so flow can fall below its resting level after a brief input. Under a constant drive, it settles at $f = 1 + \epsilon \tau_f u$.
+The parameters are the efficacy $\epsilon$ with which the drive raises the signal (`efficacy`), the time constant $\tau_s$ of the signal's decay (`signal_decay`), and the time constant $\tau_f$ of the feedback from flow (`feedback`). Since $\dot f = s$, the signal has units of inverse time. With time in seconds, $\tau_s$ is thus in seconds and $\tau_f$ in seconds squared.
 
-The rates are linear in the state and the drive, so the derivatives at rest, where $(s, f) = (0, 1)$, are the coefficients themselves:
+Eliminating $s$ gives the second-order equation $\ddot f + \dot f/\tau_s + (f - 1)/\tau_f = \epsilon u$, which is a damped oscillator in $f$. It oscillates when $\tau_f < 4\tau_s^2$, and in that case flow falls below its resting level after a brief input before it settles. Under a constant drive, flow settles at $f = 1 + \epsilon \tau_f u$ with $s = 0$.
+
+The rates are linear in the state and the drive, and so their derivatives at rest, where $(s, f) = (0, 1)$, are the coefficients themselves:
 
 $$A_C = \begin{pmatrix} -1/\tau_s & -1/\tau_f\\ 1 & 0 \end{pmatrix}, \qquad b_C = \begin{pmatrix} \epsilon\\ 0 \end{pmatrix}.$$
+
+## The module
+
+`FlowInducing` implements the [`Coupling`](interfaces.qvr.md) signature with the components `signal` and `flow`, in that order. `valid` requires all three parameters to be positive and finite. `physical` requires a finite signal and a positive, finite flow, since the [balloon](balloon.qvr.md) divides by flow. `rates` evaluates the equations above without checking its arguments, `inflow` returns the flow component, and `jacobian` returns $A_C$, $b_C$ and the gradient $(0, 1)$ of flow in the state.
 
 ```qvr
 import std.math as Math
@@ -50,7 +58,9 @@ export module FlowInducing : V.Coupling
 
 ## Tests
 
-The rates are linear, so they equal their linearization at rest for every state and drive, which the property checks exactly on drawn rational values. Under a constant drive $u$ the state $(0,\ 1 + \epsilon \tau_f u)$ is stationary.
+Since the rates are linear, they equal their linearization at rest for every state and drive. The property checks this identity with exact equality on 60 generated rational triples of signal, flow and drive at one parameter setting. A discrepancy of any size between a coefficient of `jacobian` and the corresponding coefficient of `rates` would thus fail it, though an error made identically in both would pass.
+
+The test checks the steady state without reference to `jacobian`. At the same parameters and a constant drive $u = 3$, the rates at the state $(0,\ 1 + \epsilon \tau_f u)$ are exactly zero.
 
 ```qvr
 define linear_rates(signal : Real, flow : Real, drive : Real) : Bool !{} =

@@ -3,26 +3,28 @@ title: "Signal readouts"
 description: "Classic and echo-time-dependent BOLD readouts of venous volume and deoxyhemoglobin, plus a perfusion signal for arterial spin labeling."
 ---
 
-The last step of a vascular model predicts the measured signal from the state of the veins. This module gives two versions of the blood oxygenation level dependent (BOLD) signal and a signal for perfusion imaging.
+Given the state of the veins, what signal does the scanner measure? This module gives three answers that implement the [`Readout`](interfaces.qvr.md) signature: two parameterizations of the blood oxygenation level dependent (BOLD) signal, which share one equation, and a signal for perfusion imaging.
 
 ## The BOLD signal
 
-Deoxyhemoglobin is paramagnetic and reduces the signal, both from the blood itself and from the surrounding tissue. The fractional change in the signal is modeled as ([Buxton et al., 1998](https://doi.org/10.1002/mrm.1910390602))
+Deoxyhemoglobin is paramagnetic and reduces the signal, both from the blood itself and from the surrounding tissue. Let $v$ and $q$ be venous volume and deoxyhemoglobin content relative to rest, and let $V_0$ be the resting venous volume fraction of the [baseline](interfaces.qvr.md). [Buxton, Wong and Frank (1998)](https://doi.org/10.1002/mrm.1910390602) model the fractional change in the signal as
 
 $$
 y=V_0\Big[k_1(1-q)+k_2\Big(1-\frac{q}{v}\Big)+k_3(1-v)\Big],
 $$
 
-where the terms represent tissue, blood, and the exchange of one for the other as the veins expand. At rest, $y = 0$, $\partial y/\partial v = V_0 (k_2 - k_3)$, and $\partial y/\partial q = -V_0 (k_1 + k_2)$.
+where the three terms represent, in order, the tissue outside the vessels, the blood inside them, and the exchange of one for the other as the veins expand. At rest, where $v = q = 1$, the signal is $y = 0$ and its derivatives are $\partial y/\partial v = V_0 (k_2 - k_3)$ and $\partial y/\partial q = -V_0 (k_1 + k_2)$.
 
-The two versions differ in the coefficients.
+The two BOLD modules differ only in the dimensionless coefficients $k_1$, $k_2$ and $k_3$, which the following table gives in terms of the resting extraction fraction $E_0$ and each module's parameters.
 
 | Module | $k_1$ | $k_2$ | $k_3$ |
 |---|---|---|---|
 | `ClassicReadout` | $7 E_0$ | $2$ | $2 E_0 - 0.2$ |
 | `RevisedReadout` | $4.3\, \vartheta_0 E_0 T_E$ | $\varepsilon r_0 E_0 T_E$ | $1 - \varepsilon$ |
 
-The classic coefficients, as used by [Friston et al. (2000)](https://doi.org/10.1006/nimg.2000.0630), hold for a field of 1.5 tesla and a particular echo time. Those of [Stephan et al. (2007)](https://doi.org/10.1016/j.neuroimage.2007.07.040) depend on the echo time $T_E$, the frequency offset $\vartheta_0$ at the surface of a fully deoxygenated vessel, the slope $r_0$ relating relaxation to oxygen extraction, and the ratio $\varepsilon$ of the signals from blood and tissue.
+The classic coefficients, as used by [Friston, Mechelli, Turner and Price (2000)](https://doi.org/10.1006/nimg.2000.0630), hold for a field of 1.5 tesla and a particular echo time, and `ClassicReadout` thus has no parameters of its own. Those of [Stephan, Weiskopf, Drysdale, Robinson and Friston (2007)](https://doi.org/10.1016/j.neuroimage.2007.07.040) depend on the echo time $T_E$ (`echo_time`), the frequency offset $\vartheta_0$ at the surface of a fully deoxygenated vessel (`frequency_offset`), the slope $r_0$ relating the relaxation rate of blood to oxygen extraction (`relaxation_slope`), and the ratio $\varepsilon$ of the signal from blood to the signal from tissue (`ratio`). Since the coefficients are dimensionless, an echo time in seconds requires $\vartheta_0$ and $r_0$ in inverse seconds.
+
+`valid` requires a valid baseline in both modules. `RevisedReadout` also requires $T_E$, $\vartheta_0$ and $r_0$ to be positive and finite and $\varepsilon$ to be nonnegative and finite. `value` evaluates the equation without checking the state, and so it assumes $v > 0$. `gradient` returns the two derivatives at rest, with zero for the derivatives in flow and oxygen metabolism, on which the BOLD equation does not depend directly.
 
 ```qvr
 import std.math as Math
@@ -67,7 +69,7 @@ export module RevisedReadout : V.Readout
 
 ## The perfusion signal
 
-Arterial spin labeling measures blood flow more directly. `Perfusion` returns $y = a\,(f - 1)$ for a scale $a$, so the signal does not depend on the state of the balloon.
+Arterial spin labeling measures blood flow more directly than the BOLD signal does. `Perfusion` returns $y = a\,(f - 1)$ for flow $f$ relative to rest and a scale $a$ (`scale`), so that the signal depends on the [coupling](coupling.qvr.md) alone and ignores the state of the balloon. `valid` requires a valid baseline and a finite scale, which may be zero or negative. The gradient is $a$ in flow and zero in the other three quantities.
 
 ```qvr
 export module Perfusion : V.Readout
@@ -87,7 +89,9 @@ export module Perfusion : V.Readout
 
 ## Example
 
-With $E_0 = 0.4$, $V_0 = 0.04$, $T_E = 0.04$, $\vartheta_0 = 40.3$, $r_0 = 25$, and $\varepsilon = 1$, the revised coefficients are $2.77264$, $0.4$, and $0$. The test checks that the signal at rest is zero and that raising $q$ by $0.01$ changes it by $-0.01\, V_0 (2.77264 + 0.4)$.
+With $E_0 = 0.4$, $V_0 = 0.04$, $T_E = 0.04$, $\vartheta_0 = 40.3$, $r_0 = 25$, and $\varepsilon = 1$, the revised coefficients are $k_1 = 2.77264$, $k_2 = 0.4$, and $k_3 = 0$. The slopes at rest are thus $V_0 (k_2 - k_3) = 0.016$ in $v$ and $-V_0 (k_1 + k_2)$ in $q$.
+
+The test checks that the signal at rest is exactly zero, that raising $q$ by $0.01$ at $v = 1$ changes it by $-0.01\, V_0 (2.77264 + 0.4)$, and that `gradient` returns the two slopes, each to within $10^{-14}$. The equation is linear in $q$ at fixed $v$, and so the displaced value tests `value` against the coefficients themselves and involves no approximation. The test covers `RevisedReadout` at this one setting. `ClassicReadout` is exercised by the [classic vascular example](../examples/classic_vascular.qvr.md), and no test in the package evaluates `Perfusion`.
 
 ```qvr
 define revised_example() : Bool !{} =
