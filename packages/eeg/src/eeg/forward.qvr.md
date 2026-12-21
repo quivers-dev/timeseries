@@ -152,6 +152,15 @@ define sphere_fixture() : Bool !{} =
 
 test "the insulating sphere gives the centered factor and the displaced axial contrast" [numbers=float64] =
     expect sphere_fixture()
+
+define tangential_fixture() : Bool !{} =
+    let potential <- sphere_dipole([0.0, 0.0, 0.5], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], 1.0, 1.0)
+    let h = sqrt(1.25)
+    let expected = 2.0 / (h * h * h) + (1.0 + 1.0 / h) / (1.0 + h)
+    return abs(potential * 12.566370614359172 - expected) < 1e-12
+
+test "a tangential dipole gets the boundary correction perpendicular to its position" [numbers=float64] =
+    expect tangential_fixture()
 ```
 
 ## References

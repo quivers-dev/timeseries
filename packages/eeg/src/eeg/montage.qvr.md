@@ -118,6 +118,23 @@ test "spherical interpolation recovers the measured values and a missing locatio
 
 test "the Laplacian follows the harmonic eigenvalue and removes any constant reference" [numbers=float64] =
     expect laplacian_example()
+
+define higher_degree_example() : Bool !{} =
+    let electrodes = [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]]
+    let targets = [[0.0, 0.0, -1.0], [1.0, 1.0, 1.0], [0.0, 0.0, 2.0]]
+    let w <- interpolate[4, 3, 4](electrodes, targets, 2.0, 0.0)
+    let y = matmul([[1.0, 2.0, 3.0, 4.0]], w)
+    return sum(sum(abs(y - [[3.7081581160639194, 1.6064943966034493, 1.0]]))) < 1e-12
+
+define kernel_value() : Real !{} =
+    let value <- spline_kernel[3](1.0, 1.0)
+    return value
+
+test "the kernel weights each degree by its order and normalization" [numbers=float64] =
+    expect kernel_value() == (3.0 / 2.0 + 5.0 / 6.0) / 12.566370614359172 within 1e-12
+
+test "interpolation through four electrodes weights three degrees" [numbers=float64] =
+    expect higher_degree_example()
 ```
 
 ## References
