@@ -7,7 +7,7 @@ A recording is rarely modeled as it was acquired. It is referenced, projected, o
 
 ## Transforming a measurement model
 
-Let a linear step map $C$ channels to $K$ channels by $P \in \mathbb{R}^{C \times K}$. If $Y = JG + E$, where the rows of $E$ have covariance $\Sigma$, then $YP = J(GP) + EP$, and the rows of $EP$ have covariance $P^{\mathsf T} \Sigma P$. The step thus acts on all three arrays,
+Let a linear step map $C$ channels to $K$ channels by $P \in \mathbb{R}^{C \times K}$. If $Y = JG + E$, where $G$ is the lead field in channel coordinates and the rows of $E$ have covariance $\Sigma$, then $YP = J(GP) + EP$, and the rows of $EP$ have covariance $P^{\mathsf T} \Sigma P$. The step thus acts on all three arrays,
 
 $$(Y,\ G,\ \Sigma) \mapsto (YP,\ GP,\ P^{\mathsf T} \Sigma P).$$
 
@@ -15,9 +15,11 @@ $$(Y,\ G,\ \Sigma) \mapsto (YP,\ GP,\ P^{\mathsf T} \Sigma P).$$
 
 ## Recording what was done
 
-The recording and the geometry often come from different files, so a program cannot assume that the same steps were applied to both. Each thus carries a history of its steps, with the latest first. A `Stage` identifies a step by a name and by a digest of the map that was used. Two steps called "average" that were computed from different sets of electrodes have different digests.
+The recording and the geometry often come from different files, so a program cannot assume that the same steps were applied to both. Each thus has a history of its steps, with the latest first. A `Stage` identifies a step by a name and by a digest of the map that was used, so that two steps called "average" that were computed from different sets of electrodes have different digests. The caller supplies both strings, and the module does not compute the digest from the operator or check it against the operator.
 
-`pair` returns the recording and geometry together if their histories agree and `MismatchedHistory` otherwise, and `apply` makes the same check before it transforms them. Two histories agree when they have the same length and the same name and digest at each position. `pair` decides this with the structural equality that [`std.data`](https://quivers.dev/reference/stdlib/data/) derives for lists, given the comparison of two stages. `MissingStageIdentity` reports a step without a name or a digest.
+A `Recording` holds the data $Y$ and a history, and a `Geometry` holds the lead field $G$, the covariance $\Sigma$ and a history. A `Measurement` is a pair of the two whose histories have been found to agree. Two histories agree when they have the same length and the same name and digest at each position. `pair` decides this with the structural equality that [`std.data`](https://quivers.dev/reference/stdlib/data/) derives for lists, given the comparison of two stages.
+
+`pair` returns the recording and the geometry together if their histories agree, and the error `MismatchedHistory` otherwise. `apply` first returns `MissingStageIdentity` if the name or the digest of the new stage is the empty string. It then makes the same check as `pair`, and on success returns the three transformed arrays, with the new stage added at the front of both histories. The type checker establishes that the operator maps the channel axis of the recording and of the geometry to one new axis. It does not establish that the operator is the map that the stage identifies.
 
 ```qvr
 import std.data as D
@@ -66,7 +68,7 @@ export define apply[Time : Nat, Source : Nat, Raw : Nat, Channel : Nat](
 
 ## Example
 
-The difference of two channels takes the recording $(3, 5)$ to $-2$ and the lead field $(1, 2)$ to $-1$. With noise variances 2 and 5 and covariance 1, the variance of the difference is $2 + 5 - 2 = 5$. The test also checks that a step with the same name and another digest is refused.
+The difference of two channels takes the recording $(3, 5)$ to $-2$ and the lead field $(1, 2)$ to $-1$. With noise variances 2 and 5 and covariance 1, the variance of the difference is $2 + 5 - 2 \cdot 1 = 5$. The test checks these three values exactly, and it also checks that `pair` refuses a geometry whose single stage has the same name and another digest. No test exercises the `MissingStageIdentity` error.
 
 ```qvr
 define together() : Bool !{} =
@@ -90,7 +92,9 @@ test "one linear stage moves all sensor arrays and mixed histories are refused" 
     expect together()
 ```
 
-A history that extends another by one stage does not agree with it, though the stages they share are identical. Two stages applied in turn act as one stage whose operator is their product, $(YP)Q = Y(PQ)$ and $Q^{\mathsf T} P^{\mathsf T} \Sigma P Q = (PQ)^{\mathsf T} \Sigma (PQ)$. The property checks this identity in floating point on drawn arrays.
+A history that extends another by one stage does not agree with it, though the stages they share are identical. The first test below checks that case and its converse, in which the two histories are equal.
+
+Two stages applied in turn act as one stage whose operator is their product, since $(YP)Q = Y(PQ)$ and $Q^{\mathsf T} P^{\mathsf T} \Sigma P Q = (PQ)^{\mathsf T} \Sigma (PQ)$. The property checks this identity in floating point on 50 drawn arrays. It allows a difference of $10^{-12}$ relative to a bound on the magnitude of the result, which admits rounding and would not admit a missing or misplaced factor on arrays of ordinary size.
 
 ```qvr
 define prefix_refused() : Bool !{} =

@@ -3,29 +3,35 @@ title: "Phase consistency"
 description: "Phase locking value, pairwise phase consistency, and the phase lag index with its weighted form, computed across epochs."
 ---
 
-Two brain signals are said to be phase-synchronized if the difference between their phases is consistent across repetitions of an event. This module computes four measures of that consistency. They differ in how they treat the number of epochs and in how they treat signals that share a source.
+Two brain signals are said to be phase-synchronized if the difference between their phases is consistent across repetitions of an event. This module computes four measures of that consistency for one pair of signals at one frequency. They differ in how they treat the number of epochs and in how they treat signals that share a source.
 
-Let $\theta_j$ be the phase difference in epoch $j$, for $j = 1, \ldots, n$, and let $u_j = e^{i\theta_j}$.
+Let $\theta_j$ be the phase difference in epoch $j$, in radians, for $j = 1, \ldots, n$, and let $u_j = e^{i\theta_j}$. The module does not estimate phases or cross-spectra. The caller supplies them.
 
 ## Consistency of phase differences
 
-The phase locking value ([Lachaux et al., 1999](https://doi.org/10.1002/%28SICI%291097-0193%281999%298:4%3C194::AID-HBM4%3E3.0.CO;2-C)) is the length of the mean of these unit vectors,
+The phase locking value (PLV; [Lachaux et al., 1999](https://doi.org/10.1002/%28SICI%291097-0193%281999%298:4%3C194::AID-HBM4%3E3.0.CO;2-C)) is the length of the mean of these unit vectors,
 
 $$\mathrm{PLV} = \Big| \frac{1}{n} \sum_j u_j \Big|.$$
 
-It is one when every difference is the same, but it is biased upward for small $n$. With a single epoch it is always one. The pairwise phase consistency ([Vinck et al., 2010](https://doi.org/10.1016/j.neuroimage.2010.01.073)) removes the bias by averaging the cosine of the angle between the vectors of each pair of distinct epochs,
+It is one when every difference is the same, but it is biased upward for small $n$, and with a single epoch it is always one. The pairwise phase consistency (PPC; [Vinck et al., 2010](https://doi.org/10.1016/j.neuroimage.2010.01.073)) removes the bias by averaging the cosine of the angle between the vectors of each pair of distinct epochs,
 
 $$\mathrm{PPC} = \frac{1}{n(n-1)} \sum_{j \neq k} \operatorname{Re}\, u_j \overline{u_k} = \frac{n\,\mathrm{PLV}^2 - 1}{n - 1}.$$
 
-The second form follows from $\sum_{j \neq k} u_j \overline{u_k} = |\sum_j u_j|^2 - n$ and takes time linear in $n$. The expectation of PPC is the square of the PLV in the population, and its value in a sample can be negative. It requires at least two epochs.
+The second form follows from $\sum_{j \neq k} u_j \overline{u_k} = |\sum_j u_j|^2 - n$ and takes time linear in $n$. The expectation of PPC is the square of the PLV in the population, and its value in a sample can be negative.
 
 ## Lagged synchronization
 
-Two sensors that record the same source have a phase difference of zero or $\pi$, since an electric or magnetic field reaches both at once. Measures that ignore such differences are thus less sensitive to the mixing of sources. Let $y_j$ be the imaginary part of the cross-spectrum in epoch $j$, which is zero when the phase difference is zero or $\pi$. The phase lag index ([Stam et al., 2007](https://doi.org/10.1002/hbm.20346)) uses its sign, and the weighted phase lag index ([Vinck et al., 2011](https://doi.org/10.1016/j.neuroimage.2011.01.055)) also uses its magnitude,
+Two sensors that record the same source have a phase difference of zero or $\pi$, since an electric or magnetic field reaches both at once. Measures that ignore such differences are thus less sensitive to the mixing of sources. Let $y_j$ be the imaginary part of the cross-spectrum in epoch $j$, which is zero when the phase difference is zero or $\pi$. The phase lag index (PLI; [Stam et al., 2007](https://doi.org/10.1002/hbm.20346)) uses its sign, and the weighted phase lag index (wPLI; [Vinck et al., 2011](https://doi.org/10.1016/j.neuroimage.2011.01.055)) also uses its magnitude,
 
 $$\mathrm{PLI} = \Big| \frac{1}{n} \sum_j \operatorname{sign} y_j \Big|, \qquad \mathrm{wPLI} = \frac{\big| \sum_j y_j \big|}{\sum_j |y_j|}.$$
 
-With the weights, an epoch whose phase difference is near zero, and whose sign is thus easily changed by noise, contributes little. The wPLI is undefined when every $y_j$ is zero.
+With the weights, an epoch whose phase difference is near zero, and whose sign is thus easily changed by noise, contributes little.
+
+## The four functions
+
+`plv` and `ppc` take the $n$ phase differences $\theta_j$, and `pli` and `wpli` take the $n$ imaginary parts $y_j$. Each returns one real number. `plv`, `pli` and `wpli` return values in $[0, 1]$, and `ppc` returns a value in $[-1/(n-1), 1]$.
+
+None of the functions checks its input, so the conditions under which a measure is defined are the caller's to ensure. `ppc` requires at least two epochs, since it divides by $n(n-1)$. `wpli` is undefined when every $y_j$ is zero, since it divides by $\sum_j |y_j|$. The other two require at least one epoch.
 
 ```qvr
 export define plv[Epoch : Nat](phase : Real[Fin Epoch]) : Real !{} =
@@ -48,7 +54,9 @@ export define wpli[Epoch : Nat](imaginary : Real[Fin Epoch]) : Real !{} =
 
 ## Example
 
-The phase differences $0$ and $\pi/2$ have PLV $\sqrt{2}/2$ and PPC $0$, since the two vectors are orthogonal. Imaginary parts $(1, -1, 2)$ have PLI $1/3$ and wPLI $2/4$.
+The phase differences $0$ and $\pi/2$ have PLV $\sqrt{2}/2$ and PPC $0$, since the two vectors are orthogonal. Imaginary parts $(1, -1, 2)$ have PLI $1/3$ and wPLI $2/4$. The test compares the first three values to within $10^{-12}$ and the wPLI exactly.
+
+These fixtures would detect a missing normalizer or a missing absolute value in each measure. With two epochs, though, the PPC is the cosine of the single difference, so the test does not exercise the pairwise sum for larger $n$.
 
 ```qvr
 define phase_fixture() : Bool !{} =

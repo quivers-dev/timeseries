@@ -3,13 +3,17 @@ title: "Electrophysiology"
 description: "The linear measurement model shared by electric and magnetic brain recordings: forward projection, noise scoring, and joint preprocessing."
 ---
 
-Electric and magnetic recordings of the brain share a linear measurement model. Currents at a set of sources give rise to a signal at each sensor, the instrument combines the sensors into channels, and noise is added. Let $J$ hold the currents, with a row for each time and a column for each source. The recording $Y$, with a row for each time and a column for each channel, is
+What does a likelihood for an electric or a magnetic recording of the brain need, apart from the physics of the particular instrument? Electroencephalography (EEG) and magnetoencephalography (MEG) share a linear measurement model, in which currents at a set of sources give rise to a signal at each sensor, the instrument combines the sensors into channels, and noise is added. This module collects the three parts of that model that do not depend on the instrument.
+
+Let $J$ hold the currents, with a row for each time and a column for each source. The recording $Y$, with a row for each time and a column for each channel, is
 
 $$Y = J F R + E,$$
 
-where $F$ is the lead field, $R$ the map from sensors to channels, and $E$ the noise.
+where $F$ is the lead field, with a row for each source and a column for each sensor, $R$ is the map from sensors to channels, and $E$ is the noise.
 
-This module re-exports the three parts of the model that a likelihood needs: [`forward`](electrophysiology/forward.qvr.md) computes $JFR$, [`noise`](electrophysiology/noise.qvr.md) scores a recording against it, and [`preprocess`](electrophysiology/preprocess.qvr.md) applies one linear transformation to the recording, the lead field, and the noise covariance together. The modules for source estimation and connectivity are imported separately. The lead fields themselves come from [`eeg`](https://github.com/quivers-dev/timeseries/blob/main/packages/eeg/src/eeg/forward.qvr.md) and [`meg`](https://github.com/quivers-dev/timeseries/blob/main/packages/meg/src/meg/forward.qvr.md).
+The root re-exports the modules that define these parts. [`forward`](electrophysiology/forward.qvr.md) computes $JFR$, [`noise`](electrophysiology/noise.qvr.md) scores a recording against that prediction, and [`preprocess`](electrophysiology/preprocess.qvr.md) applies one linear transformation to the recording, the lead field, and the noise covariance together. Each of those pages gives the contracts of the declarations it defines, and the root adds no declaration of its own.
+
+The modules for source estimation ([`inverse`](electrophysiology/inverse.qvr.md) and [`beamformer`](electrophysiology/beamformer.qvr.md)), for phase synchronization ([`connectivity`](electrophysiology/connectivity.qvr.md)), and for coordinate frames ([`frames`](electrophysiology/frames.qvr.md)) are imported separately. The package does not compute a lead field. Lead fields come from [`eeg`](https://github.com/quivers-dev/timeseries/blob/main/packages/eeg/src/eeg/forward.qvr.md) and [`meg`](https://github.com/quivers-dev/timeseries/blob/main/packages/meg/src/meg/forward.qvr.md).
 
 ```qvr
 export import electrophysiology.forward
@@ -18,6 +22,8 @@ export import electrophysiology.preprocess
 ```
 
 ## Package references
+
+The submodules cite the following works. Each entry is followed by the module that uses it.
 
 - Gross, J., Kujala, J., Hämäläinen, M., Timmermann, L., Schnitzler, A., & Salmelin, R. (2001). Dynamic imaging of coherent sources: Studying neural interactions in the human brain. *Proceedings of the National Academy of Sciences*, 98(2), 694–699. [doi:10.1073/pnas.98.2.694](https://doi.org/10.1073/pnas.98.2.694)
   Cited in [`electrophysiology.beamformer`](electrophysiology/beamformer.qvr.md).

@@ -3,15 +3,17 @@ title: "Forward operators"
 description: "Predicts a recording from source currents through a lead field and a sensor-to-channel map, and composes successive sensor maps."
 ---
 
-The forward problem is to predict a recording from the currents that cause it. Maxwell's equations are linear in the currents, and at the frequencies of brain activity the field follows them without delay. The prediction at each time is thus a matrix product.
+The forward problem is to predict a recording from the currents that cause it. Maxwell's equations are linear in the currents, and at the frequencies of brain activity the field follows the currents without delay, which is the quasi-static approximation. The prediction at each time is thus a matrix product.
 
-Let $J \in \mathbb{R}^{T \times S}$ give the current at each of $S$ sources over time, and let the lead field $F \in \mathbb{R}^{S \times N}$ give the response of each of $N$ raw sensors to a unit current at each source. The instrument or the analyst then combines the sensors into $C$ channels by a map $R \in \mathbb{R}^{N \times C}$. The predicted recording is
+Let $J \in \mathbb{R}^{T \times S}$ give the current at each of $S$ sources over $T$ times, and let the lead field $F \in \mathbb{R}^{S \times N}$ give the response of each of $N$ raw sensors to a unit current at each source. The instrument or the analyst then combines the sensors into $C$ channels by a map $R \in \mathbb{R}^{N \times C}$. The predicted recording is
 
 $$\widehat{Y} = J F R.$$
 
-Time indexes rows throughout, so maps on sensors act on the right and compose from left to right: applying $R_1$ and then $R_2$ is applying $R_1 R_2$, which `compose` computes.
+Time indexes rows throughout, so maps on sensors act on the right and compose from left to right. That is, applying $R_1$ and then $R_2$ is applying $R_1 R_2$.
 
-A `Field` stores $F$ and $R$ separately, since the number of channels can differ from the number of sensors. A bipolar montage has fewer channels than electrodes, and a gradiometer combines several coils into one channel. `project` computes $JFR$, and `raw_project` computes $JF$.
+A `Field` stores $F$ and $R$ separately, since the number of channels can differ from the number of sensors. For instance, a bipolar montage has fewer channels than electrodes, and a gradiometer combines several coils into one channel.
+
+The three functions are pure matrix products and have no failure case. `compose` returns $R_1 R_2$, `project` returns $JFR$ for a `Field`, and `raw_project` returns $JF$ for a bare lead field. The type checker establishes that the dimensions agree: the columns of $J$ match the rows of $F$, the columns of $F$ match the rows of $R$, and the intermediate axis of two composed maps is shared. It does not check that the entries are finite or that the arrays are expressed in compatible units, which remain the caller's responsibility.
 
 ```qvr
 export family Field[Source : Nat, Raw : Nat, Channel : Nat] : Type
@@ -38,7 +40,7 @@ export define raw_project[Time : Nat, Source : Nat, Channel : Nat](
 
 ## Examples
 
-With the identity as the lead field, currents $(3, 5)$ give raw values $(3, 5)$, and the average reference over the two channels gives $(-1, 1)$. The second test composes a map from two sensors to three values with a map from three values to one, and compares the result with the value computed by hand, $-6$.
+The first test takes the identity as the lead field, so currents $(3, 5)$ give raw values $(3, 5)$, and the average reference over the two channels gives $(-1, 1)$. The second composes a map from two sensors to three values with a map from three values to one, and compares the projection through the composed map with the value computed by hand, $-6$. Both comparisons are exact, since every intermediate value is a small integer or a half.
 
 ```qvr
 define reference_example() : Bool !{} =
@@ -63,7 +65,7 @@ test "successive sensor maps compose on their intermediate axis" [numbers=float6
     expect composition_example()
 ```
 
-Projecting through a composed map equals projecting through the first map and then applying the second, $J F (R_1 R_2) = (J F R_1) R_2$. The property checks this exactly on drawn rational arrays.
+Projecting through a composed map equals projecting through the first map and then applying the second, $J F (R_1 R_2) = (J F R_1) R_2$, by the associativity of the matrix product. The property below checks this identity with exact arithmetic on 50 drawn arrays of the stated shapes. It thus supports the identity for those shapes and that generator, and the general statement rests on associativity.
 
 ```qvr
 define composed_projection(

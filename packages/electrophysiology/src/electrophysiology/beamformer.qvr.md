@@ -7,13 +7,17 @@ A beamformer estimates the activity at one location by a weighted sum of the cha
 
 ## Minimum-variance weights
 
-Let $l$ be the lead field of the location, for a fixed orientation, and $C$ the covariance of the channels. The linearly constrained minimum variance (LCMV) beamformer of [Van Veen et al. (1997)](https://doi.org/10.1109/10.623056) has the weights
+Let $l$ be the lead field of the location for a fixed orientation, with one entry for each channel, and let $C$ be the covariance of the channels. The linearly constrained minimum variance (LCMV) beamformer of [Van Veen et al. (1997)](https://doi.org/10.1109/10.623056) has the weights
 
 $$w = \operatorname*{arg\,min}_{w^{\mathsf T} l = 1} w^{\mathsf T} C w = \frac{C^{-1} l}{l^{\mathsf T} C^{-1} l}.$$
 
-The constraint gives activity at the location unit gain, so any reduction in the variance of the output comes from other sources and noise. The variance that remains, $w^{\mathsf T} C w = 1/(l^{\mathsf T} C^{-1} l)$, is the estimate of power at the location. The estimate is unreliable when sources at two locations are strongly correlated, since the weights can then use one to cancel the other.
+The constraint gives activity at the location unit gain, so any reduction in the variance of the output comes from other sources and noise. The variance that remains, $w^{\mathsf T} C w = 1/(l^{\mathsf T} C^{-1} l)$, is the estimate of power at the location. This estimate is unreliable when sources at two locations are strongly correlated, since the weights can then use one to cancel the other.
 
-`dics` applies the same construction in the frequency domain, as in the dynamic imaging of coherent sources of [Gross et al. (2001)](https://doi.org/10.1073/pnas.98.2.694). There $C$ is the Hermitian cross-spectral matrix of the channels at a frequency, and conjugate transposes replace the transposes.
+Van Veen et al. state the filter for a lead field with a column for each of three orientations. `lcmv` computes the case of a single column, so a caller with a free orientation chooses the orientation before calling it.
+
+`dics` applies the same construction in the frequency domain, as in the dynamic imaging of coherent sources (DICS) of [Gross et al. (2001)](https://doi.org/10.1073/pnas.98.2.694). There $C$ is the Hermitian cross-spectral matrix of the channels at a frequency, and conjugate transposes replace the transposes, so the weights are $C^{-1} l / (l^{\mathsf H} C^{-1} l)$ and satisfy $w^{\mathsf H} l = 1$.
+
+Both functions take the lead field and the matrix $C$ and return the weights, with one entry for each channel. The type checker establishes the shapes and nothing else. Neither function checks that $C$ is symmetric or Hermitian and positive definite, that it is invertible, or that $l$ is nonzero. A covariance estimated from fewer samples than channels, or from referenced or projected data, is singular, and the linear solve then fails. Neither function adds a regularization term, so add one to $C$ before the call if it is wanted.
 
 ```qvr
 export define lcmv[Channel : Nat](
@@ -31,7 +35,9 @@ export define dics[Channel : Nat](
 
 ## Example
 
-For $l = (1, 1)$ and $C = \operatorname{diag}(1, 3)$, the weights are $(3/4, 1/4)$, in inverse proportion to the variances of the channels. The variance of the output is $3/4$, less than that of either channel.
+For $l = (1, 1)$ and $C = \operatorname{diag}(1, 3)$, the weights are $(3/4, 1/4)$, in inverse proportion to the variances of the channels. The variance of the output is $9/16 + 3/16 = 3/4$, less than that of either channel. The test compares the weights, their sum (the gain $w^{\mathsf T} l$), and the output variance with these values to within $10^{-12}$.
+
+The test covers `lcmv` with a diagonal covariance. It does not exercise an off-diagonal covariance, and the package has no test of `dics`.
 
 ```qvr
 define beam_fixture() : Bool !{} =
