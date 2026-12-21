@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.0
+## Unreleased
+
+### Added
 
 - Define nominal clock domains, run identifiers, and ordinal ticks in
   `clocks`.

@@ -8,6 +8,15 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. In a local project, set the `clocks` dependency to the path of this package before running `qvr lock`, and then import `clocks` in a QVR module. The [first worked example](src/clocks/examples/finite_coordinates.qvr.md) is a short module with a runnable test, which shows the import and one call.
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add clocks
+```
+
 ## Interface
 
 The package has three principal abstractions. A `Clock` is a metric or an ordinal time base tied to one run. A `ClockMap` is a strictly increasing affine or piecewise affine map between two metric clocks in one run. A `Grid` and a `Placement` assign times on a metric clock to sample indices and to ordinal ticks, respectively.
@@ -23,15 +32,6 @@ The client chooses the clock domains, the tolerance on drift that a map must mee
 | [`clocks.composition`](src/clocks/composition.qvr.md) | `compose`, `agree` | composition of maps, with the composite's knots $\{x_i\} \cup \{f^{-1}(x'_j)\}$; agreement at given readings |
 | [`clocks.grids`](src/clocks/grids.qvr.md) | `Rate`, `Grid`, `Placement`, `grid`, `times`, `channel_times`, `nearest`, `ratio`, `subgrid`, `placement`, `placed`, `cumulative` | rational-rate grids $t_i = t_0 + iq/p$; order-preserving placements of ordinal ticks held as columns of ticks and times |
 | [`clocks.sync`](src/clocks/sync.qvr.md) | `Fit`, `least_squares`, `repeated_median`, `fitted`, `from_offsets`, `from_drift`, `segmentwise` | least-squares and repeated-median fits to matched readings; maps from recorded offsets and drift |
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add clocks
-```
 
 ### Related packages
 
@@ -55,4 +55,4 @@ The manifest gives version 0.1.0 and requires Quivers 0.91 or later. See the [ch
 
 ## License
 
-The package is distributed under the MIT License. The [license file](LICENSE) names Julian Grove and Aaron Steven White as the copyright holders.
+The package is distributed under the MIT License. The [license file](LICENSE) names Aaron Steven White as the copyright holder.
