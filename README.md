@@ -1,14 +1,18 @@
 # Time Series
 
-Experiments on the mind and brain measure events, signals, and responses that unfold in time, often on several clocks at once: a stimulus has one, the scanner another, and the participant's responses a third. This workspace provides [QVR](https://quivers.dev/reference/qvr/) packages for models that relate them. Each can be installed separately.
+Experiments on the mind and brain measure events, signals and responses that unfold in time, often on several clocks at once: a stimulus has one, the scanner another, and the participant's responses a third. This workspace provides [QVR](https://quivers.dev/reference/qvr/) packages for models that relate them, and each package can be installed separately.
 
-The packages are [literate programs](https://quivers.dev/reference/qvr/literate-modules/). Each module states its definitions mathematically, gives the source of each, and includes examples that `qvr test` checks.
+The packages are [literate programs](https://quivers.dev/reference/qvr/literate-modules/). Each module states its definitions mathematically, cites the source of each, and includes tests that `qvr test` runs.
 
 ## Getting started
 
-Use Python 3.14 and Quivers 0.92.0 with its `layers` extra. In this checkout, `qvr ci layout` lists the members. The [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md) gives the expected result of its calculation.
+The collection is a suite for modeling timed behavioral and neural measurements. It covers calibrated clocks, streams of events, intervals and samples, response kernels, selected noise and serial models, laws for choices and durations, selected measurement models for EEG, MEG and fMRI, and summaries over participants. It does not provide forecasting, model diagnostics, seasonal or multivariate model families, fitting tools, the reading of instrument file formats, or preprocessing pipelines.
+
+Use Python 3.14 and Quivers 0.92.0 with its `layers` extra. In a checkout, run `qvr ci layout` at the workspace root to list the members, and run `qvr ci source --member duration_support` to build and test the linked client [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md). The expected result is that the client's one test passes, with zero accepted as a clock coordinate and refused as a duration.
 
 ## Packages
+
+The table lists the members in dependency order, each with its purpose and the siblings on which it depends directly. `timecourse` has an optional integration, in that its modules `timecourse.layers` and `timecourse.sessions` read [Layers](https://layers.pub) records through the `layers` extra of Quivers.
 
 | Member | Purpose | Direct siblings |
 | --- | --- | --- |
@@ -27,13 +31,17 @@ Use Python 3.14 and Quivers 0.92.0 with its `layers` extra. In this checkout, `q
 
 ## Examples
 
-- [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md) uses `examples/duration_support`. Run `qvr ci source --member duration_support` to check the client.
+- [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md) asks whether a number that a clock can read is also a valid duration. It uses `chronometry` and `clocks` from `examples/duration_support`, and `qvr ci source --member duration_support` runs it.
 
 ## Development
 
-Run `qvr ci layout` at the workspace root and `qvr ci source --member MEMBER` for each member and registered application. The source check stages sibling dependencies by path and runs the literate examples. Reusable libraries resolve their dependencies afresh.
+The members are in `packages/` and the external client is in `examples/`. `qvr-workspace.toml` lists the members in dependency order, and `.github/qvr-ci.toml` registers the client and names the two systems, Linux and macOS, on which the checks run.
+
+Run `qvr ci layout` at the workspace root to check the layout, and `qvr ci source --member MEMBER` for each member and for the registered client. The source check stages sibling dependencies by path and runs the literate tests. Reusable libraries resolve their dependencies afresh, and so `qvr.lock` is not tracked. `observation` also has a host-side check in `packages/observation/checks`, which its README describes.
 
 ### Packages
+
+The four tables below group the members by what they model.
 
 #### Time and signals
 
@@ -71,47 +79,32 @@ The [Process models](https://github.com/aaronstevenwhite/process-models) workspa
 
 ### Use a package
 
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` with the name of a package from the directory containing your project's `qvr.toml`.
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` with the name of a package from the directory that contains the project's `qvr.toml`. The commands below add `fmri`.
 
 ```sh
 python -m pip install 'quivers[layers]>=0.90'
 qvr add fmri
 ```
 
-The [release guide](README.md) describes how versions are checked and published.
-
-[MIT license](LICENSE)
+[Releases](#releases) describes how versions are checked and published.
 
 ## Releases
 
-A workspace release records its Git commit and the selected version of each
-member. Set member versions in their `qvr.toml` files and the workspace
-version in `.github/qvr-ci.toml`.
+The versioning unit is the member. A workspace release records its Git commit and the selected version of each member. Set member versions in their `qvr.toml` files and the workspace version in `.github/qvr-ci.toml`, which gives 0.1.0 for the initial release. No lockfile is part of a release, since members resolve their dependencies afresh.
 
 ### What needs to be available first?
 
-The workspace must be in the public `quivers-dev/timeseries` repository that
-`.github/qvr-ci.toml` names, since consumers fetch member sources at the
-published Git commit. The Quivers version that the setup action pins must be
-available on PyPI.
+The workspace must be in the public `quivers-dev/timeseries` repository that `.github/qvr-ci.toml` names, since consumers fetch member sources at the published Git commit. The Quivers version that the setup action pins must be available on PyPI.
 
 ### What runs before a release?
 
-On pull requests and pushes to `main`, the layout job checks the member
-manifests. The source job builds each member against its path-linked
-siblings and runs its literate checks on Linux and macOS. The setup action
-names the released Quivers version.
+On pull requests and pushes to `main`, the layout job checks the member manifests. The source job builds each member against its path-linked siblings and runs its literate checks on Linux and macOS. The setup action names the released Quivers version.
 
 ### What happens when I publish a GitHub release?
 
-1. Set each changed member's version and changelog, raise dependency
-   minimums where required, and set the workspace version in
-   `.github/qvr-ci.toml`.
-2. Merge to `main` and wait for the layout job and every member's source job
-   to pass on the merge commit.
-3. Tag that commit `vMAJOR.MINOR.PATCH` and publish a stable GitHub
-   release. For the initial release, save the notes as `release-notes.md`
-   and use these commands.
+1. Set each changed member's version and changelog, raise dependency minimums where required, and set the workspace version in `.github/qvr-ci.toml`.
+2. Merge to `main` and wait for the layout job and every member's source job to pass on the merge commit.
+3. Tag that commit `vMAJOR.MINOR.PATCH` and publish a stable GitHub release. For the initial release, save the notes as `release-notes.md` and use these commands.
 
    ```sh
    git tag -a v0.1.0 -m "timeseries 0.1.0"
@@ -119,27 +112,18 @@ names the released Quivers version.
    gh release create v0.1.0 --verify-tag --title "timeseries 0.1.0" --notes-file release-notes.md
    ```
 
-4. The verified-tag job writes a publication plan, and the publisher then
-   writes the member records before the workspace record. Publication starts
-   without an approval step, so publish the GitHub release only when the
-   members are ready.
-5. The public verification job installs the published workspace and its
-   members in a fresh consumer.
+4. The verified-tag job writes a publication plan, and the publisher then writes the member records before the workspace record. Publication starts without an approval step, so publish the GitHub release only when the members are ready.
+5. The public verification job installs the published workspace and its members in a fresh consumer.
 
-A publication resumed after an interruption reuses records that already
-match the plan's source and versions.
+A publication resumed after an interruption reuses records that already match the plan's source and versions.
 
 ### Which credential does GitHub need?
 
-Set `QVR_ATPROTO_APP_PASSWORD` as a secret in the `package-index`
-environment using a dedicated app password for `quivers.dev`. Configure the
-environment to permit only version tags.
-Only the publishing step receives the password. The Quivers reference explains
-[package publication and grants](https://quivers.dev/reference/qvr/packages/#publish-and-grant-a-name).
+Set `QVR_ATPROTO_APP_PASSWORD` as a secret in the `package-index` environment using a dedicated app password for `quivers.dev`. Configure the environment to permit only version tags. Only the publishing step receives the password. The Quivers reference explains [package publication and grants](https://quivers.dev/reference/qvr/packages/#publish-and-grant-a-name).
 
 ### How do I record where the packages come from?
 
-[Provenance claims](https://quivers.dev/reference/qvr/packages/#splits-and-merges) record which published packages the members come from. They name published releases, so write them after the release is verified. `derive` drafts a claim and lists the symbols that it cannot pair, and those must be paired or dropped by hand before the claim is published.
+[Provenance claims](https://quivers.dev/reference/qvr/packages/#splits-and-merges) record which published packages the members come from. They name published releases, so write them after the release is verified. `derive` drafts a claim and lists the symbols that it cannot pair, and those must be paired or dropped by hand before the claim is published. The two commands below draft the claims for the members that come from `response_models` and for `clocks`, which comes from `timecourse`.
 
 ```sh
 qvr provenance derive --from @aaronstevenwhite.io/response_models@0.1.0 \
@@ -153,7 +137,7 @@ qvr provenance derive --from @aaronstevenwhite.io/timecourse@0.1.0 \
 
 Publish each completed draft with `qvr provenance publish FILE`. The account that published the sources then runs the `qvr provenance endorse` command that `publish` prints.
 
-The workspace claim rests on these two claims and on the succession of `timecourse`. Pass the URI of each with `--witness`, and name each member that has no source with `--new`. Check the result with `--dry-run` before writing it.
+The workspace claim rests on these two claims and on the succession of `timecourse`. Pass the URI of each with `--witness`, and name each member that has no source with `--new`. Check the result with `--dry-run` before writing it, as in the command below.
 
 ```sh
 qvr provenance workspace --kind factored --from @aaronstevenwhite.io/parser_linking@0.1.0 \
@@ -164,4 +148,4 @@ See the [workspace changelog](CHANGELOG.md) for changes shared by its members.
 
 ## License
 
-[Workspace license](LICENSE). Member READMEs identify their applicable licenses.
+The workspace is distributed under the MIT License. The [license file](LICENSE) names Julian Grove and Aaron Steven White as the copyright holders, and each member README links the license of that member.
