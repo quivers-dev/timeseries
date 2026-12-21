@@ -16,4 +16,11 @@ define diagonal() : Real !{} =
 
 test "the two-channel average reference has a half on the diagonal" [numbers=float64] =
     expect diagonal() == 0.5 within 1e-12
+
+define off_diagonal() : Real !{} =
+    let operator <- E.average[2]([1, 1])
+    return operator[0, 1]
+
+test "the two-channel average reference has minus a half off the diagonal" [numbers=float64] =
+    expect off_diagonal() == -0.5 within 1e-12
 ```

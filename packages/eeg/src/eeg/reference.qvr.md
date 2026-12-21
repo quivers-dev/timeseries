@@ -26,6 +26,18 @@ Each column sums to zero and has unit length, and distinct columns are orthogona
 The argument `contrasts` is an array whose length `Rank` gives the number of columns, and its values are not read. The formula describes a column of the basis only for $k \leq C - 1$. The types do not relate `Rank` to `Channel`, and a column with $k \geq C$ has no negative entry and thus does not sum to zero, so the caller must pass at most $C - 1$ contrasts.
 
 ```qvr
+import std.data as D
+import std.math as Math
+import electrophysiology.preprocess as P
+
+define distinct_labels[Channel : Nat](electrodes : Int[Fin Channel]) : Bool !{} =
+    let matches = for i : Fin Channel, j : Fin Channel. select(electrodes[i] == electrodes[j], 1.0, 0.0)
+    return sum(sum(matches)) == sum(0.0 * real(electrodes) + 1.0)
+
+define found_once[Electrode : Nat, Channel : Nat](electrodes : Int[Fin Electrode], labels : Int[Fin Channel]) : Bool !{} =
+    let matches = map(electrodes, label -> select(label == labels, 1.0, 0.0))
+    return sum(abs(sum(matches, axis=0) - 1.0)) == 0.0
+
 export define average[Channel : Nat](electrodes : Int[Fin Channel]) : Real[Fin Channel, Fin Channel] !{} =
     let ones = 0.0 * real(electrodes) + 1.0
     let terms = map(electrodes, label -> ones)
@@ -33,24 +45,37 @@ export define average[Channel : Nat](electrodes : Int[Fin Channel]) : Real[Fin C
 
 export define common[Channel : Nat](
     electrodes : Int[Fin Channel], reference : Int,
-) : Real[Fin Channel, Fin Channel] !{} =
-    let ones = 0.0 * real(electrodes) + 1.0
-    let offsets = map(electrodes, label -> select(label == reference, 1.0, 0.0) * ones)
-    return diag(ones) - offsets
+) : D.Result[P.Problem, Real[Fin Channel, Fin Channel]] !{} =
+    let distinct <- distinct_labels[Channel](electrodes)
+    let present <- found_once[Channel, 1](electrodes, [reference])
+    if distinct && present then
+        let ones = 0.0 * real(electrodes) + 1.0
+        let offsets = map(electrodes, label -> select(label == reference, 1.0, 0.0) * ones)
+        return D.Ok(diag(ones) - offsets)
+    else
+        return D.Err(P.InvalidParameters)
 
 export define bipolar[Electrode : Nat, Channel : Nat](
     electrodes : Int[Fin Electrode], positive : Int[Fin Channel], negative : Int[Fin Channel],
-) : Real[Fin Electrode, Fin Channel] !{} =
-    return map(electrodes, label -> (select(label == positive, 1.0, 0.0) - select(label == negative, 1.0, 0.0)))
+) : D.Result[P.Problem, Real[Fin Electrode, Fin Channel]] !{} =
+    let distinct <- distinct_labels[Electrode](electrodes)
+    let positive_present <- found_once[Electrode, Channel](electrodes, positive)
+    let negative_present <- found_once[Electrode, Channel](electrodes, negative)
+    if distinct && positive_present && negative_present then
+        return D.Ok(map(electrodes, label -> (select(label == positive, 1.0, 0.0) - select(label == negative, 1.0, 0.0))))
+    else
+        return D.Err(P.InvalidParameters)
 
 export define average_basis[Channel : Nat, Rank : Nat](
     electrodes : Int[Fin Channel], contrasts : Int[Fin Rank],
-) : Real[Fin Channel, Fin Rank] !{} =
-    let rows = cumsum(0.0 * real(electrodes) + 1.0) - 1.0
-    let k = cumsum(0.0 * real(contrasts) + 1.0)
-    let norm = sqrt(k * (k + 1.0))
-    return map(rows, row -> select(row < k, 1.0 / norm, select(row == k, 0.0 - k / norm, 0.0)))
-
+) : D.Result[P.Problem, Real[Fin Channel, Fin Rank]] !{} =
+    if length(contrasts) < length(electrodes) then
+        let rows = cumsum(0.0 * real(electrodes) + 1.0) - 1.0
+        let k = cumsum(0.0 * real(contrasts) + 1.0)
+        let norm = sqrt(k * (k + 1.0))
+        return D.Ok(map(rows, row -> select(row < k, 1.0 / norm, select(row == k, 0.0 - k / norm, 0.0))))
+    else
+        return D.Err(P.InvalidParameters)
 ```
 
 ## Example
@@ -60,12 +85,30 @@ For potentials $(1, 2, 4)$, whose mean is $7/3$, the average reference gives $(-
 The test checks the first and third of the average-referenced values, the third of the common-referenced values, and the bipolar value. It also checks that the first column of the Helmert basis for three electrodes sums to zero. The unit length and the orthogonality of the columns are stated above and are not tested.
 
 ```qvr
+define unwrap[Row : Nat, Column : Nat](result : D.Result[P.Problem, Real[Fin Row, Fin Column]]) : Real[Fin Row, Fin Column] !{} =
+    case result
+        D.Ok(matrix) =>
+            return matrix
+        D.Err(_) =>
+            let undefined <- Math.nan()
+            return for i : Fin Row, j : Fin Column. undefined
+
+define refused[Row : Nat, Column : Nat](result : D.Result[P.Problem, Real[Fin Row, Fin Column]]) : Bool !{} =
+    case result
+        D.Err(P.InvalidParameters) =>
+            return true
+        _ =>
+            return false
+
 define reference_example() : Bool !{} =
     let values = [[1.0, 2.0, 4.0]]
     let reference <- average[3]([0, 1, 2])
-    let fixed <- common[3]([0, 1, 2], 0)
-    let difference <- bipolar[3, 1]([0, 1, 2], [1], [0])
-    let basis <- average_basis[3, 2]([0, 1, 2], [0, 1])
+    let fixed_result <- common[3]([0, 1, 2], 0)
+    let difference_result <- bipolar[3, 1]([0, 1, 2], [1], [0])
+    let basis_result <- average_basis[3, 2]([0, 1, 2], [0, 1])
+    let fixed <- unwrap[3, 3](fixed_result)
+    let difference <- unwrap[3, 1](difference_result)
+    let basis <- unwrap[3, 2](basis_result)
     let averaged = matmul(values, reference)
     let relative = matmul(values, fixed)
     let contrasts = matmul(values, difference)
@@ -74,6 +117,36 @@ define reference_example() : Bool !{} =
 
 test "reference maps preserve their specified differences" [numbers=float64] =
     expect reference_example()
+
+define helmert_example() : Bool !{} =
+    let labels = [0, 1, 2, 3]
+    let basis_result <- average_basis[4, 3](labels, [0, 1, 2])
+    let basis <- unwrap[4, 3](basis_result)
+    let reference <- average[4](labels)
+    let gram = matmul(transpose(basis), basis)
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    return sum(sum(abs(gram - identity))) < 1e-12 && sum(sum(abs(matmul(basis, transpose(basis)) - reference))) < 1e-12
+
+test "the Helmert columns are orthonormal and span the average reference" [numbers=float64] =
+    expect helmert_example()
+
+define refused_labels() : Bool !{} =
+    let absent <- common[3]([0, 1, 2], 7)
+    let repeated <- common[3]([0, 0, 1], 0)
+    let unknown_negative <- bipolar[3, 1]([0, 1, 2], [1], [7])
+    let unknown_positive <- bipolar[3, 2]([0, 1, 2], [1, 9], [0, 0])
+    let repeated_pair <- bipolar[3, 1]([0, 1, 1], [1], [0])
+    let excess <- average_basis[3, 3]([0, 1, 2], [0, 1, 2])
+    let r1 <- refused[3, 3](absent)
+    let r2 <- refused[3, 3](repeated)
+    let r3 <- refused[3, 1](unknown_negative)
+    let r4 <- refused[3, 2](unknown_positive)
+    let r5 <- refused[3, 1](repeated_pair)
+    let r6 <- refused[3, 3](excess)
+    return r1 && r2 && r3 && r4 && r5 && r6
+
+test "a label that names no electrode, a repeated label, or too many contrasts is refused" [numbers=float64] =
+    expect refused_labels()
 ```
 
 Since the columns of each map sum to zero, adding a constant $c$ to every electrode leaves the channels unchanged: $(v + c\mathbf{1})R = vR$. The property below checks this in floating point for the three maps on generated potentials and shifts, with the reference electrode and the bipolar pair each drawn from the three labels. The bipolar pair may thus coincide, in which case the channel is zero for both inputs.
@@ -85,8 +158,10 @@ define constant_removed(potentials : Real[Fin 3], shift : Real, reference : Int,
     let labels = [0, 1, 2]
     let shifted = potentials + shift
     let averaged <- average[3](labels)
-    let fixed <- common[3](labels, reference)
-    let pair <- bipolar[3, 1](labels, [positive], [negative])
+    let fixed_result <- common[3](labels, reference)
+    let pair_result <- bipolar[3, 1](labels, [positive], [negative])
+    let fixed <- unwrap[3, 3](fixed_result)
+    let pair <- unwrap[3, 1](pair_result)
     let mean_gap = sum(abs(matmul([shifted], averaged) - matmul([potentials], averaged)))
     let common_gap = sum(abs(matmul([shifted], fixed) - matmul([potentials], fixed)))
     let pair_gap = sum(abs(matmul([shifted], pair) - matmul([potentials], pair)))
