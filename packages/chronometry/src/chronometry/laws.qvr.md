@@ -84,3 +84,72 @@ export Wald
 export GammaLaw
 export WeibullLaw
 ```
+
+```qvr
+define ex_gaussian_density() : Bool !{} =
+    let p : ExGaussianLaw.Params = {mu = 0.3, sigma = 0.8, tau = 2.0}
+    let law <- ExGaussianLaw.law(p)
+    let value = weight_value(log_prob(law, 1.0))
+    return abs(value - (-log(2.0) - 0.27 - 0.3818367005703773)) < 1e-12
+
+define wald_density() : Bool !{} =
+    let p : Wald.Params = {drift = 2.0, threshold = 3.0}
+    let law <- Wald.law(p)
+    let at_mean = weight_value(log_prob(law, 1.5))
+    let off_mean = weight_value(log_prob(law, 1.0))
+    let expected_mean = 0.5 * log(9.0 / (2.0 * 3.141592653589793 * 3.375))
+    let expected_off = 0.5 * log(9.0 / (2.0 * 3.141592653589793)) - 0.5
+    return abs(at_mean - expected_mean) < 1e-12 && abs(off_mean - expected_off) < 1e-12
+
+define gamma_density() : Bool !{} =
+    let p : GammaLaw.Params = {shape = 2.0, rate = 3.0}
+    let upper <- M.inf()
+    let law <- GammaLaw.law(p)
+    let density = weight_value(log_prob(law, 0.7))
+    let survival = weight_value(log_mass(Restrict(base=law, low=0.7, high=upper)))
+    return abs(density - (log(6.3) - 2.1)) < 1e-12 && abs(survival - (log(3.1) - 2.1)) < 1e-12
+
+define validity_checks() : Bool !{} =
+    let infinity <- M.inf()
+    let nan = infinity - infinity
+    let lognormal_ok <- LogNormalLaw.valid({mu = -1.0, sigma = 1.0})
+    let lognormal_zero <- LogNormalLaw.valid({mu = 0.0, sigma = 0.0})
+    let lognormal_negative <- LogNormalLaw.valid({mu = 0.0, sigma = -1.0})
+    let lognormal_infinite <- LogNormalLaw.valid({mu = infinity, sigma = 1.0})
+    let lognormal_nan <- LogNormalLaw.valid({mu = 0.0, sigma = nan})
+    let ex_ok <- ExGaussianLaw.valid({mu = -1.0, sigma = 1.0, tau = 2.0})
+    let ex_zero <- ExGaussianLaw.valid({mu = 0.0, sigma = 1.0, tau = 0.0})
+    let ex_negative <- ExGaussianLaw.valid({mu = 0.0, sigma = -1.0, tau = 2.0})
+    let ex_infinite <- ExGaussianLaw.valid({mu = 0.0, sigma = 1.0, tau = infinity})
+    let ex_nan <- ExGaussianLaw.valid({mu = nan, sigma = 1.0, tau = 2.0})
+    let wald_ok <- Wald.valid({drift = 2.0, threshold = 3.0})
+    let wald_zero <- Wald.valid({drift = 0.0, threshold = 3.0})
+    let wald_negative <- Wald.valid({drift = 2.0, threshold = -3.0})
+    let wald_infinite <- Wald.valid({drift = infinity, threshold = 3.0})
+    let wald_nan <- Wald.valid({drift = 2.0, threshold = nan})
+    let gamma_ok <- GammaLaw.valid({shape = 2.0, rate = 3.0})
+    let gamma_zero <- GammaLaw.valid({shape = 0.0, rate = 3.0})
+    let gamma_negative <- GammaLaw.valid({shape = 2.0, rate = -3.0})
+    let gamma_infinite <- GammaLaw.valid({shape = 2.0, rate = infinity})
+    let gamma_nan <- GammaLaw.valid({shape = nan, rate = 3.0})
+    let weibull_ok <- WeibullLaw.valid({shape = 2.0, scale = 1.0})
+    let weibull_zero <- WeibullLaw.valid({shape = 2.0, scale = 0.0})
+    let weibull_negative <- WeibullLaw.valid({shape = -2.0, scale = 1.0})
+    let weibull_infinite <- WeibullLaw.valid({shape = infinity, scale = 1.0})
+    let weibull_nan <- WeibullLaw.valid({shape = 2.0, scale = nan})
+    let accepted = lognormal_ok && ex_ok && wald_ok && gamma_ok && weibull_ok
+    let refused = lognormal_zero || lognormal_negative || lognormal_infinite || lognormal_nan || ex_zero || ex_negative || ex_infinite || ex_nan || wald_zero || wald_negative || wald_infinite || wald_nan || gamma_zero || gamma_negative || gamma_infinite || gamma_nan || weibull_zero || weibull_negative || weibull_infinite || weibull_nan
+    return accepted && not refused
+
+test "the ex-Gaussian law maps its tail mean to the exponential rate" [numbers=float64] =
+    expect ex_gaussian_density()
+
+test "the Wald law has mean threshold over drift and shape threshold squared" [numbers=float64] =
+    expect wald_density()
+
+test "the gamma law takes its shape as concentration and its rate as rate" [numbers=float64] =
+    expect gamma_density()
+
+test "each law refuses a zero, negative, infinite, or undefined parameter" [numbers=float64] =
+    expect validity_checks()
+```

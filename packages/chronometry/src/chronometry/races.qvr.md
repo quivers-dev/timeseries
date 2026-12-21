@@ -88,3 +88,24 @@ define exponential_scores() : Bool !{} =
 test "the joint finish and deadline scores retain every clock's contribution" [numbers=float64] =
     expect exponential_scores()
 ```
+
+```qvr
+define refusals_and_mixed_race() : Bool !{} =
+    let infinity <- M.inf()
+    let none : D.List[Sampleable[Real]] = D.Nil
+    let laws : D.List[Sampleable[Real]] = D.Cons(Exponential(rate=2.0), D.Cons(Weibull(concentration=2.0, scale=1.0), D.Nil))
+    let empty <- score(none, Finish(0, -1.0))
+    let negative <- score(laws, Finish(-1, 0.7))
+    let zero <- score(laws, Finish(0, 0.0))
+    let unbounded <- score(laws, Deadline(infinity))
+    let weibull_wins <- score(laws, Finish(1, 0.7))
+    let exponential_wins <- score(laws, Finish(0, 0.7))
+    case (empty, negative, zero, unbounded, weibull_wins, exponential_wins)
+        (D.Err(O.NoAlternatives), D.Err(O.InvalidObservation), D.Err(O.InvalidObservation), D.Err(O.InvalidObservation), D.Ok(a), D.Ok(b)) =>
+            return abs(a - (log(2.0 * 0.7) - 0.49 - 1.4)) < 1e-12 && abs(b - (log(2.0) - 1.4 - 0.49)) < 1e-12
+        _ =>
+            return false
+
+test "an empty race and an invalid record are refused, and laws of two families race" [numbers=float64] =
+    expect refusals_and_mixed_race()
+```

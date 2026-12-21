@@ -99,3 +99,18 @@ define affine_selection_checks() : Bool !{} =
 test "one event scorer accepts shifted, selected, and mixed laws" [numbers=float64] =
     expect affine_selection_checks()
 ```
+
+```qvr
+define before_delay() : Bool !{} =
+    let base : L.LogNormalLaw.Params = {mu = 0.0, sigma = 1.0}
+    let early <- E.score(Later, {base = base, delay = 0.5}, C.Time(0.2))
+    let infinity <- Math.inf()
+    case early
+        D.Ok(value) =>
+            return value == -infinity
+        D.Err(_) =>
+            return false
+
+test "a time before the delay is impossible under a shifted law" [numbers=float64] =
+    expect before_delay()
+```
