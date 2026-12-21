@@ -3,15 +3,19 @@ title: "Reconstructing signals from samples"
 description: "Holds each sample of a stream until the next, or interpolates linearly between samples, to assign values to the times between them."
 ---
 
-A sampled stream says what a signal was at its sample times and nothing about the times between them. A predictor that needs a value at every moment must therefore choose a rule for those times. This module gives two such rules for the sampled streams of [`timecourse`](../timecourse.qvr.md): holding each value until the next sample, which yields an interval stream, and linear interpolation at given times. Both read the samples in one pass, as a fold over the stream's entries.
+Which value does a sampled signal have between two of its samples? A sampled stream says what a signal was at its sample times and nothing about the times between them, and so a predictor that needs a value at every moment must choose a rule for those times. This module provides two such rules for the sampled streams of [`timecourse`](../timecourse.qvr.md): the zero-order hold, which keeps each value until the next sample and yields an interval stream, and linear interpolation at given times. Both read the samples in one pass, as a fold over the stream's entries, and both require the sample times to increase strictly.
 
 ## Holding samples
 
-Holding reconstructs a signal from samples $(t_0, v_0), \ldots, (t_m, v_m)$ by keeping each value until the next sample,
+The zero-order hold reconstructs a signal from samples $(t_0, v_0), \ldots, (t_m, v_m)$ by keeping each value until the next sample,
 
 $$v(t) = v_i, \qquad t_i \leq t < t_{i+1}.$$
 
-The last value is held until an end time that must be supplied, since the samples do not determine it. `hold` takes the end as an argument, and `held` uses the end of the stream's declared extent.
+The samples do not determine how long the last value lasts, and so an end time must be supplied to serve as $t_{m+1}$. `hold` takes the end as an argument. `held` uses the closing bound of the stream's declared extent, and it returns `UndeclaredExtent` for a stream that declares none.
+
+`hold` returns the first of four refusals: `InvalidTime` when the end is not finite; the problem that `T.validate` reports for the stream; `NonIncreasingSamples` when a sample time does not exceed the one before it; and `InvalidInterval` when the end does not exceed the last sample time.
+
+The extent of the result runs from the start of the declared extent, or from the first sample when the extent is undeclared, to the end time. An end later than the declared closing bound thus extends the extent. When a declared extent begins before the first sample, the result assigns no value to the times between the two, since no sample precedes them. An empty stream with an undeclared extent yields an empty interval stream with an undeclared extent.
 
 ```qvr
 import clocks as C
@@ -87,11 +91,13 @@ export define held[P : Type, C0 : Type](source : T.Stream[P, C0, T.Sampled]) : D
 
 ## Linear interpolation
 
-For a time between two samples, `interpolate` returns
+For a requested time $t$ between two consecutive samples, `interpolate` returns
 
 $$v(t) = v_i + (v_{i+1} - v_i)\,\frac{t - t_i}{t_{i+1} - t_i}, \qquad t_i \leq t \leq t_{i+1}.$$
 
-A time outside the span of the samples is refused. One pass over the samples checks that their times increase and, for each requested time, interpolates on the first pair of samples whose later time is not before it.
+The two formulas that apply at a sample time agree there, and so the closed interval introduces no ambiguity. One pass over the samples checks that their times increase and, for each requested time, evaluates the formula on the first pair of consecutive samples whose later time is not before it.
+
+`interpolate` does not extrapolate. It returns the first of the following refusals: the problem that `T.validate` reports for the stream; `TimeProblem(C.WrongRun)` or `TimeProblem(C.UnitMismatch)` when the clock of the requested times disagrees with the stream's clock in run or in unit; `NonIncreasingSamples`; and `OutsideSeries` when the stream is empty or some requested time lies outside $[t_0, t_m]$. A requested time that is not a number fails the last comparison and is refused in the same way. A stream with a single sample has a value only at the time of that sample.
 
 ```qvr
 # Interpolation at n times, carried over the samples in order: the previous sample, whether the sample times increase so far, which times have been reached, and their values.
@@ -145,7 +151,9 @@ export define interpolate[C0 : Type, n : Nat](source : T.Stream[Real, C0, T.Samp
 
 ## Examples
 
-The test holds two samples until a given end, refuses an end that does not follow the last sample, and interpolates between two others.
+The test below holds the samples $(0.25, 2)$ and $(0.5, 4)$ until 1.0, which gives the value 2 on $[0.25, 0.5)$ and the value 4 on $[0.5, 1.0)$. It checks that an end of 0.5, which equals the last sample time, is refused with `InvalidInterval`. It then interpolates the line through $(0, 0)$ and $(1, 2)$ at 0.25 and compares the result with 0.5 to within $10^{-12}$, a tolerance small enough that only rounding error could pass.
+
+The test does not exercise `held`, the refusal of samples that fail to increase, or the refusal of a time outside the span of the samples.
 
 ```qvr
 family Recording : Type

@@ -1,17 +1,19 @@
 ---
 title: "Sampled series"
-description: "Masked multichannel arrays on a sampling grid with segment restarts and processing history, plus holding, interpolation, and decimation."
+description: "Masked multichannel arrays on a sampling grid with segment restarts and processing history, plus conversion to and from sampled streams, decimation, and row masking."
 ---
 
-Recordings at a constant rate are usually stored as arrays, with a row for each sample and a column for each channel. A *series* is such an array together with what is needed to interpret it: the [grid](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md) that gives each row a time, a mask of the values that were observed, the rows at which the recording restarts, and the processing steps that the values have undergone.
+What does a row of a recorded array mean when some samples are missing and the recording was interrupted? Recordings at a constant rate are usually stored as arrays, with a row for each sample and a column for each channel. A *series* is such an array together with what is needed to interpret it: the [grid](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md) that gives each row a time, a mask of the values that were observed, the rows at which the recording restarts, and the processing steps that the values have undergone.
 
-This module constructs series, converts between series and [sampled streams](../timecourse.qvr.md), decimates them and restricts them. [Reconstruction](reconstruction.qvr.md) gives two rules, holding and linear interpolation, for assigning values to the times between samples.
+This module constructs series, converts between series and [sampled streams](../timecourse.qvr.md), decimates them and masks rows. [`timecourse.reconstruction`](reconstruction.qvr.md) gives two rules for assigning values to the times between samples, and [`timecourse.epochs`](epochs.qvr.md) cuts a series into windows around events.
 
 ## Series
 
-Let $y \in \mathbb{R}^{n \times k}$ hold the values, $o \in \{0,1\}^{n \times k}$ the observation mask, and $s \in \{0,1\}^n$ the segment starts. A missing value still has a row and a time, so that the number of rows between two observations always reflects the time between them. The first row must start a segment, and every observed value must be finite. A value that was not observed may be anything, since no operation should read it.
+Let $y \in \mathbb{R}^{n \times k}$ hold the values, $o \in \{0,1\}^{n \times k}$ the observation mask, and $s \in \{0,1\}^n$ the segment starts. A missing value still has a row and a time, so that the number of rows between two observations always reflects the time between them. A value that was not observed may be any number, including one that is not finite, since the operations of this package mark as observed only results that were computed from observed values.
 
-Each processing step is recorded in the order in which it was applied: a change of rate, a filter with its coefficients and phase, or a shift in time.
+The type `Series[C0, n, k]` fixes the clock domain, the number of rows and the number of channels, and so the type checker establishes that the values, the mask and the segment starts agree in shape with one another and with the grid. `series` checks what the types cannot express, and it returns the first of three refusals: the problem that `G.grid` reports for the grid, wrapped in `TimeProblem`; `InvalidTime` when an observed value is not finite; and `OutsideSeries` when $n > 0$ and the first row does not start a segment. The constructor `Series` is itself exported and performs none of these checks.
+
+Each processing step is recorded in the order in which it was applied. `Resampled` holds the rate before, the rate after and the name of the method, `Filtered` holds the coefficients of a filter and whether it was applied causally or with zero phase, and `Shifted` holds a shift in time. Of the operations in this module only `decimate` appends a step, and the other two constructors are available to a caller that filters or shifts a series itself.
 
 ```qvr
 import clocks as C
@@ -61,11 +63,11 @@ export define series[C0 : Type, n : Nat, k : Nat](grid : G.Grid[C0, n], values :
 
 ## Segments and predecessors
 
-Autoregressive noise models and recursive filters relate a sample to the one before it, which is not meaningful across a break in the recording. `layout` gives the row that precedes each row within its segment,
+Autoregressive noise models and recursive filters relate a sample to the one before it, which is not meaningful across a break in the recording. `layout` returns the row that precedes each row within its segment,
 
 $$\mathrm{pred}(i) = \begin{cases} i & s_i = 1\\ i - 1 & s_i = 0,\end{cases}$$
 
-so that the first row of a segment is its own predecessor.
+so that the first row of a segment is its own predecessor. It returns the segment starts beside the predecessors as `first`, which a model can use to give the first row of each segment its own initial distribution.
 
 ```qvr
 export define layout[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k]) : Layout[n] !{} =
@@ -77,9 +79,11 @@ export define layout[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k]) : L
 
 ## Series and sampled streams
 
-`to_samples` reads one channel as a sampled stream, omitting missing values. Its extent is $[t_0, t_0 + n\Delta)$, where $\Delta$ is the sampling period.
+`to_samples` reads one channel as a sampled stream in row order, omitting the missing values. For a rate of $p/q$ samples per clock unit, the sampling period is $\Delta = q/p$ and the extent of the stream is $[t_0, t_0 + n\Delta)$, where $t_0$ is the origin of the grid. A series with no rows gives a stream with an undeclared extent, and a channel index outside $0, \ldots, k - 1$ is refused with `OutsideSeries`.
 
-`onto` goes in the other direction. It puts each sample at the nearest grid position, provided that the rounding error is within a tolerance and that no other sample has taken the position. Positions without a sample are marked missing.
+`onto` goes in the other direction for a single channel. It first requires that the stream pass `T.validate`, that its clock agree with the grid's clock in run (`TimeProblem(C.WrongRun)`) and in unit (`TimeProblem(C.UnitMismatch)`), and that the tolerance be finite and nonnegative (`InvalidTime`). It then puts each sample at the nearest row of the grid, as computed by `G.nearest`, whose problems it wraps in `TimeProblem`.
+
+A sample is refused with `TimeProblem(C.OffGrid)` in two cases: when its distance from the time of the nearest row exceeds the tolerance, and when an earlier sample already occupies that row. Rows without a sample are marked missing, row 0 is the only segment start, and no processing step is recorded. The extent of the stream is not consulted.
 
 ```qvr
 define sample_entries[n : Nat, k : Nat](times : Real[Fin n], values : Real[Fin n, Fin k], observed : Bool[Fin n, Fin k], channel : Int) : D.List[T.Timed[Real](T.Sampled)] !{} =
@@ -168,9 +172,13 @@ where
 
 ## Decimation and restriction
 
-`decimate` retains the rows $r, r + m, r + 2m, \ldots$ and records the new rate $p/(qm)$. If any of the rows between two retained rows starts a segment, then the later retained row starts one. With $c_i$ the number of segment starts among rows $0, \ldots, i$, retained row $r + jm$ thus starts a segment when $j = 0$ or $c_{r + jm} - c_{r + (j-1)m} > 0$. Decimation does not smooth the signal, so components above half of the new rate are aliased unless a low-pass filter has been applied first.
+`decimate` with stride $m$ and offset $r$ retains the rows $r, r + m, r + 2m, \ldots$ of a series whose rate is $p/q$. The result has rate $p/(qm)$ and origin $t_0 + r\Delta$, and a `Resampled` step is appended to its history. The number of retained rows is a static dimension of the result type, which the caller chooses, and the call is refused with `OutsideSeries` unless $m \geq 1$, $r \geq 0$ and the last retained row exists. The values and the mask are copied from the retained rows, so that a missing value remains missing.
 
-`restrict` marks rows as missing without removing them, as when artifacts are excluded, and so preserves the timing of the rows that remain.
+A restart must survive the removal of the row at which it occurred. If any row after one retained row, up to and including the next retained row, starts a segment, then that next retained row starts one. With $c_i$ the number of segment starts among rows $0, \ldots, i$, retained row $r + jm$ thus starts a segment when $j = 0$ or $c_{r + jm} - c_{r + (j-1)m} > 0$.
+
+Decimation does not smooth the signal, and so components above half of the new rate are aliased unless a low-pass filter has been applied first.
+
+`restrict` marks every channel of the rows excluded by `keep` as missing without removing the rows, as when artifacts are excluded, and so it preserves the timing of the rows that remain. It cannot fail, and it records no step.
 
 ```qvr
 export define decimate[C0 : Type, n : Nat, m : Nat, k : Nat](source : Series[C0, n, k], stride : Int, offset : Int) : D.Result[T.Problem, Series[C0, m, k]] !{} =
@@ -206,7 +214,9 @@ export define restrict[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k], k
 
 ## Examples
 
-The test decimates five samples by a factor of two. The fourth row starts a segment and is not retained, so the restart passes to the fifth. It also places two samples on a grid and checks which rows are observed.
+The test below builds five samples at a rate of 20 per clock unit, with segment starts at rows 0 and 3, for which `layout` gives the predecessors 0, 0, 1, 3 and 3. Decimating by two from row 0 retains rows 0, 2 and 4, with values 1, 3 and 5. Row 3 starts a segment and is not retained, and so the restart passes to row 4, the third retained row.
+
+The test also places two samples, at times 0.0005 and 0.0498, on the same grid with a tolerance of 0.001, and it checks that rows 0 and 1 are observed and that row 2 is missing. It does not check that the second retained row is free of a restart, the mask of the decimated series, or any refusal.
 
 ```qvr
 family Recording : Type

@@ -3,11 +3,15 @@ title: "Converting and combining streams"
 description: "Moves a stream to another clock by a clock map, derives the onsets and offsets of interval streams, and merges two streams on one clock."
 ---
 
-The streams of [`timecourse`](../timecourse.qvr.md) are tied to one metric clock. This module carries a stream to another clock of the same run, derives point streams from interval streams, and joins two streams on one clock. Each operation checks the clocks and the stream before it changes either, and it reports the first problem it meets.
+How is a stream that was recorded on one clock brought onto another, and how are two streams on one clock combined? A stream of [`timecourse`](../timecourse.qvr.md) is tied to a single metric clock, and so an analysis that relates a stimulus log to an acquisition clock must first move one of the two. This module moves a stream along a clock map between two clocks of one run, derives point streams from an interval stream, and joins two streams on one clock.
 
 ## Changing clocks
 
-`convert` moves a stream to another clock by a [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md), which is applied to the endpoints of each entry and to the extent. Since clock maps are increasing, conversion preserves the order of entries, and it commutes with evidence cuts, which do not depend on the metric clock.
+`convert` moves a stream from a clock of domain `C0` to a clock of domain `C1` by a [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md). It applies the map to the time of each event and sample, to both endpoints of each held interval and to both endpoints of a declared extent, and it leaves payloads as they were.
+
+Since a valid clock map is increasing, conversion preserves the order of the entries and the half-open form of each interval. And since an evidence cut depends only on the ordinal availability of a mark, which conversion does not read, conversion commutes with a cut. Both statements follow from the definitions, and no test in this module checks them.
+
+`convert` returns the first of the following refusals. The clock that the map names as its source must agree with the stream's clock in run (`TimeProblem(C.WrongRun)`) and in unit (`TimeProblem(C.UnitMismatch)`). The stream must pass `T.validate`, and the map must pass `M.validate`, whose problem is wrapped in `TimeProblem`. Finally, the converted stream must pass `T.validate` on the target clock, which would fail if, for instance, a mapped time were not finite.
 
 ```qvr
 import clocks as C
@@ -64,7 +68,11 @@ where
 
 ## Deriving and merging streams
 
-`onsets` and `offsets` give the point streams at which intervals begin and end. An interval may end at the closing bound of a half-open extent, where no event may lie, and in that case `offsets` returns a stream with an undeclared extent. `merge` joins the entries of two streams. When both extents are declared and they meet or overlap, the result declares their union. Otherwise its extent is undeclared, since one interval cannot express a gap between two observations.
+`onsets` and `offsets` return the point streams of the times at which the intervals of a stream begin and end, with the payloads and the order unchanged. Neither validates its input. `onsets` keeps the extent, since the start of a valid interval in $[a, b)$ lies in $[a, b)$. `offsets` keeps the extent only when every offset passes the point check of `T.first_issue`. An interval may end at the closing bound $b$, where no event may lie, and in that case the result has an undeclared extent.
+
+`merge` validates both streams, requires that their clocks agree in run and in unit, and concatenates their entries, with those of the first argument first. It does not sort the result by time, and it does not detect entries that coincide or overlap. A caller that needs samples in increasing order must thus establish that order before passing the merged stream to [`timecourse.reconstruction`](reconstruction.qvr.md).
+
+The extent of a merged stream depends on the two extents $[a, b)$ and $[c, d)$. When both are declared and they meet or overlap, that is when $a \leq d$ and $c \leq b$, the result declares their union $[\min(a, c), \max(b, d))$. The extent is otherwise undeclared, since one interval cannot express a gap between two observations and an undeclared extent on either side leaves the union unknown.
 
 ```qvr
 export define onsets[P : Type, C0 : Type](source : T.Stream[P, C0, T.Interval]) : T.Stream[P, C0, T.Point] !{} =
@@ -128,7 +136,9 @@ export define merge[P : Type, C0 : Type, s : T.Support](a : T.Stream[P, C0, s], 
 
 ## Examples
 
-The test converts a held value through a piecewise affine map, which moves its two ends by different amounts and leaves its value alone, and derives its onset and offset.
+The test below uses a piecewise affine map on one clock whose knots 0, 1 and 3 are sent to 0, 2 and 3. A held value of 4 on $[0.5, 2)$ with extent $[0, 3)$ becomes the same value on $[1, 2.5)$, so that the two ends of the interval move by different amounts, and the extent is unchanged because the map fixes 0 and 3. The test also checks that the onset and the offset of the original interval lie at 0.5 and 2.
+
+No test in this module exercises `merge`, a refusal of `convert`, or an offset at the closing bound of an extent.
 
 ```qvr
 family Recording : Type
