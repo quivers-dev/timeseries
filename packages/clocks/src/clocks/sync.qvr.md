@@ -43,7 +43,7 @@ The least-squares coefficients are
 
 $$a = \frac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sum_i (x_i - \bar x)^2}, \qquad b = \bar y - a \bar x.$$
 
-They exist when at least two source readings differ, and a single badly timed event can move them arbitrarily far. `least_squares` returns `TooFewPairs` for fewer than two pairs, then `InvalidTime` for a reading that is not finite, and then `TooFewPairs` again when the sum of squares in the denominator is zero.
+They exist when at least two source readings differ, and a single badly timed event can move them arbitrarily far. `least_squares` returns `TooFewPairs` for fewer than two pairs, then `InvalidTime` for a reading that is not finite, and then `TooFewPairs` again when all source readings are equal, that is, when their maximum equals their minimum.
 
 ```qvr
 export define least_squares[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{} =
@@ -77,7 +77,7 @@ $$a = \operatorname*{med}_i\ \operatorname*{med}_{j\,:\,x_j \neq x_i} \frac{y_j 
 
 Pairs with equal source readings have no slope and are left out of the inner median, which the builtin `pairwise_slope_medians` computes for every $i$, averaging the two central slopes of a row with an even number of them ([Quivers 0.92.0, *Axes, order statistics, and compaction*, “Order statistics”](https://github.com/quivers-dev/quivers/blob/83310a051f79dd0d590c0b65c95abe56b8da0ffa/docs/reference/qvr/axes-and-order-statistics.md#order-statistics)). The outer medians sort their $n$ values and average the two central ones, which coincide when $n$ is odd. As the comment in the block records, this module sorts and averages by hand because the builtin `median` has no exact rational evaluation.
 
-`repeated_median` refuses its input in the same order as `least_squares`, except that it decides whether all source readings are equal by comparing their maximum with their minimum.
+`repeated_median` refuses its input in the same order as `least_squares`.
 
 ```qvr
 # The axis builtin `median` has no exact rational evaluation, and a perfect fit must preserve exact readings.
@@ -145,7 +145,7 @@ When a device is restarted or corrected during a run, one line does not describe
 
 The segments are numbered by a cumulative sum of the start mask, in which the first pair always starts a segment. Segment sums of the readings, their squares, and their products then give the coefficients of every segment in one pass, and segment minima and maxima of the row positions give its first and last rows. The knots fill the first $2S$ rows of two columns of capacity $2n$, for $S$ segments.
 
-`segmentwise` returns `InvalidTime` for a reading that is not finite and `TooFewPairs` for fewer than two pairs in all, for a segment with fewer than two pairs, or for a segment whose sum of squares is zero. The knots then pass through [`piecewise_prefix`](maps.qvr.md), which returns `NonIncreasingKnots` when they do not increase in both coordinates. This covers a segment with a fitted slope of zero or less, a segment whose rows are not in increasing order of source reading, and a join at which either clock would run backward. A drift bound is applied to every pair of adjacent knots, and so to the joins between segments as well as to the fitted segments.
+`segmentwise` returns `InvalidTime` for a reading that is not finite and `TooFewPairs` for fewer than two pairs in all, for a segment with fewer than two pairs, or for a segment whose source readings are all equal. The knots then pass through [`piecewise_prefix`](maps.qvr.md), which returns `NonIncreasingKnots` when they do not increase in both coordinates. This covers a segment with a fitted slope of zero or less, a segment whose rows are not in increasing order of source reading, and a join at which either clock would run backward. A drift bound constrains the fitted slope of each segment and does not constrain the joins, since a join interpolates across a restart or a step correction, where the apparent rate is not a clock rate. A problem with the knots is reported first. A negative or non-finite bound then gives `InvalidClockMap`, and a segment whose slope lies outside the bound gives `UnitMismatch`.
 
 ```qvr
 export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), x : Real[Fin n], y : Real[Fin n], segment_start : Bool[Fin n], drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
@@ -220,7 +220,9 @@ The first test fits four points on the line $y = x$ and one that lies far from i
 
 The next three tests concern the repeated median in floating point. One fits five collinear points, two of which share a source reading, and refuses two pairs with one source reading. One fits 1153 points whose last pair repeats the first source reading with a discrepant target, and checks that the fit is unchanged and that the largest residual is $499$. One checks a fit of three points in which each row has two slopes to average, together with the refusals for no pairs, one pair, a constant source, and an infinite reading. The comparisons of coefficients in these three tests are exact equalities, which the inputs permit because each median selects values that were computed without rounding.
 
-The fifth test runs under exact arithmetic and checks that a perfect fit has a residual standard deviation and a largest residual of exactly zero. The last test builds maps with `from_offsets`, `from_drift`, and `segmentwise` and compares their coefficients, and the value of the segmentwise map at a reading inside a join, with constants that the formulas above give, to within $10^{-12}$. No test supplies a drift bound to these functions.
+The fifth test runs under exact arithmetic and checks that a perfect fit has a residual standard deviation and a largest residual of exactly zero. The last test builds maps with `from_offsets`, `from_drift`, and `segmentwise` and compares their coefficients, and the value of the segmentwise map at a reading inside a join, with constants that the formulas above give, to within $10^{-12}$.
+
+The last three tests concern equal readings, residuals, and drift bounds. The first requires three readings of $0.1$ to be refused by `least_squares` and as a segment of `segmentwise`, though their computed mean is rounded, and it requires the readings $1$ and $1 + 2^{-30}$ with targets $0$ and $3 \cdot 2^{-30}$ to be fitted with a slope of exactly $3$ and an offset of exactly $-3$. The second checks the five-point fit of the first test: its offset is $-7.2$, its residuals are $7.2$, $0$, $-7.2$, $-14.4$, and $14.4$, and so its residual standard deviation is $\sqrt{103.68}$ and its largest residual is $14.4$. The third supplies drift bounds. `fitted` refuses the slope of $8.2$ under a bound of $0.5$, and `from_offsets` accepts a slope of $1.000001$ under a bound of $10^{-5}$ and refuses it under $10^{-7}$. `segmentwise` accepts two segments of slope $1$ joined by a jump of $10$ under a bound of $0.01$, refuses a second segment of slope $2$, and returns `InvalidClockMap` for a bound of $-1$.
 
 ```qvr
 define fit_checks() : Bool !{} =

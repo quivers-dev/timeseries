@@ -228,7 +228,9 @@ export define cumulative[V : Type, C0 : Type, n : Nat](ticks : C.Clock[V](C.Ordi
 
 The first test finds a 20 Hz grid of ten samples inside a 500 Hz grid of 500 samples, with a stride of 25 and a first index of zero. It refuses to find a 300 Hz grid inside a 1000 Hz grid with `NotSubclock`, since the ratio $10/3$ is not an integer. The same test checks that the time $0.26$ is nearest to sample 5 of the 20 Hz grid with a residual of $0.01$, and that sample 3 of a 20 Hz grid with origin $20$ falls at $20.15$, both to within $10^{-12}$.
 
-The second test places three words by their durations $0.3$, $0.2$, and $0.4$ from a start of $1$, checks their times $1.0$, $1.3$, and $1.5$ to within $10^{-12}$, and checks that a fourth tick gives `UnknownTick`. Neither test exercises `channel_times`, a misaligned origin, or a coarse grid that runs past the end of the fine one.
+The second test places three words by their durations $0.3$, $0.2$, and $0.4$ from a start of $1$, checks their times $1.0$, $1.3$, and $1.5$ to within $10^{-12}$, and checks that a fourth tick gives `UnknownTick`.
+
+The third test moves the origin of the 20 Hz grid to $0.0005$. The grid is refused as a subgrid at a tolerance of $10^{-12}$ and at a tolerance of $-1$, and it is accepted at $0.001$ with a stride of 25 and a first index of zero. Twenty coarse samples fit inside the fine grid and twenty-one run past its end. The same test checks that `channel_times` with channel offsets of $0$ and $0.001$ gives $0.101$ at row 2 of channel 1. The fourth test requires a placement table whose ticks or times are out of order to be refused with `InvalidTime`. With the ticks $0, 2, 5$, it places tick 5 at $3.0$ and refuses tick 1 with `UnknownTick`.
 
 ```qvr
 family Recording : Type

@@ -126,7 +126,7 @@ export define same_metric[C : Type](a : Clock[C](Metric), b : Clock[C](Metric)) 
 
 ## Example
 
-The test builds a metric acquisition clock and an ordinal presentation clock in one run. It checks four things: that `metric` accepts a unit of $1$ and refuses a unit of $-1$ with `InvalidTime`; that the two clocks are in the same run; that the acquisition clock does not match a clock of the same device in another run; and that `name_of` returns the name the clock was given. The test does not exercise a zero, infinite, or NaN unit.
+The test builds a metric acquisition clock and an ordinal presentation clock in one run. It checks four things: that `metric` accepts a unit of $1$ and refuses a unit of $-1$ with `InvalidTime`; that the two clocks are in the same run; that the acquisition clock does not match a clock of the same device in another run; and that `name_of` returns the name the clock was given. A second test requires `metric` to refuse a unit of zero, an infinite unit, and a NaN unit with `InvalidTime`.
 
 ```qvr
 family Acquisition : Type

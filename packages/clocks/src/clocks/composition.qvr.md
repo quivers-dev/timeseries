@@ -17,7 +17,7 @@ where the $x_i$ are the source coordinates of the knots of $f$ and the $x'_j$ th
 
 For a piecewise composite, `compose` places the knots of $f$ and the preimages of the knots of $g$ in one column whose capacity is the sum of the capacities of their columns, with an affine map contributing a column of one unused row. It sorts the column, keeps one entry from each run of equal readings, and moves the entries it keeps to the front with a second sort. The composite is then evaluated at each reading that was kept, and the resulting knots are checked by `piecewise_prefix` without a drift tolerance.
 
-Two candidate knots are merged only when they are equal as floating-point numbers. A preimage that differs from a knot of $f$ by rounding thus remains a separate candidate. The composite then has a short segment between the two, unless its values at the two readings coincide, in which case `piecewise_prefix` returns `NonIncreasingKnots`.
+A candidate knot is dropped when the composite takes the same value at it as at the next candidate. A preimage that differs from a knot of $f$ by rounding is thus merged with that knot whenever the two have the same composite value. A preimage whose composite value differs from the knot's remains a separate candidate, and the composite then has a short segment between the two.
 
 ```qvr
 import clocks as C
@@ -103,7 +103,7 @@ where
 
 The first test composes two affine maps, $t \mapsto 2t + 1$ followed by $t \mapsto 0.5t + 0.25$, and checks the composite $t \mapsto t + 0.75$ exactly at two readings. It also inverts a map $f$ with three knots and checks that $f \circ f^{-1}$ agrees with the identity to within $10^{-12}$ at readings inside and outside the knots.
 
-The second test composes two piecewise maps whose candidate knots partly coincide. The composite has the four distinct knots $0, 1, 2, 3$ in a column of capacity six, and at two readings it agrees to within $10^{-12}$ with applying the two maps in turn, whose values are also compared with the constants $0.9$ and $2.5$ that the knots give. The coincident knots in this test are exactly equal, so the test does not bear on knots that differ by rounding.
+The second test composes two piecewise maps whose candidate knots partly coincide. The composite has the four distinct knots $0, 1, 2, 3$ in a column of capacity six, and at two readings it agrees to within $10^{-12}$ with applying the two maps in turn, whose values are also compared with the constants $0.9$ and $2.5$ that the knots give. The coincident knots in this test are exactly equal. The third test bears on knots that differ by rounding: $f$ has the knots $0, 1, 3$ with values $0, 0.9, 2.5$, and $g$ has a knot at $0.7 + 0.2$, whose preimage $0.9999999999999999$ and the knot $1$ both have the composite value $2$. The composite must have three knots and the values $1$ at $0.5$ and $3$ at $2$ to within $10^{-12}$.
 
 ```qvr
 family Acquisition : Type

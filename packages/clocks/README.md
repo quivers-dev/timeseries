@@ -41,7 +41,7 @@ The client chooses the clock domains, the tolerance on drift that a map must mee
 
 Run `qvr ci source --member clocks` at the workspace root to stage dependencies and check this package. With a lockfile in this package directory, `qvr test --no-cache src` runs the tests of every literate module.
 
-The tests check each operation on a few hand-computed inputs, and each kind of refusal on one input. Comparisons of floating-point results use an absolute tolerance of $10^{-12}$ or exact equality, and one test of the repeated median runs under exact arithmetic. There is no independent numerical reference. The expected values are constants written in each test, and the prose beside the test derives them from the formulas of the module.
+The tests check each operation on a few hand-computed inputs, and each kind of refusal on at least one input. They cover drift bounds on fitted slopes, the evaluation of a piecewise map inside and beyond its knots, the origin tolerance and the end of a fine grid in the subgrid search, and degenerate units. Comparisons of floating-point results use an absolute tolerance of $10^{-12}$ or exact equality, and one test of the repeated median runs under exact arithmetic. There is no independent numerical reference. The expected values are constants written in each test, and the prose beside the test derives them from the formulas of the module.
 
 ## Versions
 
