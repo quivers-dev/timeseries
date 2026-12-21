@@ -55,6 +55,37 @@ define source_fixture() : Bool !{} =
 
 test "source reconstruction matches the scalar Gaussian posterior" [numbers=float64] =
     expect source_fixture()
+
+define two_source_fixture() : Bool !{} =
+    let field = [[1.0], [2.0]]
+    let mean <- posterior_mean[2, 1](field, [[1.0, 0.0], [0.0, 2.0]], [[1.0]], [6.0])
+    let covariance <- posterior_covariance[2, 1](field, [[1.0, 0.0], [0.0, 2.0]], [[1.0]])
+    let white_mean <- posterior_mean[2, 1](field, [[1.0, 0.0], [0.0, 1.0]], [[1.0]], [6.0])
+    let white_covariance <- posterior_covariance[2, 1](field, [[1.0, 0.0], [0.0, 1.0]], [[1.0]])
+    let mean_error = sum(abs(mean - [0.6, 2.4])) + sum(abs(white_mean - [1.0, 2.0]))
+    let covariance_error = sum(sum(abs(covariance - [[0.9, -0.4], [-0.4, 0.4]])))
+    let white_error = sum(sum(abs(white_covariance - [[5.0 / 6.0, -1.0 / 3.0], [-1.0 / 3.0, 1.0 / 3.0]])))
+    return mean_error + covariance_error + white_error < 1e-12
+
+test "two sources seen by one channel share the posterior through the lead field" [numbers=float64] =
+    expect two_source_fixture()
+
+define information_form(
+    a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 2], field : Real[Fin 2, Fin 2], observed : Real[Fin 2],
+) : Bool !{} =
+    let identity = [[1.0, 0.0], [0.0, 1.0]]
+    let prior = matmul(a, transpose(a)) + identity
+    let noise = matmul(b, transpose(b)) + identity
+    let mean <- posterior_mean[2, 2](field, prior, noise, observed)
+    let covariance <- posterior_covariance[2, 2](field, prior, noise)
+    let precision = inverse(prior) + matmul(matmul(field, inverse(noise)), transpose(field))
+    let expected = inverse(precision)
+    let expected_mean = matmul(expected, matmul(field, solve(noise, observed)))
+    let size = (1.0 + sum(sum(abs(prior)))) * (1.0 + sum(sum(abs(noise)))) * (1.0 + sum(sum(abs(field)))) * (1.0 + sum(sum(abs(field))))
+    return sum(sum(abs(covariance - expected))) <= 1e-10 * size && sum(abs(mean - expected_mean)) <= 1e-10 * size * (1.0 + sum(abs(observed)))
+
+property "the posterior agrees with the information form" [numbers=float64, cases=50, seed=17, size=5] forall (a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 2], field : Real[Fin 2, Fin 2], observed : Real[Fin 2]) =
+    expect information_form(a, b, field, observed)
 ```
 
 ## References

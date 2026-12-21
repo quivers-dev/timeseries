@@ -48,6 +48,26 @@ define beam_fixture() : Bool !{} =
 
 test "the unit-gain filter minimizes the diagonal noise variance" [numbers=float64] =
     expect beam_fixture()
+
+define correlated_fixture() : Bool !{} =
+    let covariance = [[2.0, 1.0], [1.0, 2.0]]
+    let weights <- lcmv[2]([1.0, 0.0], covariance)
+    let variance = sum(weights * matmul(covariance, weights))
+    return abs(weights[0] - 1.0) < 1e-12 && abs(weights[1] + 0.5) < 1e-12 && abs(variance - 1.5) < 1e-12
+
+define spectral_fixture() : Bool !{} =
+    let lead = [complex(1.0, 0.0), complex(0.0, 2.0)]
+    let cross_spectrum = [[complex(2.0, 0.0), complex(0.0, 1.0)], [complex(0.0, -1.0), complex(2.0, 0.0)]]
+    let weights <- dics[2](lead, cross_spectrum)
+    let gain = sum(conj(weights) * lead)
+    let error = abs(weights[0] - complex(2.0 / 7.0, 0.0)) + abs(weights[1] - complex(0.0, 5.0 / 14.0))
+    return error < 1e-12 && abs(gain - complex(1.0, 0.0)) < 1e-12
+
+test "a correlated covariance gives the unit-gain filter a negative weight" [numbers=float64] =
+    expect correlated_fixture()
+
+test "the frequency-domain filter conjugates the lead field" [numbers=float64] =
+    expect spectral_fixture()
 ```
 
 ## References
