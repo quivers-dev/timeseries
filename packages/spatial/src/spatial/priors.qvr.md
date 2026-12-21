@@ -149,9 +149,21 @@ define rejects_isolated_unit() : Bool !{} =
         D.Err(problem) =>
             return problem == S.InvalidPrecision
 
+define path_proper_entries() : Bool !{} =
+    let path : S.Edges[2] = {first = [0, 1], second = [1, 2], weight = [1.0, 1.0]}
+    let proper <- proper_car_precision[3, 2](path, 2.0, 0.25)
+    case proper
+        D.Ok(b) =>
+            let expected : Real[Fin 3, Fin 3] = [[2.0, -0.5, 0.0], [-0.5, 4.0, -0.5], [0.0, -0.5, 2.0]]
+            let error = sum over i : Fin 3. sum over j : Fin 3. abs(b[i, j] - expected[i, j])
+            return error == 0.0
+        D.Err(_) =>
+            return false
+
 test "the intrinsic and proper precisions use the path Laplacian" [numbers=float64] =
     expect path_precisions()
     expect rejects_isolated_unit()
+    expect path_proper_entries()
 ```
 
 
