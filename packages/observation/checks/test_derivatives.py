@@ -14,11 +14,17 @@ from pathlib import Path
 import pytest
 import torch
 from quivers.dsl import loads
+from quivers.packages.workspace import Workspace, package_build
 from quivers.qiec import invoke_entry
 from quivers.qiec.numbers import NumberDomain
 
-_PACKAGE = Path(__file__).resolve().parents[1]
-_ROOTS = (str(_PACKAGE),)
+# The package's own build gives its module root, the `source` directory of
+# qvr.toml, and the roots of any non-builtin dependency.
+_BUILD = package_build(Workspace(Path(__file__).resolve().parents[1]))
+_ROOTS = (
+    _BUILD.root.module_root(),
+    *(package.module_root() for package in _BUILD.packages if package.source != "builtin"),
+)
 _NUMBERS = NumberDomain(real="float64")
 
 
