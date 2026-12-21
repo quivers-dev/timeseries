@@ -35,6 +35,15 @@ define step_up_example() : Bool !{} =
 
 test "step up returns decisions in the original order" [numbers=float64] =
     expect step_up_example()
+
+define step_up_beyond_own_bound() : Bool !{} =
+    let crossing <- benjamini_hochberg[2]([0.04, 0.03], 0.05)
+    let tied <- benjamini_hochberg[3]([0.02, 0.9, 0.02], 0.05)
+    let none <- benjamini_hochberg[2]([0.9, 0.8], 0.05)
+    return crossing[0] && crossing[1] && tied[0] && not tied[1] && tied[2] && not none[0] && not none[1]
+
+test "step up rejects a p-value above its own bound when a larger one meets its bound" [numbers=float64] =
+    expect step_up_beyond_own_bound()
 ```
 
 ## References
