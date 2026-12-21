@@ -47,7 +47,7 @@ $$
 
 to the prediction at $t$, which is the form that [`convolution.encode`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution/encode.qvr.md) computes from the output of `amplitudes`.
 
-Availability is conserved in a second sense. Every event in (2) carries the availability $a$ of its mark, and so an [evidence cut](../timecourse.qvr.md) keeps either all of the events allocated from a mark or none of them. A cut thus cannot admit part of a measure.
+Availability is conserved in a second sense. Every event in (2) has the availability $a$ of its mark, and so an [evidence cut](../timecourse.qvr.md) keeps either all of the events allocated from a mark or none of them. A cut thus cannot admit part of a measure.
 
 These statements follow from (1) and (2) in exact arithmetic. The tests below check them on single allocations.
 

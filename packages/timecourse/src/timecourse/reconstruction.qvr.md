@@ -11,7 +11,7 @@ The zero-order hold reconstructs a signal from samples $(t_0, v_0), \ldots, (t_m
 
 $$v(t) = v_i, \qquad t_i \leq t < t_{i+1}.$$
 
-The samples do not determine how long the last value lasts, and so an end time must be supplied to serve as $t_{m+1}$. `hold` takes the end as an argument. `held` uses the closing bound of the stream's declared extent, and it returns `UndeclaredExtent` for a stream that declares none.
+The samples do not determine how long the last value lasts, and so an end time must be supplied in the place of $t_{m+1}$. `hold` takes the end as an argument. `held` uses the closing bound of the stream's declared extent, and it returns `UndeclaredExtent` for a stream that declares none.
 
 `hold` returns the first of four refusals: `InvalidTime` when the end is not finite; the problem that `T.validate` reports for the stream; `NonIncreasingSamples` when a sample time does not exceed the one before it; and `InvalidInterval` when the end does not exceed the last sample time.
 

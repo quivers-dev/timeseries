@@ -3,7 +3,7 @@ title: "Event-locked epochs"
 description: "Extracts fixed-length windows around events from a sampled series without crossing segment breaks, and subtracts per-channel baselines."
 ---
 
-How is a continuous recording cut into windows around events without joining samples from the two sides of an interruption? Analyses of evoked responses cut a recording into *epochs*, windows of fixed length around each event, and often subtract from each epoch its mean over a baseline period before the event. This module extracts epochs from a [series](series.qvr.md) and applies the baseline, keeping track of the samples that are missing.
+How is a continuous recording cut into windows around events without joining samples from the two sides of an interruption? Analyses of evoked responses cut a recording into *epochs*, windows of fixed length around each event, and often subtract from each epoch its mean over a baseline period before the event. This module extracts epochs from a [series](series.qvr.md) and applies the baseline, and it records at each step which samples are missing.
 
 ## Windows around events
 

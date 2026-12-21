@@ -23,7 +23,7 @@ A stream may also declare its *extent* $[a, b)$, the half-open part of the axis 
 
 A value computed from language input has two times: the time at which it is placed on the clock and the amount of input from which it was computed. A parser's probability for the third word of a sentence, for instance, depends on three words, and so it cannot explain a response recorded before the third word appeared.
 
-A `Mark` thus carries an occurrence identifier, a value and an *availability* $k$. The availability is a tick of an ordinal clock, such as word position, which I refer to as the evidence clock. Two operations use it. The first, which I refer to as the *evidence cut* at $k$, keeps the entries that were available by $k$:
+A `Mark` thus has an occurrence identifier, a value and an *availability* $k$. The availability is a tick of an ordinal clock, such as word position, which I refer to as the evidence clock. Two operations use it. The first, which I refer to as the *evidence cut* at $k$, keeps the entries that were available by $k$:
 
 $$\mathsf{through}(S, k) = \{e \in S : \mathsf{available}(e) \leq k\}.$$
 
