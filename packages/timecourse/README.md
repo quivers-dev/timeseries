@@ -61,4 +61,4 @@ The manifest gives version 0.2.0 and requires Quivers 0.91 or later. See the [ch
 
 ## License
 
-The package is distributed under the MIT License. The [license file](LICENSE) names Julian Grove and Aaron Steven White as the copyright holders.
+The package is distributed under the MIT License. The [license file](LICENSE) names Aaron Steven White as the copyright holder.

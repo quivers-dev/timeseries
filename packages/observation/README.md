@@ -57,4 +57,4 @@ The package is at version 0.1.0, its initial development version, and supports Q
 
 ## License
 
-The package is distributed under the MIT License. The [license file](LICENSE) names Julian Grove and Aaron Steven White as copyright holders, and the package contains no separately licensed material.
+The package is distributed under the MIT License. The [license file](LICENSE) names Aaron Steven White as the copyright holder, and the package contains no separately licensed material.

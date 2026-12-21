@@ -148,4 +148,4 @@ See the [workspace changelog](CHANGELOG.md) for changes shared by its members.
 
 ## License
 
-The workspace is distributed under the MIT License. The [license file](LICENSE) names Julian Grove and Aaron Steven White as the copyright holders, and each member README links the license of that member.
+The workspace is distributed under the MIT License. The [license file](LICENSE) names Aaron Steven White as the copyright holder, and each member README links the license of that member.
