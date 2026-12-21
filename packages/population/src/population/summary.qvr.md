@@ -3,25 +3,27 @@ title: "Combining estimates with known variances"
 description: "Precision-weighted random-effects summaries, partial pooling of participant estimates, generalized least squares, and the restricted log likelihood."
 ---
 
-Estimates from different participants are rarely equally precise, since some contribute more data or less noise than others. This module combines estimates whose sampling variances are known, or treated as known.
+How should estimates of unequal precision be combined into one estimate for the population? Participants rarely contribute equally precise estimates, since some provide more data or less noisy data than others. This module combines estimates whose sampling variances are known, or are treated as known, first for one estimate per participant and then for several estimates that share random effects.
 
 ## Random effects and partial pooling
 
-Let $b_i$ be the estimate for participant $i$, with sampling variance $v_i$ around that participant's own effect $\theta_i$, and let the effects vary in the population:
+Let $b_i$ be the estimate for participant $i$, with sampling variance $v_i$ around that participant's own effect $\theta_i$, and let the effects vary in the population with mean $\mu$ and variance $\tau^2$:
 
 $$b_i \mid \theta_i \sim \mathcal{N}(\theta_i, v_i), \qquad \theta_i \sim \mathcal{N}(\mu, \tau^2).$$
 
-Integrating over $\theta_i$ gives $b_i \sim \mathcal{N}(\mu, v_i + \tau^2)$. For a given $\tau^2$, `summary` returns the estimate of $\mu$ that weights each participant by precision, with its variance,
+Integrating over $\theta_i$ gives $b_i \sim \mathcal{N}(\mu, v_i + \tau^2)$. For a given $\tau^2$, `summary` returns the estimate of $\mu$ that weights each participant by the precision of this marginal law, together with the variance of that estimate,
 
 $$\hat\mu = \frac{\sum_i w_i b_i}{\sum_i w_i}, \qquad \operatorname{Var}(\hat\mu) = \frac{1}{\sum_i w_i}, \qquad w_i = \frac{1}{v_i + \tau^2}.$$
 
-With $\tau^2 = 0$, every participant is assumed to have the same effect. As $\tau^2$ grows, the weights become equal.
+With $\tau^2 = 0$, every participant is assumed to have the same effect, and the weights are the inverse sampling variances. As $\tau^2$ grows relative to the $v_i$, the weights approach equality and $\hat\mu$ approaches the unweighted mean.
 
-`subject_mean` gives the expected effect for one participant given the estimate and the population,
+`subject_mean` gives the posterior mean of one participant's effect given that participant's estimate and the population parameters,
 
 $$\operatorname{E}[\theta_i \mid b_i] = \mu + \frac{\tau^2}{v_i + \tau^2}\,(b_i - \mu),$$
 
-which moves an imprecise estimate toward the population mean more than a precise one.
+which moves an imprecise estimate toward the population mean more than it moves a precise one.
+
+The block below defines the record `Summary`, which holds $\hat\mu$ as `mean` and $\operatorname{Var}(\hat\mu)$ as `variance`, and the two functions. The argument `between_variance` is the variance $\tau^2$ itself, on the same scale as the sampling variances. Both functions are pure and check nothing: each $v_i + \tau^2$ must be positive, and `summary` needs at least one participant, since the total weight of an empty array is zero.
 
 ```qvr
 export record Summary {mean : Real, variance : Real}
@@ -42,7 +44,7 @@ export define subject_mean(
 
 ### Example
 
-Estimates 2 and 4 with variances 1 and 3 have weights $1$ and $1/3$ when $\tau^2 = 0$, so the combined estimate is $2.5$ with variance $3/4$. A participant with estimate 4 and unit variance, in a population with mean 2 and unit variance, has expected effect 3.
+Estimates 2 and 4 with variances 1 and 3 have weights $1$ and $1/3$ when $\tau^2 = 0$, so the combined estimate is $2.5$ with variance $3/4$. A participant with estimate 4 and unit sampling variance, in a population with mean 2 and unit variance, has posterior mean 3. The test below checks the first two values to within $10^{-12}$ and the third exactly.
 
 ```qvr
 define pooling_example() : Bool !{} =
@@ -56,14 +58,16 @@ test "known sampling variances determine the partial pooling weights" [numbers=f
 
 ## Estimates that share random effects
 
-A participant often contributes several estimates, which are then correlated. Let $y$ contain all estimates, with sampling covariance $S$. Let $X$ be the design for the population coefficients $\beta$, and $Z$ the design for random coefficients with covariance $LL^{\mathsf T}$. If the two sources of variation are independent, then
+A participant often contributes several estimates, which are then correlated. Let $y$ contain all $n$ estimates, with sampling covariance $S$. Let $X$ be the design for the $p$ population coefficients $\beta$, and let $Z$ be the design for random coefficients whose covariance is $LL^{\mathsf T}$ for a factor $L$. If the sampling errors and the random coefficients are independent, then
 
 $$
 y \mid \beta \sim \mathcal{N}(X\beta, V),\qquad
 V=S+(ZL)(ZL)^{\mathsf T},
 $$
 
-and `marginal_covariance` returns $V$. Two estimates from one participant covary because they load on the same random coefficient.
+and `marginal_covariance` returns $V$ from `sampling` $= S$, `random_design` $= Z$ and `random_factor` $= L$. Two estimates from one participant covary because their rows of $Z$ load on the same random coefficient.
+
+The same block declares `FixedFit`, the record that `fit_fixed` returns in the next section: the coefficient estimates, their covariance, the residual quadratic form $(y - X\hat\beta)^{\mathsf T} V^{-1} (y - X\hat\beta)$, and the restricted log density. The static dimensions `Measure`, `RandomEffect` and `FixedEffect` are $n$, the number of random coefficients, and $p$, and the type checker establishes that the arrays agree on them.
 
 ```qvr
 export define marginal_covariance[Measure : Nat, RandomEffect : Nat](
@@ -83,7 +87,7 @@ For a given $V$, `fit_fixed` returns the generalized least-squares estimate of $
 
 $$\hat\beta = J^{-1} X^{\mathsf T} V^{-1} y, \qquad \operatorname{Cov}(\hat\beta) = J^{-1}, \qquad J = X^{\mathsf T} V^{-1} X.$$
 
-To estimate the variances in $V$ or compare models of them, one can use the density of $y$ with $\beta$ integrated out under a flat prior. For $n$ estimates and $p$ coefficients, its logarithm is
+To estimate the variances in $V$, or to compare models of them, one can use the density of $y$ with $\beta$ integrated out under a flat prior. For $n$ estimates and $p$ coefficients, its logarithm is
 
 $$
 -\tfrac12\Big[
@@ -92,11 +96,13 @@ $$
 \Big],
 $$
 
-which is the restricted log likelihood, up to a constant that depends only on $X$. It accounts for the degrees of freedom used in estimating $\beta$, which the ordinary likelihood at $\hat\beta$ does not. The value changes with the scaling of $X$, so it can compare models that differ in $V$ but not models with different $X$. The matrix $V$ must be positive definite and the columns of $X$ independent.
+which is the restricted log likelihood up to a constant that depends only on $X$. The term $\log\det J$ accounts for the degrees of freedom spent on estimating $\beta$, which the ordinary likelihood evaluated at $\hat\beta$ ignores. Because the value changes with the scaling of $X$, it can compare models that differ in $V$ and share $X$, but it cannot compare models with different $X$.
+
+`fit_fixed` whitens $X$ and $y$ by the Cholesky factor of $V$, so that $J$ and the residual quadratic form are an ordinary cross-product and a sum of squares, and it reads both log determinants from the diagonals of the two Cholesky factors. The matrix $V$ must be positive definite and the columns of $X$ linearly independent. The function checks neither condition.
 
 ### Examples
 
-Three estimates $1, 2, 3$ with variance 2 and a single mean have $\hat\beta = 2$ with variance $2/3$, residual sum $1$, and $\det V \det J = 8 \times 3/2 = 12$. In the second example, the first two estimates share a random coefficient with variance 4 and thus have covariance 4, while the third is independent of both.
+In the first example, three estimates $1, 2, 3$ with variance 2 and a single mean have $\hat\beta = 2$ with variance $2/3$, residual quadratic form $1$, and $\det V \det J = 8 \times 3/2 = 12$. In the second, the first two estimates share a random coefficient with variance 4 and thus have covariance 4, while the third loads on a different coefficient with variance 9 and is independent of both. The block below defines `fit_fixed` and then tests both examples to within $10^{-14}$.
 
 ```qvr
 export define fit_fixed[Measure : Nat, FixedEffect : Nat](

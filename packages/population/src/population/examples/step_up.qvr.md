@@ -3,7 +3,7 @@ title: Selecting hypotheses by a step-up rule
 description: At level 0.05, a probability of 0.01 passes the first ranked threshold for two hypotheses. The probability of 0.20 exceeds the second.
 ---
 
-At level 0.05, a probability of 0.01 passes the first ranked threshold for two hypotheses. The probability of 0.20 exceeds the second.
+Which of two hypotheses does [`benjamini_hochberg`](../thresholds.qvr.md) select at level 0.05 when their $p$-values are 0.01 and 0.20? With two tests, the ranked bounds are $0.025$ and $0.05$. The smaller value is at most the first bound and the larger exceeds the second, so the rule selects the first hypothesis alone, which the test below checks.
 
 ```qvr
 import population.thresholds as T

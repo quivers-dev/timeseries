@@ -3,15 +3,15 @@ title: "The false discovery rate"
 description: "The Benjamini–Hochberg step-up procedure, returning a rejection decision for each p-value in its original order."
 ---
 
-An analysis that tests many hypotheses at a fixed level rejects some true ones by chance. [Benjamini and Hochberg (1995)](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x) propose to control the false discovery rate, the expected proportion of rejected hypotheses that are true.
+Which of many tested hypotheses can be rejected while keeping the share of mistaken rejections small? An analysis that tests many hypotheses at a fixed level rejects some true ones by chance. [Benjamini and Hochberg (1995)](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x) propose to control the false discovery rate: the expected proportion of the rejected hypotheses that are in fact true, with the proportion taken to be zero when nothing is rejected.
 
 Let $p_{(1)} \leq \cdots \leq p_{(m)}$ be the ordered $p$-values of $m$ tests, and let $q$ be the desired rate. The procedure finds
 
 $$k = \max\Big\{ i : p_{(i)} \leq \frac{i}{m}\, q \Big\}$$
 
-and rejects the hypotheses with the $k$ smallest $p$-values, or none if there is no such $i$. A $p$-value may thus exceed its own bound and still be rejected because a larger one meets its bound. If the tests are independent, the false discovery rate is at most $q$. This also holds under some forms of positive dependence ([Benjamini & Yekutieli, 2001](https://doi.org/10.1214/aos/1013699998)).
+and rejects the hypotheses with the $k$ smallest $p$-values, or none if no index satisfies the inequality. A $p$-value may thus exceed its own bound and still be rejected because a larger one meets its bound, which is what makes the procedure a step-up rule. If the tests are independent, the false discovery rate is at most $q$. The bound also holds under some forms of positive dependence ([Benjamini & Yekutieli, 2001](https://doi.org/10.1214/aos/1013699998)). The package implements the rule and relies on these sources for the guarantee, which no test here checks.
 
-`benjamini_hochberg` returns a decision for each test in the original order. It expects at least one $p$-value, with all of them between zero and one.
+`benjamini_hochberg` takes the $p$-values as `probabilities` and $q$ as `level`, and it returns a decision for each test in the original order. It sorts the values, compares each with its bound using the non-strict inequality above, takes the largest sorted value that meets its bound as a cutoff, and rejects every test whose $p$-value is at most that cutoff. Tied $p$-values thus receive the same decision. The function expects at least one $p$-value, with all of them between zero and one, and it checks neither condition.
 
 ```qvr
 export define benjamini_hochberg[Tests : Nat](
@@ -26,7 +26,7 @@ export define benjamini_hochberg[Tests : Nat](
 
 ## Example
 
-At $q = 0.05$, the $p$-values $0.01, 0.02, 0.03, 0.5$ have bounds $0.0125, 0.025, 0.0375, 0.05$. The largest index that meets its bound is 3, so all but the last are rejected.
+At $q = 0.05$, the $p$-values $0.01, 0.02, 0.03, 0.5$ have bounds $0.0125, 0.025, 0.0375, 0.05$. The largest index that meets its bound is 3, so all but the last are rejected. The test passes the values in a different order and checks that each decision returns at the position of its $p$-value. In this input every rejected value also meets its own bound, so the test does not exercise the step-up case described above.
 
 ```qvr
 define step_up_example() : Bool !{} =

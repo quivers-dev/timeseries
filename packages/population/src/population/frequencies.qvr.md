@@ -3,15 +3,19 @@ title: "Model frequencies"
 description: "Scores per-participant model evidences when each participant follows one of several models with unknown population frequencies."
 ---
 
-Models are often compared by adding each one's log evidence over participants, which assumes that a single model describes everyone. This module allows participants to differ. Each is described by one of several models, and the quantity of interest is how common each model is in the population.
+How common is each of several models in a population when different participants may be described by different models? Adding each model's log evidence over participants assumes that a single model describes everyone. This module instead treats the model that describes a participant as an unobserved draw from population frequencies, and it gives the likelihood of those frequencies.
 
-Let $\ell_{sm} = \log p(y_s \mid m)$ be the log evidence of model $m$ for participant $s$, and let $r_m$ be the frequency of the model in the population. Since the participant's model is unknown, the likelihood sums over the possibilities, and participants are independent given $r$:
+Let $\ell_{sm} = \log p(y_s \mid m)$ be the log evidence of model $m$ for participant $s$, and let $r_m$ be the frequency of model $m$ in the population. Since the participant's model is unobserved, the likelihood sums over the models, and participants are independent given $r$:
 
 $$\log p(y \mid r) = \sum_s \log \sum_m r_m\, e^{\ell_{sm}}.$$
 
-`marginal` gives the term for one participant, and `score` the total. With a prior on $r$, the score defines a posterior distribution over the frequencies. If $r$ puts all its mass on one model, then the score is the sum of that model's log evidences.
+`marginal` gives the term for one participant, and `score` gives the total. With a prior on $r$, the score defines a posterior distribution over the frequencies, though the package supplies neither the prior nor the inference. If $r$ puts all of its mass on one model, then the score is the sum of that model's log evidences.
 
-The argument `log_frequency` gives the logarithms of the frequencies up to a constant, since the functions normalize them. A value of $-\infty$ excludes a model, and it is an error to exclude all of them. Row $s$ of `log_evidence` holds the log evidences of participant $s$, one column per model. `marginal` is the `mixture` of [`observation`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation.qvr.md) with the frequencies as weights, and it returns its errors. `score` folds `marginal` over the rows. It stops at the first participant whose term is a problem and returns that problem, so the problem reported is the one that the earliest participant raises. With no participants, the score is zero if the frequencies are valid, and otherwise the problem that they raise.
+The argument `log_frequency` gives the logarithms of the frequencies up to an additive constant, since both functions normalize them. A value of $-\infty$ excludes a model. Row $s$ of `log_evidence` holds the log evidences of participant $s$, with one column per model.
+
+`marginal` is the `mixture` of [`observation`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation.qvr.md) with the frequencies as weights, and it returns that function's problems: `InvalidParameters` for an entry that is $+\infty$ or not a number, and `NoAlternatives` when every model is excluded. `score` folds `marginal` over the rows with a `Result` as its accumulator. Once a row has produced a problem, the later rows are not scored, and so `score` returns the problem of the earliest participant that has one. With no participants, the score is zero when some model has positive frequency, and it is otherwise the problem that the frequencies raise.
+
+The block below defines both functions and the private fold step `add_participant`.
 
 ```qvr
 import std.data as D
@@ -51,7 +55,7 @@ export define score[Participants : Nat, Models : Nat](
 
 ## Examples
 
-With a single model, the score is that model's log evidence whatever finite value `log_frequency` has. With frequencies $3/4$ and $1/4$, a participant with evidences $(0.8, 0.2)$ has likelihood $0.65$ and one with $(0.1, 0.7)$ has $0.25$, so the score is $\log(0.65 \times 0.25)$. With no participants, the score is zero, provided that some model has positive frequency.
+The three tests below work one case each. With a single model, the term for a participant is that model's log evidence, whatever finite value `log_frequency` has. With frequencies $3/4$ and $1/4$, a participant with evidences $(0.8, 0.2)$ has likelihood $0.65$ and one with $(0.1, 0.7)$ has $0.25$, so the score is $\log(0.65 \times 0.25)$. With no participants, the score is zero for a finite log frequency and `NoAlternatives` when the only model is excluded. The numerical comparisons are made on the likelihood scale to within $10^{-12}$.
 
 ```qvr
 define single_model() : Bool !{} =
@@ -91,7 +95,7 @@ test "the empty cohort has unit likelihood only with a valid model population" [
     expect empty_controls()
 ```
 
-The first participant to raise a problem determines it. Below, the first participant's evidence is not a number and the second participant's frequencies would exclude every model, so the problem is the invalid parameter. A common shift of the log frequencies cancels in the normalization.
+The next block checks the order of problems and the normalization. In its first call, the first participant has a log evidence that is not a number, and the score is `InvalidParameters`. In its second call, every model is excluded and the invalid entry belongs to the second participant. The score is `NoAlternatives`, which the first participant raises, so the second participant's row was not reached. The property then checks that a common shift of the log frequencies changes the score by less than $10^{-12}$ at each of the five listed shifts.
 
 ```qvr
 define first_problem() : Bool !{} =
