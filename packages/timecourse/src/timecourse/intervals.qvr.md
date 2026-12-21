@@ -237,7 +237,7 @@ Two of the claims above are checked beyond single cases. The first is that `conv
 
 The second claim is that $\mathsf{relate}(b, a) = \mathsf{converse}(\mathsf{relate}(a, b))$, where the two sides also refuse together when an interval is invalid. Endpoints range over the reals, which no model can enumerate, and so this law is stated as a property and checked at every assignment of the endpoints from $0, 1, 2, 3$. These 256 assignments include every relation and every pair with an empty or reversed interval.
 
-`relate` reads finite endpoints only through comparisons, and every weak ordering of four endpoints occurs among the 256 assignments. I thus take the property to cover every pair of intervals with finite endpoints, though this argument is mine and the checker does not verify it. The property generates no endpoint that is not finite. And it checks only that the two directions agree, so that the test above is what checks that `relate` returns the intended relation.
+`relate` reads finite endpoints only through comparisons, and every weak ordering of four endpoints occurs among the 256 assignments. We thus take the property to cover every pair of intervals with finite endpoints, though this argument is mine and the checker does not verify it. The property generates no endpoint that is not finite. And it checks only that the two directions agree, so that the test above is what checks that `relate` returns the intended relation.
 
 ```qvr
 theory Involution

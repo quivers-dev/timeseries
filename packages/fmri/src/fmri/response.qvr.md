@@ -128,7 +128,7 @@ where $h_{\delta + \Delta}$ has its onset delayed by $\Delta$ and $h_{w_1 + \Del
 
 The parameters are valid when the reference, the delayed response, and the widened response are each valid and both steps are positive and finite. Since differencing is linear, `integrals` applies the same differences to the three integrals.
 
-I follow [SPM12](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_get_bf.m) in the form of the two differences, which it computes with $\Delta = 1$ and $\Delta' = 0.01$ seconds. SPM12 also normalizes each sampled response and orthogonalizes the columns, which this module does not do, so coefficients from the two are on different scales. Finite impulse response, Fourier, and spline bases are in [`convolution`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution.qvr.md).
+We follow [SPM12](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_get_bf.m) in the form of the two differences, which it computes with $\Delta = 1$ and $\Delta' = 0.01$ seconds. SPM12 also normalizes each sampled response and orthogonalizes the columns, which this module does not do, so coefficients from the two are on different scales. Finite impulse response, Fourier, and spline bases are in [`convolution`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution.qvr.md).
 
 ```qvr
 export module GammaPerturbations : ResponseBasis

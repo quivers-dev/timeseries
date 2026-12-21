@@ -11,7 +11,7 @@ Let a state $x \in \mathbb{R}^d$ evolve as $\dot x = A x + b\,u(t)$ for a scalar
 
 $$h(\ell) = c^{\mathsf T} e^{A\ell}\, b, \qquad \ell \geq 0,$$
 
-and $h(\ell) = 0$ for $\ell < 0$. Its integral from zero is $c^{\mathsf T} A^{-1}(e^{A\ell} - I)\,b$ when $A$ is invertible, but $A$ need not be: a system with a conserved or integrating component has a zero eigenvalue. I follow [Van Loan (1978)](https://doi.org/10.1109/TAC.1978.1101743) in reading the integral from the exponential of one larger matrix, which requires no inverse:
+and $h(\ell) = 0$ for $\ell < 0$. Its integral from zero is $c^{\mathsf T} A^{-1}(e^{A\ell} - I)\,b$ when $A$ is invertible, but $A$ need not be: a system with a conserved or integrating component has a zero eigenvalue. We follow [Van Loan (1978)](https://doi.org/10.1109/TAC.1978.1101743) in reading the integral from the exponential of one larger matrix, which requires no inverse:
 
 $$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right) = \begin{pmatrix} e^{A\ell} & \int_0^\ell e^{Au} b\,\mathrm{d}u\\ 0 & 1 \end{pmatrix}.$$
 
