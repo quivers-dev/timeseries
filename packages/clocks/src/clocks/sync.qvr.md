@@ -56,14 +56,14 @@ export define least_squares[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Resul
         if not valid_x || not valid_y then
             return D.Err(C.InvalidTime)
         else
-            let mean_x = mean(x)
-            let mean_y = mean(y)
-            let centered_x = x - mean_x
-            let centered_y = y - mean_y
-            let spread = sum(centered_x * centered_x)
-            if spread == 0.0 then
+            if max(x) == min(x) then
                 return D.Err(C.TooFewPairs)
             else
+                let mean_x = mean(x)
+                let mean_y = mean(y)
+                let centered_x = x - mean_x
+                let centered_y = y - mean_y
+                let spread = sum(centered_x * centered_x)
                 let scale = sum(centered_x * centered_y) / spread
                 let offset = mean_y - scale * mean_x
                 summarize[n](x, y, scale, offset)
@@ -170,7 +170,9 @@ export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.
             let dy = for i : Fin n. y[i] - mean_y[ids[i]]
             let spread = segment_sum(dx * dx, ids, count=n)
             let cross = segment_sum(dx * dy, ids, count=n)
-            let refused = for s : Fin n. int(present[s] && (counts[s] < 2.0 || spread[s] == 0.0))
+            let highest = segment_max(x, ids, count=n)
+            let lowest = segment_min(x, ids, count=n)
+            let refused = for s : Fin n. int(present[s] && (counts[s] < 2.0 || highest[s] == lowest[s]))
             if sum(refused) > 0 then
                 return D.Err(C.TooFewPairs)
             else
@@ -183,7 +185,33 @@ export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.
                 let x1 = for s : Fin n. select(present[s], x[int(select(present[s], lasts[s], 0.0))], 0.0)
                 let xs = flatten(for s : Fin n. [x0[s], x1[s]])
                 let ys = flatten(for s : Fin n. [slope[s] * x0[s] + intercept[s], slope[s] * x1[s] + intercept[s]])
-                M.piecewise_prefix[C0, C1, nat_mul(n, 2)](source, target, 2 * segments, xs, ys, drift_bound)
+                let knots <- M.piecewise_prefix[C0, C1, nat_mul(n, 2)](source, target, 2 * segments, xs, ys, D.None)
+                let source_unit <- C.seconds_per_unit[C0](source)
+                let target_unit <- C.seconds_per_unit[C1](target)
+                let rates <- segment_rates[n](present, slope, source_unit, target_unit, drift_bound)
+                case (knots, rates)
+                    (D.Err(problem), _) =>
+                        return D.Err(problem)
+                    (_, D.Err(problem)) =>
+                        return D.Err(problem)
+                    (D.Ok(warp), D.Ok(_)) =>
+                        return D.Ok(warp)
+
+# The drift bound applies to the fitted slope of each present segment and not to the joins between segments.
+define segment_rates[n : Nat](present : Bool[Fin n], slope : Real[Fin n], source : Real, target : Real, drift_bound : D.Option[Real]) : D.Result[C.Problem, Bool] !{} =
+    case drift_bound
+        D.None =>
+            return D.Ok(true)
+        D.Some(bound) =>
+            let valid <- C.finite(bound)
+            if not valid || bound < 0.0 then
+                return D.Err(C.InvalidClockMap)
+            else
+                let outside = for s : Fin n. int(present[s] && not (abs(slope[s] * target / source - 1.0) <= bound))
+                if sum(outside) > 0 then
+                    return D.Err(C.UnitMismatch)
+                else
+                    return D.Ok(true)
 ```
 
 ## Examples
@@ -282,6 +310,59 @@ test "a perfect repeated-median fit preserves exact rational readings" [numbers=
 
 test "offset, drift, and segment fits yield checked clock maps" [numbers=float64] =
     expect offset_checks()
+
+define rounded_constant_readings() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let source = C.MetricClock(Presentation, run, "present", 1.0)
+    let target = C.MetricClock(Recording, run, "recording", 1.0)
+    let tiny = 1.0 / 1073741824.0
+    let constant <- least_squares[3]([0.1, 0.1, 0.1], [1.0, 2.0, 3.0])
+    let close <- least_squares[2]([1.0, 1.0 + tiny], [0.0, 3.0 * tiny])
+    let segment <- segmentwise[Presentation, Recording, 5](source, target, [0.0, 1.0, 0.1, 0.1, 0.1], [0.0, 1.0, 2.0, 3.0, 4.0], [true, false, true, false, false], D.None)
+    case (constant, close, segment)
+        (D.Err(C.TooFewPairs), D.Ok(fit), D.Err(C.TooFewPairs)) =>
+            return fit.scale == 3.0 && fit.offset == -3.0
+        _ =>
+            return false
+
+test "equal source readings are refused even when their mean is rounded" [numbers=float64] =
+    expect rounded_constant_readings()
+
+define residual_summaries() : Bool !{} =
+    let ls <- least_squares[5]([0.0, 1.0, 2.0, 3.0, 4.0], [0.0, 1.0, 2.0, 3.0, 40.0])
+    case ls
+        D.Ok(fit) =>
+            return abs(fit.offset + 7.2) < 1.0e-12 && abs(fit.residual_sd - sqrt(103.68)) < 1.0e-12 && abs(fit.worst - 14.4) < 1.0e-12
+        D.Err(_) =>
+            return false
+
+test "least squares reports the residual spread about the fitted line" [numbers=float64] =
+    expect residual_summaries()
+
+define drift_bounds() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let source = C.MetricClock(Presentation, run, "present", 1.0)
+    let target = C.MetricClock(Recording, run, "recording", 1.0)
+    let steep <- least_squares[5]([0.0, 1.0, 2.0, 3.0, 4.0], [0.0, 1.0, 2.0, 3.0, 40.0])
+    let loose <- from_offsets[Presentation, Recording, 2](source, target, [0.0, 10.0], [0.5, 0.50001], D.Some(1.0e-5))
+    let tight <- from_offsets[Presentation, Recording, 2](source, target, [0.0, 10.0], [0.5, 0.50001], D.Some(1.0e-7))
+    let jump <- segmentwise[Presentation, Recording, 4](source, target, [0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 11.0, 12.0], [true, false, true, false], D.Some(0.01))
+    let fast <- segmentwise[Presentation, Recording, 4](source, target, [0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 11.0, 13.0], [true, false, true, false], D.Some(0.01))
+    let negative <- segmentwise[Presentation, Recording, 4](source, target, [0.0, 1.0, 2.0, 3.0], [0.0, 1.0, 11.0, 12.0], [true, false, true, false], D.Some(-1.0))
+    case steep
+        D.Ok(fit) =>
+            let refused <- fitted[Presentation, Recording](source, target, fit, D.Some(0.5))
+            case (refused, loose, tight, jump, fast, negative)
+                (D.Err(C.UnitMismatch), D.Ok(_), D.Err(C.UnitMismatch), D.Ok(warp), D.Err(C.UnitMismatch), D.Err(C.InvalidClockMap)) =>
+                    let inside <- M.at[Presentation, Recording](warp, 1.5)
+                    return abs(inside - 6.0) < 1.0e-12
+                _ =>
+                    return false
+        D.Err(_) =>
+            return false
+
+test "drift bounds apply to fitted slopes and not to the joins between segments" [numbers=float64] =
+    expect drift_bounds()
 ```
 
 ## References

@@ -230,6 +230,33 @@ define compact_tests() : Bool !{} =
 
 test "a metric calibration validates units, range, and knots" [numbers=float64] =
     expect compact_tests()
+
+define piecewise_tests() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let seconds = C.MetricClock(Acquisition, run, "acquisition", 1.0)
+    let infinite <- Math.inf()
+    let warp <- piecewise[Acquisition, Acquisition, 3](seconds, seconds, [0.0, 1.0, 3.0], [0.0, 2.0, 3.0], D.Some(1.5))
+    let narrow <- piecewise[Acquisition, Acquisition, 3](seconds, seconds, [0.0, 1.0, 3.0], [0.0, 2.0, 3.0], D.Some(0.6))
+    let unbounded <- piecewise[Acquisition, Acquisition, 2](seconds, seconds, [0.0, infinite], [0.0, 1.0], D.None)
+    let decreasing <- validate[Acquisition, Acquisition](Piecewise[Acquisition, Acquisition, 2](seconds, seconds, 2, [0.0, 1.0], [1.0, 0.0]))
+    let reversed <- validate[Acquisition, Acquisition](Affine(seconds, seconds, -1.0, 0.0))
+    let half <- shift[Acquisition](seconds, 0.5)
+    let away <- shift[Acquisition](seconds, infinite)
+    let moved <- validate[Acquisition, Acquisition](half)
+    let escaped <- validate[Acquisition, Acquisition](away)
+    case (warp, narrow, unbounded, decreasing, reversed, moved, escaped)
+        (D.Ok(w), D.Err(C.UnitMismatch), D.Err(C.InvalidClockMap), D.Err(C.NonIncreasingKnots), D.Err(C.InvalidClockMap), D.Ok(s), D.Err(C.InvalidClockMap)) =>
+            let before <- at[Acquisition, Acquisition](w, -1.0)
+            let inside <- at[Acquisition, Acquisition](w, 0.5)
+            let later <- at[Acquisition, Acquisition](w, 2.0)
+            let after <- at[Acquisition, Acquisition](w, 5.0)
+            let shifted <- at[Acquisition, Acquisition](s, 1.0)
+            return abs(before + 2.0) < 1.0e-12 && abs(inside - 1.0) < 1.0e-12 && abs(later - 2.5) < 1.0e-12 && abs(after - 4.0) < 1.0e-12 && abs(shifted - 1.5) < 1.0e-12
+        _ =>
+            return false
+
+test "piecewise maps evaluate inside and beyond their knots, and validation refuses invalid maps" [numbers=float64] =
+    expect piecewise_tests()
 ```
 
 The test does not evaluate a piecewise map or use a prefix shorter than its columns. The tests in [`clocks.composition`](composition.qvr.md) and [`clocks.sync`](sync.qvr.md) do both: the former module composes and compares maps, and the latter estimates maps from matched readings of two clocks.

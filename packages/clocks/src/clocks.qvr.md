@@ -153,6 +153,22 @@ define clock_checks() : Bool !{} =
 
 test "clock units and run identity are checked" [numbers=float64] =
     expect clock_checks()
+
+define degenerate_units() : Bool !{} =
+    let run : Run = {session = "session", run = "run-1"}
+    let infinite <- Math.inf()
+    let missing <- Math.nan()
+    let zero <- metric[Acquisition](Acquisition, run, "receiver", 0.0)
+    let unbounded <- metric[Acquisition](Acquisition, run, "receiver", infinite)
+    let undefined <- metric[Acquisition](Acquisition, run, "receiver", missing)
+    case (zero, unbounded, undefined)
+        (D.Err(InvalidTime), D.Err(InvalidTime), D.Err(InvalidTime)) =>
+            return true
+        _ =>
+            return false
+
+test "a zero, infinite, or undefined unit is refused" [numbers=float64] =
+    expect degenerate_units()
 ```
 
 ## Package references

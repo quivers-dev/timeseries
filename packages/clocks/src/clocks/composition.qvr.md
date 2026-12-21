@@ -36,7 +36,8 @@ define composed[C0 : Type, C1 : Type, C2 : Type, k1 : Nat, k2 : Nat](g : M.Clock
     let valid = for i : Fin nat_add(k1, k2). (int(i) < first && int(i) < used_f) || (int(i) >= first && int(i) - first < used_g)
     let ordered = sort(for i : Fin nat_add(k1, k2). select(valid[i], candidates[i], bound))
     let size = length(ordered)
-    let keep = for i : Fin nat_add(k1, k2). ordered[i] < bound && (int(i) == size - 1 || ordered[i] != ordered[min(int(i) + 1, size - 1)])
+    let images <- traverse(ordered, x -> through(x))
+    let keep = for i : Fin nat_add(k1, k2). ordered[i] < bound && (int(i) == size - 1 || (ordered[i] != ordered[min(int(i) + 1, size - 1)] && images[i] != images[min(int(i) + 1, size - 1)]))
     let packed = sort(for i : Fin nat_add(k1, k2). select(keep[i], ordered[i], bound))
     let used = sum(for i : Fin nat_add(k1, k2). int(keep[i]))
     let xs = for i : Fin nat_add(k1, k2). select(int(i) < used, packed[i], 0.0)
@@ -163,4 +164,29 @@ test "affine and piecewise maps compose and invert" [numbers=float64] =
 
 test "composing piecewise maps keeps each distinct knot once" [numbers=float64] =
     expect chained_tests()
+
+define rounded_preimage() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let seconds = C.MetricClock(Acquisition, run, "acquisition", 1.0)
+    let first <- M.piecewise[Acquisition, Acquisition, 3](seconds, seconds, [0.0, 1.0, 3.0], [0.0, 0.9, 2.5], D.None)
+    let second <- M.piecewise[Acquisition, Acquisition, 3](seconds, seconds, [0.0, 0.7 + 0.2, 2.5], [0.0, 2.0, 4.0], D.None)
+    case (first, second)
+        (D.Ok(f), D.Ok(g)) =>
+            let chained <- compose[Acquisition, Acquisition, Acquisition](g, f)
+            case chained
+                D.Ok(h) =>
+                    let early <- M.at[Acquisition, Acquisition](h, 0.5)
+                    let late <- M.at[Acquisition, Acquisition](h, 2.0)
+                    case h
+                        M.Piecewise(_, _, used, _, _) =>
+                            return used == 3 && abs(early - 1.0) < 1.0e-12 && abs(late - 3.0) < 1.0e-12
+                        _ =>
+                            return false
+                D.Err(_) =>
+                    return false
+        _ =>
+            return false
+
+test "a preimage that differs from a knot by rounding is merged with it" [numbers=float64] =
+    expect rounded_preimage()
 ```

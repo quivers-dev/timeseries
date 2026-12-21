@@ -286,4 +286,50 @@ test "grid positions, rate quotients, and subgrid offsets" [numbers=float64] =
 
 test "cumulative ordinal placement rejects unobserved ticks" [numbers=float64] =
     expect placement_tests()
+
+define alignment_tests() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Recording, run, "recording", 1.0)
+    let rate20 : Rate = {numerator = 20, denominator = 1}
+    let rate500 : Rate = {numerator = 500, denominator = 1}
+    let fine = Grid[Recording, 500](clock, 0.0, rate500)
+    let shifted = Grid[Recording, 10](clock, 0.0005, rate20)
+    let fits = Grid[Recording, 20](clock, 0.0, rate20)
+    let overruns = Grid[Recording, 21](clock, 0.0, rate20)
+    let strict <- subgrid[Recording, 500, 10](fine, shifted, 1.0e-12)
+    let tolerant <- subgrid[Recording, 500, 10](fine, shifted, 0.001)
+    let negative <- subgrid[Recording, 500, 10](fine, shifted, -1.0)
+    let inside <- subgrid[Recording, 500, 20](fine, fits, 1.0e-12)
+    let beyond <- subgrid[Recording, 500, 21](fine, overruns, 1.0e-12)
+    let channels <- channel_times[Recording, 3, 2](Grid[Recording, 3](clock, 0.0, rate20), [0.0, 0.001])
+    case (strict, tolerant, negative, inside, beyond)
+        (D.Err(C.NotSubclock), D.Ok((25, 0)), D.Err(C.NotSubclock), D.Ok((25, 0)), D.Err(C.NotSubclock)) =>
+            return abs(channels[2, 1] - 0.101) < 1.0e-12 && abs(channels[1, 0] - 0.05) < 1.0e-12
+        _ =>
+            return false
+
+test "subgrids respect the origin tolerance and the end of the fine grid" [numbers=float64] =
+    expect alignment_tests()
+
+define table_tests() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Recording, run, "recording", 1.0)
+    let ticks = C.OrdinalClock(Word, run, "words")
+    let unordered_ticks <- placement[Word, Recording, 3](ticks, clock, [0, 2, 1], [1.0, 2.0, 3.0])
+    let unordered_times <- placement[Word, Recording, 3](ticks, clock, [0, 1, 2], [1.0, 3.0, 2.0])
+    let ordered <- placement[Word, Recording, 3](ticks, clock, [0, 2, 5], [1.0, 2.0, 3.0])
+    case (unordered_ticks, unordered_times, ordered)
+        (D.Err(C.InvalidTime), D.Err(C.InvalidTime), D.Ok(table)) =>
+            let found <- placed[Word, Recording](table, C.Tick[Word](5))
+            let gap <- placed[Word, Recording](table, C.Tick[Word](1))
+            case (found, gap)
+                (D.Ok(time), D.Err(C.UnknownTick)) =>
+                    return time == 3.0
+                _ =>
+                    return false
+        _ =>
+            return false
+
+test "a placement table refuses rows out of order" [numbers=float64] =
+    expect table_tests()
 ```
