@@ -43,7 +43,7 @@ The client chooses the edges and their weights, the region membership, and the p
 
 ## Examples
 
-- [Validating a spatial edge](src/spatial/examples/graph_edges.qvr.md) asks which single edges on two locations `valid_edges` accepts. The edge of unit weight from location 0 to location 1 is accepted, and the self-loop at location 0 is refused.
+- [Validating a spatial edge](src/spatial/examples/graph_edges.qvr.md) checks which single edges on two locations `valid_edges` accepts. The edge of unit weight from location 0 to location 1 is accepted, and the self-loop at location 0 is refused.
 
 ## Checks
 

@@ -52,8 +52,8 @@ The package does not read scanner or BIDS files, preprocess images, or fit model
 
 ## Examples
 
-- [A classic vascular response](src/fmri/examples/classic_vascular.qvr.md) asks what response the balloon model of Friston et al. gives when it is assembled from the vascular parts. Its tests check the resting and steady states and the linear response function derived from the model.
-- [The SPM12 response](src/fmri/examples/spm_response.qvr.md) asks how the default response of SPM12 is stated as parameters of `GammaDifference`. Its tests check that the response, its integral, and its onset and dispersion columns agree with the closed-form double-gamma function at a lag of five seconds.
+- [A classic vascular response](src/fmri/examples/classic_vascular.qvr.md) assembles the balloon model of Friston et al. from the vascular parts and derives its response. Its tests check the resting and steady states and the linear response function derived from the model.
+- [The SPM12 response](src/fmri/examples/spm_response.qvr.md) states the default response of SPM12 as parameters of `GammaDifference`. Its tests check that the response, its integral, and its onset and dispersion columns agree with the closed-form double-gamma function at a lag of five seconds.
 
 ## Checks
 

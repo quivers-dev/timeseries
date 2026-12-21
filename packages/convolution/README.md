@@ -46,7 +46,7 @@ The client chooses the basis and its bounds, the prediction times, and, for [`co
 
 ## Examples
 
-- [Evaluating a triangular basis function](src/convolution/examples/triangular_basis.qvr.md). What does a triangular kernel that peaks at a lag of two and ends at four return at those two lags? It returns exactly one at the peak and exactly zero at the end.
+- [Evaluating a triangular basis function](src/convolution/examples/triangular_basis.qvr.md) evaluates a triangular kernel that peaks at a lag of two and ends at four at those two lags. It returns exactly one at the peak and exactly zero at the end.
 
 ## Checks
 

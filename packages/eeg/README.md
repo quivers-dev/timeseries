@@ -40,7 +40,7 @@ The following table lists the public modules, their exports, and the mathematics
 
 ## Examples
 
-- [An average reference for two electrodes](src/eeg/examples/average_reference.qvr.md) asks what the average reference does to a pair of channels. The expected observation is a diagonal entry of $1/2$, since the reference subtracts half the sum of the two channel values from each channel.
+- [An average reference for two electrodes](src/eeg/examples/average_reference.qvr.md) applies the average reference to a pair of channels. The expected observation is a diagonal entry of $1/2$, since the reference subtracts half the sum of the two channel values from each channel.
 
 ## Checks
 

@@ -45,7 +45,7 @@ The client chooses the clock domains, the tolerances for admissibility and for p
 
 ## Examples
 
-- [Intersecting intervals at a boundary](src/timecourse/examples/touching_intervals.qvr.md) asks whether two intervals that share only an endpoint overlap. The expected observation is that `intersect` returns nothing for $[0, 1)$ and $[1, 2)$ and returns $[1, 2)$ for $[0, 2)$ and $[1, 3)$.
+- [Intersecting intervals at a boundary](src/timecourse/examples/touching_intervals.qvr.md) checks that two intervals that share only an endpoint do not overlap. The expected observation is that `intersect` returns nothing for $[0, 1)$ and $[1, 2)$ and returns $[1, 2)$ for $[0, 2)$ and $[1, 3)$.
 
 ## Checks
 

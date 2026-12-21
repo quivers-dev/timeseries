@@ -42,7 +42,7 @@ The following table lists the public modules, their exports, and the mathematics
 
 ## Examples
 
-- [A point coil in a uniform field](src/meg/examples/coil_response.qvr.md) asks which part of a field a point coil reports. The expected observation is a response of exactly 8 to the field $(3, 0, 4)$, that is, the component along the normal multiplied by the gain of 2.
+- [A point coil in a uniform field](src/meg/examples/coil_response.qvr.md) computes the part of a field that a point coil reports. The expected observation is a response of exactly 8 to the field $(3, 0, 4)$, that is, the component along the normal multiplied by the gain of 2.
 
 ## Checks
 

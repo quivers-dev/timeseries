@@ -42,7 +42,7 @@ The table lists the public modules with their exports and the quantity that each
 
 ## Examples
 
-- [Selecting hypotheses by a step-up rule](src/population/examples/step_up.qvr.md) Which of two $p$-values does the rule select at level 0.05? The value 0.01 is at most the first ranked bound, 0.025, and is selected. The value 0.20 exceeds the second bound, 0.05, and is not.
+- [Selecting hypotheses by a step-up rule](src/population/examples/step_up.qvr.md) applies the rule to two $p$-values at level 0.05. The value 0.01 is at most the first ranked bound, 0.025, and is selected. The value 0.20 exceeds the second bound, 0.05, and is not.
 
 ## Checks
 

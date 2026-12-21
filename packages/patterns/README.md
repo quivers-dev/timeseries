@@ -43,7 +43,7 @@ The client also chooses how the data are partitioned for the cross-validated dis
 
 ## Examples
 
-- [Correlation with a constant series](src/patterns/examples/correlation_support.qvr.md) asks what `correlation` returns when one of the two series is constant. The centered norm of a constant series is zero, so the correlation is undefined and the result is `None`.
+- [Correlation with a constant series](src/patterns/examples/correlation_support.qvr.md) checks what `correlation` returns when one of the two series is constant. The centered norm of a constant series is zero, so the correlation is undefined and the result is `None`.
 
 ## Checks
 

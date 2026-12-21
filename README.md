@@ -44,7 +44,7 @@ The [Process models](https://github.com/aaronstevenwhite/process-models) workspa
 
 ## Examples
 
-- [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md) asks whether a number that a clock can read is also a valid duration. It uses `chronometry` and `clocks` from `examples/duration_support`, and `qvr ci source --member duration_support` runs it.
+- [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md) shows that a number that a clock can read need not be a valid duration. It uses `chronometry` and `clocks` from `examples/duration_support`, and `qvr ci source --member duration_support` runs it.
 
 ## Development
 
@@ -56,15 +56,15 @@ Run `qvr ci layout` at the workspace root to check the layout, and `qvr ci sourc
 
 The versioning unit is the member. A workspace release records its Git commit and the selected version of each member. Set member versions in their `qvr.toml` files and the workspace version in `.github/qvr-ci.toml`, which gives 0.1.0 for the initial release. No lockfile is part of a release, since members resolve their dependencies afresh.
 
-### What needs to be available first?
+### Prerequisites
 
 The workspace must be in the public `quivers-dev/timeseries` repository that `.github/qvr-ci.toml` names, since consumers fetch member sources at the published Git commit. The Quivers version that the setup action pins must be available on PyPI.
 
-### What runs before a release?
+### Checks before a release
 
 On pull requests and pushes to `main`, the layout job checks the member manifests. The source job builds each member against its path-linked siblings and runs its literate checks on Linux and macOS. The setup action names the released Quivers version.
 
-### What happens when I publish a GitHub release?
+### Publishing a release
 
 1. Set each changed member's version and changelog, raise dependency minimums where required, and set the workspace version in `.github/qvr-ci.toml`.
 2. Merge to `main` and wait for the layout job and every member's source job to pass on the merge commit.
@@ -81,11 +81,11 @@ On pull requests and pushes to `main`, the layout job checks the member manifest
 
 A publication resumed after an interruption reuses records that already match the plan's source and versions.
 
-### Which credential does GitHub need?
+### Publishing credential
 
 Set `QVR_ATPROTO_APP_PASSWORD` as a secret in the `package-index` environment using a dedicated app password for `quivers.dev`. Configure the environment to permit only version tags. Only the publishing step receives the password. The Quivers reference explains [package publication and grants](https://quivers.dev/reference/qvr/packages/#publish-and-grant-a-name).
 
-### How do I record where the packages come from?
+### Provenance claims
 
 [Provenance claims](https://quivers.dev/reference/qvr/packages/#splits-and-merges) record which published packages the members come from. They name published releases, so write them after the release is verified. `derive` drafts a claim and lists the symbols that it cannot pair, and those must be paired or dropped by hand before the claim is published. The two commands below draft the claims for the members that come from `response_models` and for `clocks`, which comes from `timecourse`.
 

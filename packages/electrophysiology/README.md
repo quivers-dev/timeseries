@@ -46,7 +46,7 @@ The client chooses the lead field and the sensor map, the basis of retained dire
 
 ## Examples
 
-- [Reading one contrast of two sensors](src/electrophysiology/examples/sensor_coordinates.qvr.md) asks how `coordinates` reads one linear combination of the channels. A one-column matrix with entries 1 and -1 subtracts the second channel from the first, so the row (5, 2) gives the coordinate 3.
+- [Reading one contrast of two sensors](src/electrophysiology/examples/sensor_coordinates.qvr.md) reads one linear combination of the channels with `coordinates`. A one-column matrix with entries 1 and -1 subtracts the second channel from the first, so the row (5, 2) gives the coordinate 3.
 
 ## Checks
 

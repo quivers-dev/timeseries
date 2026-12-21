@@ -46,7 +46,7 @@ The table lists the public modules, in manifest order, with their exports and th
 
 ## Examples
 
-- [Support for elapsed time](src/chronometry/examples/duration_support.qvr.md) Which elapsed times can a continuous duration likelihood score? `positive` accepts one second and refuses zero.
+- [Support for elapsed time](src/chronometry/examples/duration_support.qvr.md) checks which elapsed times a continuous duration likelihood can score. `positive` accepts one second and refuses zero.
 
 ## Checks
 

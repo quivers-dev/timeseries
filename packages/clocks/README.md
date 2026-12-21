@@ -41,7 +41,7 @@ The client chooses the clock domains, the tolerance on drift that a map must mee
 
 ## Examples
 
-- [Checking clock coordinates](src/clocks/examples/finite_coordinates.qvr.md) asks which numbers a clock can read. The expected observation is that `finite` holds of zero and fails of negative infinity.
+- [Checking clock coordinates](src/clocks/examples/finite_coordinates.qvr.md) checks which numbers a clock can read. The expected observation is that `finite` holds of zero and fails of negative infinity.
 
 ## Checks
 
