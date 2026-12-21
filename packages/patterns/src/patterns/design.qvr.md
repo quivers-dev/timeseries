@@ -3,11 +3,11 @@ title: "When two designs predict the same means"
 description: "Compares the column spaces of two predictor sets under shared controls by numerical rank, before any data are collected."
 ---
 
-Two hypotheses may lead to different predictors and still make the same predictions about the data, once the coefficients are free to vary. No experiment with that design can then decide between them. This module checks for this before any data are collected or fit.
+Can any data distinguish two hypotheses that lead to different predictors? Two sets of predictors may make the same predictions about the data once their coefficients are free to vary, and no experiment with that design can then decide between the hypotheses on the basis of fitted means. This module checks for this situation from the predictors alone, before any data are collected or fit.
 
 ## Equality of column spaces
 
-Let $X$ and $Y$ be two sets of predictors for the same observations, and let $C$ contain the controls that both models include. The means that a regression can produce are the linear combinations of its columns, so the two models can produce the same means exactly when
+Let $X$ and $Y$ be two sets of predictors for the same $n$ observations, and let $C$ contain the controls that both models include. The means that a regression can produce are the linear combinations of its columns, so the two models can produce the same means exactly when
 
 $$
 \operatorname{col}\,[C\ X]=\operatorname{col}\,[C\ Y].
@@ -17,17 +17,25 @@ Both spaces are contained in $\operatorname{col}\,[C\ X\ Y]$. They are thus equa
 
 $$\operatorname{rank}\,[C\ X] = \operatorname{rank}\,[C\ Y] = \operatorname{rank}\,[C\ X\ Y].$$
 
-`linear_means` returns the three ranks and whether they agree. If the models also assume the same noise, then they assign the same probability to every data set, under corresponding coefficients. Priors on the coefficients can still distinguish them.
+If the two models also assume the same noise, then they assign the same probability to every data set under corresponding coefficients. Priors on the coefficients can still distinguish them.
 
 ## Numerical rank
 
-The nonzero eigenvalues of $DD^{\mathsf T}$ are the squares of the singular values of $D$, and $DD^{\mathsf T}$ has a row and column for each observation whatever the number of predictors. The module counts the eigenvalues of
+The nonzero eigenvalues of $DD^{\mathsf T}$ are the squares of the singular values of $D$, and $DD^{\mathsf T}$ has a row and column for each observation whatever the number of predictors. The module thus counts the eigenvalues of
 
 $$CC^{\mathsf T} + XX^{\mathsf T}, \qquad CC^{\mathsf T} + YY^{\mathsf T}, \qquad CC^{\mathsf T} + XX^{\mathsf T} + YY^{\mathsf T}$$
 
-that exceed the square of `tolerance`, which is an absolute bound on the singular values and depends on the scale of the predictors. Squaring loses precision. In double precision, singular values smaller than about $10^{-8}$ times the largest cannot be told from zero.
+that strictly exceed the square of `tolerance`. The tolerance is an absolute bound on the singular values, so its appropriate value depends on the scale of the predictors.
 
-In the example, all models include an intercept. The predictor $(3, 1, 1)$ equals $1 + 2\,(1, 0, 0)$, so it is equivalent to $(1, 0, 0)$, while $(0, 1, 0)$ is not.
+Forming the products squares the condition number and so loses precision. In double precision, singular values smaller than about $10^{-8}$ times the largest cannot be told from zero, and a tolerance below that level counts rounding error as rank.
+
+## The comparison and its contract
+
+`linear_means[n, c, a, b](controls, left, right, tolerance)` takes $C$, $X$ and $Y$ as matrices with $n$ rows and returns a `Comparison` with the three ranks, in the order `left_rank` for $[C\ X]$, `right_rank` for $[C\ Y]$ and `joint_rank` for $[C\ X\ Y]$. Its field `equivalent` is true exactly when both of the first two equal the third.
+
+The function returns `Err(InvalidTolerance)`, the one constructor of this module's `Problem`, when the tolerance is not positive, when its square is not finite, or when its square underflows to zero. It does not check that the predictors are finite.
+
+The block below ends with a worked example in which every model includes an intercept. The predictor $(3, 1, 1)$ equals $1 + 2\,(1, 0, 0)$, so it spans the same space as $(1, 0, 0)$ once the intercept is included, while $(0, 1, 0)$ does not. With a tolerance of $10^{-6}$, the test expects the first comparison to be equivalent with joint rank 2 and the second not to be, with joint rank 3.
 
 ```qvr
 import std.data as D

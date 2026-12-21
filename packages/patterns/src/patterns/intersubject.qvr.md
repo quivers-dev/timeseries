@@ -3,13 +3,17 @@ title: "Correlations of aligned measurements"
 description: "Pearson correlation between two participants' responses to the same stimulus, as used in leave-one-out intersubject correlation analysis."
 ---
 
-When people watch the same film or listen to the same story, the experimenter may have no model of the stimulus from which to predict the response. [Hasson et al. (2004)](https://doi.org/10.1126/science.1089506) use one person's response to predict another's. Activity that follows the stimulus is shared, while activity unrelated to it is not.
+How much of a response is driven by the stimulus when there is no model of the stimulus from which to predict it? When people watch the same film or listen to the same story, [Hasson et al. (2004)](https://doi.org/10.1126/science.1089506) use one person's response to predict another's, an analysis known as intersubject correlation. Activity that follows the stimulus is shared between people, while activity unrelated to it is not.
 
-For two series $x$ and $y$ on the same time axis, the intersubject correlation is
+For two series $x$ and $y$ on the same time axis, the intersubject correlation is the Pearson correlation
 
 $$r = \frac{\sum_t (x_t - \bar x)(y_t - \bar y)}{\sqrt{\sum_t (x_t - \bar x)^2\, \sum_t (y_t - \bar y)^2}}.$$
 
-In the leave-one-out version, $y$ is the average of the other participants' series. `correlation` returns `None` if either series is constant. Successive values of a brain recording are not independent, so the usual test of a correlation, which assumes that they are, does not apply to $r$.
+In the leave-one-out version of the analysis, $y$ is the average of the other participants' series, which the client computes before the call.
+
+`correlation[Time](first, second)` returns `Some(r)` when the denominator is positive and `None` otherwise, which is the case when either series is constant. The function assumes that the two series are already aligned sample by sample. It returns only the coefficient: successive values of a brain recording are not independent, so the usual test of a correlation, which assumes that they are, does not apply to $r$.
+
+The block below defines the function and a first test. The test expects a correlation of exactly one between the series $(1, 2, 3)$ and itself, and `None` when the second series is the constant $(2, 2, 2)$.
 
 ```qvr
 import std.data as D
@@ -38,7 +42,9 @@ test "identical nonconstant responses correlate perfectly" [numbers=float64] =
     expect correlation_fixture()
 ```
 
-A correlation lies between $-1$ and $1$, and it does not change when either response is multiplied by a positive number or shifted by a constant. The property checks both in floating point on drawn responses of four samples. A constant response remains without a correlation after the change, since its centered values stay zero.
+A correlation lies between $-1$ and $1$, and it does not change when either response is multiplied by a positive number or shifted by a constant. The property below checks both statements in floating point on 80 generated pairs of four-sample responses, with the second response multiplied by a generated factor of at least one and shifted by a generated constant. It allows $|r|$ to exceed one by $10^{-12}$ and the two correlations to differ by $10^{-9}$.
+
+The property also requires that the two calls agree on whether a correlation exists. A constant response thus remains without a correlation after the change, since its centered values stay zero.
 
 ```qvr
 define affine_invariant(first : Real[Fin 4], second : Real[Fin 4], scale : Real, shift : Real) : Bool !{} =

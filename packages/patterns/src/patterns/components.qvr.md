@@ -3,17 +3,19 @@ title: "Pattern component covariances"
 description: "Scores a hypothesis about how similar the condition responses are by the marginal Gaussian likelihood of one channel's data."
 ---
 
-Instead of measuring the distance between estimated patterns, a model can state how the patterns are distributed and be scored on the data directly. This module gives the likelihood of such a model for one channel.
+How well does a hypothesis about the similarity of the condition responses account for the data themselves? A model can state how the responses are distributed and be scored on the observations directly, without an intermediate distance between estimated patterns. This module gives the likelihood of such a model for one channel.
 
-Let the conditions have unknown responses $u \sim \mathcal{N}(0, G)$ at the channel, where $G$ describes how similar the conditions are: $G_{ij}$ is large if conditions $i$ and $j$ evoke similar activity across channels. With a design $Z$, which maps conditions to observations, and noise of covariance $N$,
+Let the conditions have unknown responses $u \sim \mathcal{N}(0, G)$ at the channel, where the second-moment matrix $G$ describes how similar the conditions are: $G_{ij}$ is large if conditions $i$ and $j$ evoke similar activity across channels. With a design $Z$, which maps conditions to the $n$ observations, and noise $\epsilon$ of covariance $N$ that is independent of $u$,
 
 $$y = Zu + \epsilon \sim \mathcal{N}(0, V), \qquad V = ZGZ^{\mathsf T} + N.$$
 
-`marginal_covariance` gives $V$, and `marginal_score` gives the log density
+`marginal_covariance` returns $V$, and `marginal_score` returns the log density
 
 $$\log p(y) = -\tfrac12\big(n \log 2\pi + \log\det V + y^{\mathsf T} V^{-1} y\big)$$
 
-for $n$ observations that have been centered. If channels are independent given $G$ and $N$, their scores add. Two hypotheses about the similarity of the conditions are then two choices of $G$, and $G = 0$ states that the conditions evoke no pattern.
+of $n$ observations that the client has already centered. If channels are independent given $G$ and $N$, their scores add. Two hypotheses about the similarity of the conditions are then two choices of $G$, and $G = 0$ states that the conditions evoke no pattern.
+
+In the block below, `design` is $Z$, `components` is $G$, `noise` is $N$ and `centered` is $y$. The type checker establishes that the shapes conform. Neither function checks that $G$ and $N$ are symmetric or that $V$ is positive definite, which the log determinant and the solve both assume. The constant `0.9189385332046727` is $\tfrac12 \log 2\pi$, added once for each observation.
 
 ```qvr
 export define marginal_covariance[Observation : Nat, Component : Nat](
@@ -36,7 +38,9 @@ export define marginal_score[Observation : Nat, Component : Nat](
 
 ## Example
 
-With $G = 0$, $N = 1$, and $y = 1$, the score is $-\tfrac12 \log 2\pi - \tfrac12$, the log density of a standard normal at 1.
+With one observation, $G = 0$, $N = 1$, and $y = 1$, the covariance is $V = 1$ whatever the design, and the score is $-\tfrac12 \log 2\pi - \tfrac12 \approx -1.4189$, the log density of a standard normal at 1.
+
+The test below checks this value to within $10^{-12}$ with a design entry of 4, which confirms that a zero $G$ removes the design from the covariance. Since $\log\det V = 0$ here, the test does not exercise the $ZGZ^{\mathsf T}$ term or a nonzero log determinant.
 
 ```qvr
 define noise_fixture() : Real !{} =
