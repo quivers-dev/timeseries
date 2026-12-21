@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.0
+## Unreleased
+
+### Added
 
 - `chronometry` and `chronometry.events`: the `Duration` record and `score` give the log likelihood of an exact, censored, or missing latency under any `LatencyLaw`.
 - `chronometry.laws`: log-normal, ex-Gaussian, Wald, gamma, and Weibull laws.
