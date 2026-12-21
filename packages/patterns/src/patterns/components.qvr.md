@@ -47,6 +47,25 @@ define noise_fixture() : Real !{} =
     let score <- marginal_score[1, 1]([1.0], [[4.0]], [[0.0]], [[1.0]])
     return score
 
+define scaled_fixture() : Real !{} =
+    let score <- marginal_score[1, 1]([1.0], [[2.0]], [[0.5]], [[2.0]])
+    return score
+
+define correlated_covariance() : Bool !{} =
+    let covariance <- marginal_covariance[2, 1]([[1.0], [2.0]], [[1.0]], [[1.0, 0.0], [0.0, 1.0]])
+    let expected : Real[Fin 2, Fin 2] = [[2.0, 2.0], [2.0, 5.0]]
+    let error = sum over i : Fin 2. sum over j : Fin 2. abs(covariance[i, j] - expected[i, j])
+    return error == 0.0
+
+define correlated_fixture() : Real !{} =
+    let score <- marginal_score[2, 1]([1.0, 1.0], [[1.0], [2.0]], [[1.0]], [[1.0, 0.0], [0.0, 1.0]])
+    return score
+
 test "a zero pattern covariance gives the noise only density" [numbers=float64] =
     expect noise_fixture() == -1.4189385332046727 within 1e-12
+
+test "a nonzero pattern covariance adds the design term and its log determinant" [numbers=float64] =
+    expect scaled_fixture() == -1.737085713764618 within 1e-12
+    expect correlated_covariance()
+    expect correlated_fixture() == -2.9837568010233726 within 1e-12
 ```

@@ -52,8 +52,20 @@ define distances() : Bool !{} =
     let independent <- crossnobis[2](d, d, covariance)
     return euclidean == 13.0 && abs(mahalanobis - 5.0) < 1e-12 && abs(independent - 5.0) < 1e-12
 
+define correlated_distances() : Bool !{} =
+    let first = [1.0, 0.0]
+    let second = [0.0, 1.0]
+    let zero = [0.0, 0.0]
+    let covariance = [[2.0, 1.0], [1.0, 2.0]]
+    let mahalanobis <- mahalanobis_squared[2](first, zero, covariance)
+    let cross <- crossnobis[2](first, second, covariance)
+    return abs(mahalanobis - 2.0 / 3.0) < 1e-12 && abs(cross + 1.0 / 3.0) < 1e-12
+
 test "noise-free partitions recover a known Mahalanobis distance" [numbers=float64] =
     expect distances()
+
+test "a correlated noise covariance couples the channels and can give a negative estimate" [numbers=float64] =
+    expect correlated_distances()
 ```
 
 ## References
