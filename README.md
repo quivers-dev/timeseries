@@ -4,9 +4,9 @@ Experiments on the mind and brain measure events, signals and responses that unf
 
 The packages are [literate programs](https://quivers.dev/reference/qvr/literate-modules/). Each module states its definitions mathematically, cites the source of each, and includes tests that `qvr test` runs.
 
-## Getting started
-
 The collection is a suite for modeling timed behavioral and neural measurements. It covers calibrated clocks, streams of events, intervals and samples, response kernels, selected noise and serial models, laws for choices and durations, selected measurement models for EEG, MEG and fMRI, and summaries over participants. It does not provide forecasting, model diagnostics, seasonal or multivariate model families, fitting tools, the reading of instrument file formats, or preprocessing pipelines.
+
+## Getting started
 
 Use Python 3.14 and Quivers 0.95.0 with its `layers` extra. In a checkout, run `qvr ci layout` at the workspace root to list the members, and run `qvr ci source --member duration_support` to build and test the linked client [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md). The expected result is that the client's one test passes, with zero accepted as a clock coordinate and refused as a duration.
 
