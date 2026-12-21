@@ -10,9 +10,7 @@ The package requires Quivers 0.91 or later with its `layers` extra and has no si
 
 A module then imports the mixture with `import observation as O` and the series likelihoods with `import observation.series as S`. The [first worked example](src/observation/examples/residual_scale.qvr.md) is a runnable test of the check that a Gaussian scale is positive and finite.
 
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`. The block below gives the two commands.
+Once such a release exists, install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`.
 
 ```sh
 python -m pip install 'quivers[layers]>=0.91'
@@ -37,11 +35,7 @@ The table lists the public modules with their exports and the quantity that each
 | [`observation.series.student`](src/observation/series/student.qvr.md) | `Student` | a Student law on the standardized prediction errors of a model that exposes them |
 | [`observation.series.arma`](src/observation/series/arma.qvr.md) | `Ar`, `Arma11` | stationary AR(p) and ARMA(1,1) noise scored by a Kalman filter over a companion state |
 
-### Related packages
-
-[`convolution`](https://github.com/quivers-dev/timeseries/tree/main/packages/convolution) computes predicted responses, [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri) and [`electrophysiology`](https://github.com/quivers-dev/timeseries/tree/main/packages/electrophysiology) provide noise models for particular recordings, and [`chronometry`](https://github.com/quivers-dev/timeseries/tree/main/packages/chronometry) scores choices and durations.
-
-[MIT license](LICENSE) · [References](src/observation.qvr.md#package-references) · [Changelog](CHANGELOG.md)
+Related packages cover the rest of a model of a recording. [`convolution`](https://github.com/quivers-dev/timeseries/tree/main/packages/convolution) computes predicted responses, [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri) and [`electrophysiology`](https://github.com/quivers-dev/timeseries/tree/main/packages/electrophysiology) provide noise models for particular recordings, and [`chronometry`](https://github.com/quivers-dev/timeseries/tree/main/packages/chronometry) scores choices and durations.
 
 ## Examples
 
