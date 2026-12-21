@@ -10,6 +10,17 @@ The collection is a suite for modeling timed behavioral and neural measurements.
 
 Use Python 3.14 and Quivers 0.92.0 with its `layers` extra. In a checkout, run `qvr ci layout` at the workspace root to list the members, and run `qvr ci source --member duration_support` to build and test the linked client [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md). The expected result is that the client's one test passes, with zero accepted as a clock coordinate and refused as a duration.
 
+### Use a package
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` with the name of a package from the directory that contains the project's `qvr.toml`. The commands below add `fmri`.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add fmri
+```
+
+[Releases](#releases) describes how versions are checked and published.
+
 ## Packages
 
 The table lists the members in dependency order, each with its purpose and the siblings on which it depends directly. `timecourse` has an optional integration, in that its modules `timecourse.layers` and `timecourse.sessions` read [Layers](https://layers.pub) records through the `layers` extra of Quivers.
@@ -29,6 +40,8 @@ The table lists the members in dependency order, each with its purpose and the s
 | [`convolution`](packages/convolution/README.md) | Response kernels with their integrals for linear event models: the basis type and its check, piecewise linear and FIR kernels, Erlang densities, and composition. | `clocks`, `timecourse` |
 | [`fmri`](packages/fmri/README.md) | Hemodynamic, acquisition, and noise models that turn neural activity into a BOLD series, plus the usual regression tools. | `convolution`, `observation` |
 
+The [Process models](https://github.com/aaronstevenwhite/process-models) workspace builds models of particular processes on these packages, among them accumulator models of choice, models of eye movements in reading, and models of interacting brain regions.
+
 ## Examples
 
 - [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md) asks whether a number that a clock can read is also a valid duration. It uses `chronometry` and `clocks` from `examples/duration_support`, and `qvr ci source --member duration_support` runs it.
@@ -38,55 +51,6 @@ The table lists the members in dependency order, each with its purpose and the s
 The members are in `packages/` and the external client is in `examples/`. `qvr-workspace.toml` lists the members in dependency order, and `.github/qvr-ci.toml` registers the client and names the two systems, Linux and macOS, on which the checks run.
 
 Run `qvr ci layout` at the workspace root to check the layout, and `qvr ci source --member MEMBER` for each member and for the registered client. The source check stages sibling dependencies by path and runs the literate tests. Reusable libraries resolve their dependencies afresh, and so `qvr.lock` is not tracked. `observation` also has a host-side check in `packages/observation/checks`, which its README describes.
-
-### Packages
-
-The four tables below group the members by what they model.
-
-#### Time and signals
-
-| Package | What it models |
-|---|---|
-| [`clocks`](packages/clocks/README.md) | clocks, the mappings between them, and grids of sampling times |
-| [`timecourse`](packages/timecourse/README.md) | streams of timed events and values, and what is available at each time |
-| [`convolution`](packages/convolution/README.md) | responses to events, as combinations of basis functions |
-| [`observation`](packages/observation/README.md) | noise, including serial correlation, mixtures, and missing samples |
-
-#### Behavior
-
-| Package | What it models |
-|---|---|
-| [`chronometry`](packages/chronometry/README.md) | choices, response times, and durations |
-
-#### The brain
-
-| Package | What it models |
-|---|---|
-| [`electrophysiology`](packages/electrophysiology/README.md) | what EEG and MEG share: sources, sensors, and the mapping between them |
-| [`eeg`](packages/eeg/README.md) | electric potentials at the scalp |
-| [`meg`](packages/meg/README.md) | magnetic fields outside the head |
-| [`fmri`](packages/fmri/README.md) | blood flow, oxygenation, and the signal measured by the scanner |
-| [`spatial`](packages/spatial/README.md) | locations in the brain and priors under which neighbors are similar |
-| [`patterns`](packages/patterns/README.md) | patterns of activity across channels and the relations among them |
-
-#### Groups of people
-
-| Package | What it models |
-|---|---|
-| [`population`](packages/population/README.md) | variation across participants and corrections for multiple tests |
-
-The [Process models](https://github.com/aaronstevenwhite/process-models) workspace builds models of particular processes on these packages, among them accumulator models of choice, models of eye movements in reading, and models of interacting brain regions.
-
-### Use a package
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` with the name of a package from the directory that contains the project's `qvr.toml`. The commands below add `fmri`.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add fmri
-```
-
-[Releases](#releases) describes how versions are checked and published.
 
 ## Releases
 
