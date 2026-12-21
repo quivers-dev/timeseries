@@ -6,9 +6,18 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package requires Quivers 0.91 or later with its `layers` extra, and it depends on its sibling [`observation`](../observation/README.md). In a checkout of this workspace, set the `population` dependency of your project to the path of this package and run `qvr lock`. `qvr add population` resolves the package from the index only once a workspace release that contains it has been published.
+The package requires Quivers 0.91 or later with its `layers` extra, and it depends on its sibling [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation). In a checkout of this workspace, set the `population` dependency of your project to the path of this package and run `qvr lock`. `qvr add population` resolves the package from the index only once a workspace release that contains it has been published.
 
 A module then imports the root, `import population as P`, or a single submodule such as `import population.thresholds as T`. The [first worked example](src/population/examples/step_up.qvr.md) is a runnable test that applies the step-up rule to two $p$-values.
+
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`. The block below gives the two commands.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add population
+```
 
 ## Interface
 
@@ -24,15 +33,6 @@ The table lists the public modules with their exports and the quantity that each
 | [`population.summary`](src/population/summary.qvr.md) | `Summary`, `summary`, `subject_mean`, `marginal_covariance`, `FixedFit`, `fit_fixed` | random-effects models, partial pooling, and the restricted likelihood |
 | [`population.frequencies`](src/population/frequencies.qvr.md) | `marginal`, `score` | $\sum_s \log \sum_m r_m e^{\ell_{sm}}$ |
 | [`population.thresholds`](src/population/thresholds.qvr.md) | `benjamini_hochberg` | control of the false discovery rate |
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`. The block below gives the two commands.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add population
-```
 
 ### Related packages
 
@@ -56,4 +56,4 @@ The package is at version 0.1.0, its initial development version, and supports Q
 
 ## License
 
-The package is distributed under the MIT License. The [license file](LICENSE) names Julian Grove and Aaron Steven White as copyright holders, and the package contains no separately licensed material.
+The package is distributed under the MIT License. The [license file](LICENSE) names Aaron Steven White as the copyright holder, and the package contains no separately licensed material.

@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.0
+## Unreleased
+
+### Added
 
 - `population.summary`: `summary` combines participant estimates with known sampling variances under a given between-participant variance, and `subject_mean` gives the partially pooled effect of one participant.
 - `population.summary`: `marginal_covariance` builds the covariance of estimates that share Gaussian random effects, and `fit_fixed` returns the generalized least-squares coefficients with the restricted log density.
