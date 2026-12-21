@@ -99,4 +99,14 @@ define baselines() : Bool !{} =
 
 test "a baseline needs fractions strictly between zero and one" =
     expect baselines()
+
+define remaining_bounds() : Bool !{} =
+    let unextracted : Baseline = {extraction = 0.0, resting_volume = 0.04}
+    let venous : Baseline = {extraction = 0.4, resting_volume = 1.0}
+    let zero_extraction <- valid_baseline(unextracted)
+    let unit_volume <- valid_baseline(venous)
+    return not zero_extraction && not unit_volume
+
+test "a baseline refuses zero extraction and a voxel filled with venous blood" =
+    expect remaining_bounds()
 ```

@@ -153,7 +153,7 @@ define conditional_example() : Bool !{} =
         _ =>
             return false
 
-test "a normalized response basis gives the linear mean and maps it to echoes" [numbers=float64] =
+test "a single unit basis weight reduces the separable mean to the linear mean, and echoes apply gain and offset" [numbers=float64] =
     expect mean_example()
 
 test "the conditional volume score accounts for an unrecorded intermediate volume" [numbers=float64] =

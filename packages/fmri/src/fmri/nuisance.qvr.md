@@ -119,6 +119,14 @@ test "the high-pass cosines are orthogonal to one another and to the constant" [
 
 test "a constant motion estimate gives zero differences" [numbers=float64] =
     expect motion_example()
+
+define motion_trend() : Bool !{} =
+    let trend = for t : Fin 3, j : Fin 6. real(t) * (real(j) + 1.0)
+    let columns <- motion_twenty_four[3](trend)
+    return columns[0, 6] == 0.0 && columns[1, 6] == 1.0 && columns[2, 7] == 2.0 && columns[2, 18] == 1.0 && columns[2, 12] == 4.0
+
+test "a trending motion estimate gives backward first differences, zero at the first volume, and their squares" [numbers=float64] =
+    expect motion_trend()
 ```
 
 ## References

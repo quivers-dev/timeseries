@@ -103,6 +103,19 @@ test "a structural link and paired trial estimates give their regional covarianc
 
 test "regional vascular gain changes signal power before independent measurement noise" [numbers=float64] =
     expect spectral_example()
+
+define phase_example() : Bool !{} =
+    let gain = complex([2.0, 0.0], [0.0, 1.0])
+    let drive = complex([[1.0]], [[0.0]])
+    let noise = complex([[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 0.0]])
+    let spectrum <- regional_spectrum[1, 1, 2]([[-1.0]], [[1.0]], [[1.0], [1.0]], 1.0, gain, drive, noise)
+    let diagonal_ok = abs(spectrum[0, 0] - complex(2.0, 0.0)) < 1e-12 && abs(spectrum[1, 1] - complex(0.5, 0.0)) < 1e-12
+    let lagged = abs(spectrum[0, 1] - complex(0.0, -1.0)) < 1e-12
+    let hermitian = abs(spectrum[1, 0] - conj(spectrum[0, 1])) < 1e-12
+    return diagonal_ok && lagged && hermitian
+
+test "a quarter-cycle difference in vascular gain appears as a phase of minus pi over two between two regions with identical neural input" [numbers=float64] =
+    expect phase_example()
 ```
 
 ## References

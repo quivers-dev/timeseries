@@ -131,6 +131,78 @@ define design_example() : Bool !{} =
 
 test "an orthonormal design estimates a contrast with the stated efficiency" [numbers=float64] =
     expect design_example()
+
+define scaled_to[n : Nat](result : D.Result[DesignProblem, Real[Fin n]], expected : Real[Fin n]) : Bool !{} =
+    case result
+        D.Ok(values) =>
+            return sum(abs(values - expected)) == 0.0
+        D.Err(_) =>
+            return false
+
+define refused_as[A : Type](result : D.Result[DesignProblem, A], expected : DesignProblem) : Bool !{} =
+    case result
+        D.Err(problem) =>
+            return problem == expected
+        D.Ok(_) =>
+            return false
+
+define normalization_example() : Bool !{} =
+    let infinity <- Math.inf()
+    let by_sum <- normalize[3]([1.0, 2.0, 1.0], 0.0, UnitSum)
+    let by_peak <- normalize[3]([1.0, -4.0, 2.0], 0.0, UnitPeak)
+    let by_area <- normalize[3]([1.0, 2.0, 1.0], 2.0, UnitArea)
+    let unscaled <- normalize[3]([1.0, -4.0, 2.0], 0.0, Unscaled)
+    let balanced <- normalize[2]([1.0, -1.0], 0.0, UnitSum)
+    let empty <- normalize[0](for i : Fin 0. 0.0, 1.0, UnitPeak)
+    let no_area <- normalize[3]([1.0, 2.0, 1.0], 0.0, UnitArea)
+    let unbounded_area <- normalize[3]([1.0, 2.0, 1.0], infinity, UnitArea)
+    let a <- scaled_to[3](by_sum, [0.25, 0.5, 0.25])
+    let b <- scaled_to[3](by_peak, [0.25, -1.0, 0.5])
+    let c <- scaled_to[3](by_area, [0.5, 1.0, 0.5])
+    let d <- scaled_to[3](unscaled, [1.0, -4.0, 2.0])
+    let e <- refused_as(balanced, InvalidNormalization)
+    let f <- refused_as(empty, InvalidNormalization)
+    let g <- refused_as(no_area, InvalidNormalization)
+    let h <- refused_as(unbounded_area, InvalidNormalization)
+    return a && b && c && d && e && f && g && h
+
+test "each normalization divides by its stated scale and refuses a zero, unbounded, or empty divisor" [numbers=float64] =
+    expect normalization_example()
+
+define products_example() : Bool !{} =
+    let powers <- modulated[2, 3]([2.0, 3.0])
+    let pairs <- volterra[1, 2]([[2.0, 3.0]])
+    let interaction <- ppi_columns[3]([1.0, 2.0, 3.0], [1.0, -1.0, 0.5])
+    let expected_powers : Real[Fin 2, Fin 3] = [[1.0, 2.0, 4.0], [1.0, 3.0, 9.0]]
+    let expected_pairs : Real[Fin 1, Fin 2, Fin 2] = [[[4.0, 6.0], [6.0, 9.0]]]
+    let expected_interaction : Real[Fin 3, Fin 3] = [[1.0, 1.0, 1.0], [2.0, -1.0, -2.0], [3.0, 0.5, 1.5]]
+    return sum(sum(abs(powers - expected_powers))) == 0.0 && sum(sum(sum(abs(pairs - expected_pairs)))) == 0.0 && sum(sum(abs(interaction - expected_interaction))) == 0.0
+
+test "modulation gives powers, Volterra terms give ordered products, and the interaction column is the product of seed and condition" [numbers=float64] =
+    expect products_example()
+
+define orthogonal_example() : Bool !{} =
+    let x : Real[Fin 3, Fin 2] = [[1.0, 1.0], [1.0, 0.0], [0.0, 1.0]]
+    let orthogonal <- orthogonalize[3, 2](x)
+    let wide <- orthogonalize[1, 2]([[1.0, 2.0]])
+    let beyond <- single_trial[3, 2](x, 2)
+    let before <- single_trial[3, 2](x, -1)
+    let zero <- efficiency[3, 2](x, [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [0.0, 0.0])
+    let a <- refused_as(wide, InvalidDesign)
+    let b <- refused_as(beyond, InvalidDesign)
+    let c <- refused_as(before, InvalidDesign)
+    let d <- refused_as(zero, InvalidContrast)
+    let residual : Real[Fin 3] = [0.5, -0.5, 1.0]
+    case orthogonal
+        D.Ok(q) =>
+            let first = for i : Fin 3. q[i, 0] - x[i, 0]
+            let second = for i : Fin 3. q[i, 1] - residual[i]
+            return a && b && c && d && sum(abs(first)) < 1e-12 && sum(abs(second)) < 1e-12
+        D.Err(_) =>
+            return false
+
+test "orthogonalization keeps the first column and removes its projection from the second, and invalid designs and contrasts are refused" [numbers=float64] =
+    expect orthogonal_example()
 ```
 
 ## References
