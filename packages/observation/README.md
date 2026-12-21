@@ -1,6 +1,6 @@
 # Observation
 
-A model of a recording specifies how the data vary around its predictions as well as what the predictions are. `observation` provides likelihoods for this part of a model in [QVR](https://quivers.dev/reference/qvr/) programs. It scores series of serially correlated residuals, allowing for missing samples and for breaks in the recording, and it combines the likelihoods that alternative explanations assign to a whole response.
+A model of a recording specifies how the data vary around its predictions as well as what the predictions are. `observation` provides likelihoods for this part of a model in [QVR](https://quivers.dev/reference/qvr/) programs. It scores series of serially correlated residuals in which samples may be missing and the recording may have breaks, and it combines the likelihoods that alternative explanations assign to a whole response.
 
 Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/) whose tests `qvr test` runs.
 
