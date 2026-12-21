@@ -23,7 +23,7 @@ $$r_i \sim \begin{cases} \mathcal{N}\big(0,\ \sigma^2/(1 - \rho^2)\big) & i \tex
 
 `gaussian_ar1_log_scores` returns the log of each factor as a vector, for a series in which every sample is observed. The argument `predecessor` gives the row that precedes each row, as computed by [`layout`](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse/series.qvr.md#segments-and-predecessors), and `first` marks the rows that start a segment. The predecessor of a starting row is not used, so it may be the row itself. The function checks nothing: `innovation_sd` must be positive and `rho` must lie strictly inside $(-1, 1)$.
 
-The same block defines two helpers that the rest of the module uses. `normal(value, mean, sd)` is the log density of $\mathcal{N}(\text{mean}, \text{sd}^2)$ at `value`, and `positive_sd` holds exactly when its argument is finite and greater than zero.
+The rest of the module uses two helpers. The same block defines `normal(value, mean, sd)`, the log density of $\mathcal{N}(\text{mean}, \text{sd}^2)$ at `value`. The interface module defines `positive_sd`, which holds exactly when its argument is finite and greater than zero.
 
 ```qvr
 import observation as O

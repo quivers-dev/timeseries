@@ -1,9 +1,11 @@
 """Check scores and derivatives against independent PyTorch computations.
 
 The mixture is compared with ``torch.logsumexp``, including two alternatives
-with equal terms, where each must receive half of the derivative. The AR(1)
-scores are compared with the Gaussian density of the observed samples under
-the stationary covariance, which integrates out every missing sample.
+with equal terms, where each must receive half of the derivative, and with
+exact sums of exponentials computed by ``math.fsum``. The AR(1) scores, with
+zero and nonzero means, are compared with the Gaussian density of the observed
+samples under the stationary covariance, which integrates out every missing
+sample.
 """
 
 from math import exp, fsum, inf, log, pi
