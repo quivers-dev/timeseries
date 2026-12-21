@@ -29,6 +29,7 @@ export record Stage {name : String, digest : String}
 export family Problem : Type deriving (Eq)
     constructor MismatchedHistory : Problem
     constructor MissingStageIdentity : Problem
+    constructor InvalidParameters : Problem
 
 export family Recording[Time : Nat, Channel : Nat] : Type = {data : Real[Fin Time, Fin Channel], history : D.List[Stage]}
 
@@ -90,6 +91,33 @@ define together() : Bool !{} =
 
 test "one linear stage moves all sensor arrays and mixed histories are refused" [numbers=float64] =
     expect together()
+
+define unnamed(name : String, digest : String) : Bool !{} =
+    let stage : Stage = {name = name, digest = digest}
+    let recording : Recording[1, 2] = {data = [[3.0, 5.0]], history = D.Nil}
+    let geometry : Geometry[1, 2] = {field = [[1.0, 2.0]], covariance = [[2.0, 1.0], [1.0, 5.0]], history = D.Nil}
+    let refused <- apply[1, 1, 2, 1](recording, geometry, stage, [[1.0], [-1.0]])
+    case refused
+        D.Err(MissingStageIdentity) =>
+            return true
+        _ =>
+            return false
+
+define unnamed_before_mismatch() : Bool !{} =
+    let recording : Recording[1, 1] = {data = [[1.0]], history = D.Nil}
+    let geometry : Geometry[1, 1] = {field = [[1.0]], covariance = [[1.0]], history = D.Cons({name = "average", digest = "electrodes"}, D.Nil)}
+    let refused <- apply[1, 1, 1, 1](recording, geometry, {name = "", digest = "p"}, [[1.0]])
+    case refused
+        D.Err(MissingStageIdentity) =>
+            return true
+        _ =>
+            return false
+
+test "a stage without a name or a digest is refused before the histories are compared" [numbers=float64] =
+    expect unnamed("", "first")
+    expect unnamed("bipolar", "")
+    expect unnamed("", "")
+    expect unnamed_before_mismatch()
 ```
 
 A history that extends another by one stage does not agree with it, though the stages they share are identical. The first test below checks that case and its converse, in which the two histories are equal.

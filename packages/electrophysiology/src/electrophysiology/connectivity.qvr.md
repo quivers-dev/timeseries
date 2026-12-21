@@ -34,22 +34,39 @@ With the weights, an epoch whose phase difference is near zero, and whose sign i
 None of the functions checks its input, so the conditions under which a measure is defined are the caller's to ensure. `ppc` requires at least two epochs, since it divides by $n(n-1)$. `wpli` is undefined when every $y_j$ is zero, since it divides by $\sum_j |y_j|$. The other two require at least one epoch.
 
 ```qvr
-export define plv[Epoch : Nat](phase : Real[Fin Epoch]) : Real !{} =
-    let average_cos = mean(cos(phase))
-    let average_sin = mean(sin(phase))
-    return sqrt(average_cos * average_cos + average_sin * average_sin)
+import std.data as D
+import std.math as Math
+import electrophysiology.preprocess as P
 
-export define ppc[Epoch : Nat](phase : Real[Fin Epoch]) : Real !{} =
-    let cosine = sum(cos(phase))
-    let sine = sum(sin(phase))
-    let count = sum(0.0 * phase + 1.0)
-    return (cosine * cosine + sine * sine - count) / (count * (count - 1.0))
+export define plv[Epoch : Nat](phase : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
+    if length(phase) == 0 then
+        return D.Err(P.InvalidParameters)
+    else
+        let average_cos = mean(cos(phase))
+        let average_sin = mean(sin(phase))
+        return D.Ok(sqrt(average_cos * average_cos + average_sin * average_sin))
 
-export define pli[Epoch : Nat](imaginary : Real[Fin Epoch]) : Real !{} =
-    return abs(mean(sign(imaginary)))
+export define ppc[Epoch : Nat](phase : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
+    if length(phase) < 2 then
+        return D.Err(P.InvalidParameters)
+    else
+        let cosine = sum(cos(phase))
+        let sine = sum(sin(phase))
+        let count = sum(0.0 * phase + 1.0)
+        return D.Ok((cosine * cosine + sine * sine - count) / (count * (count - 1.0)))
 
-export define wpli[Epoch : Nat](imaginary : Real[Fin Epoch]) : Real !{} =
-    return abs(sum(imaginary)) / sum(abs(imaginary))
+export define pli[Epoch : Nat](imaginary : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
+    if length(imaginary) == 0 then
+        return D.Err(P.InvalidParameters)
+    else
+        return D.Ok(abs(mean(sign(imaginary))))
+
+export define wpli[Epoch : Nat](imaginary : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
+    let weight = sum(abs(imaginary))
+    if weight > 0.0 then
+        return D.Ok(abs(sum(imaginary)) / weight)
+    else
+        return D.Err(P.InvalidParameters)
 ```
 
 ## Example
@@ -59,15 +76,65 @@ The phase differences $0$ and $\pi/2$ have PLV $\sqrt{2}/2$ and PPC $0$, since t
 These fixtures would detect a missing normalizer or a missing absolute value in each measure. With two epochs, though, the PPC is the cosine of the single difference, so the test does not exercise the pairwise sum for larger $n$.
 
 ```qvr
+define measured(result : D.Result[P.Problem, Real]) : Real !{} =
+    case result
+        D.Ok(value) =>
+            return value
+        D.Err(_) =>
+            let undefined <- Math.nan()
+            return undefined
+
+define refused(result : D.Result[P.Problem, Real]) : Bool !{} =
+    case result
+        D.Err(P.InvalidParameters) =>
+            return true
+        _ =>
+            return false
+
 define phase_fixture() : Bool !{} =
-    let locked <- plv[2]([0.0, 1.5707963267948966])
-    let consistent <- ppc[2]([0.0, 1.5707963267948966])
-    let lag <- pli[3]([1.0, -1.0, 2.0])
-    let weighted <- wpli[3]([1.0, -1.0, 2.0])
+    let locked_result <- plv[2]([0.0, 1.5707963267948966])
+    let consistent_result <- ppc[2]([0.0, 1.5707963267948966])
+    let lag_result <- pli[3]([1.0, -1.0, 2.0])
+    let weighted_result <- wpli[3]([1.0, -1.0, 2.0])
+    let locked <- measured(locked_result)
+    let consistent <- measured(consistent_result)
+    let lag <- measured(lag_result)
+    let weighted <- measured(weighted_result)
     return abs(locked - 0.7071067811865476) < 1e-12 && abs(consistent) < 1e-12 && abs(lag - 1.0 / 3.0) < 1e-12 && weighted == 0.5
 
 test "phase and weighted lag measures have the closed-form values" [numbers=float64] =
     expect phase_fixture()
+
+define three_epochs() : Bool !{} =
+    let phases = [0.0, 1.5707963267948966, 3.141592653589793]
+    let locked_result <- plv[3](phases)
+    let consistent_result <- ppc[3](phases)
+    let locked <- measured(locked_result)
+    let consistent <- measured(consistent_result)
+    return abs(locked - 1.0 / 3.0) < 1e-12 && abs(consistent + 1.0 / 3.0) < 1e-12
+
+test "three epochs give the pairwise consistency a negative value" [numbers=float64] =
+    expect three_epochs()
+
+define undefined_measures() : Bool !{} =
+    let single <- ppc[1]([0.5])
+    let none <- ppc[0]([])
+    let empty_locking <- plv[0]([])
+    let empty_lag <- pli[0]([])
+    let empty_weighted <- wpli[0]([])
+    let unlagged <- wpli[2]([0.0, 0.0])
+    let single_locking <- plv[1]([0.5])
+    let one <- measured(single_locking)
+    let r1 <- refused(single)
+    let r2 <- refused(none)
+    let r3 <- refused(empty_locking)
+    let r4 <- refused(empty_lag)
+    let r5 <- refused(empty_weighted)
+    let r6 <- refused(unlagged)
+    return r1 && r2 && r3 && r4 && r5 && r6 && abs(one - 1.0) < 1e-12
+
+test "measures without enough epochs or lagged phase are refused" [numbers=float64] =
+    expect undefined_measures()
 ```
 
 ## References

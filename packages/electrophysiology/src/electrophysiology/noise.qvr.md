@@ -18,6 +18,10 @@ Another orthonormal basis for the same directions gives the same density, since 
 `referenced_gaussian` returns the log density above for `observed` $Y$, `predicted` $\widehat{Y}$, `basis` $U$ and `scale` $\sigma$. The type checker establishes only that the shapes agree. The function does not check that the columns of the basis are orthonormal, that $K < C$, or that the scale is positive. A basis whose columns have another length thus returns the density of rescaled coordinates, and a scale of zero or less does not return a finite log density. The constant $0.9189385332046727$ in the code is $\tfrac{1}{2}\log 2\pi$.
 
 ```qvr
+import std.data as D
+import std.math as Math
+import electrophysiology.preprocess as P
+
 export define coordinates[Time : Nat, Channel : Nat, Rank : Nat](
     values : Real[Fin Time, Fin Channel],
     basis : Real[Fin Channel, Fin Rank],
@@ -29,11 +33,17 @@ export define referenced_gaussian[Time : Nat, Channel : Nat, Rank : Nat](
     predicted : Real[Fin Time, Fin Channel],
     basis : Real[Fin Channel, Fin Rank],
     scale : Real,
-) : Real !{} =
-    let residual <- coordinates[Time, Channel, Rank](observed - predicted, basis)
-    let standardized = residual / scale
-    let per_time = sum(0.0 - 0.5 * standardized * standardized - log(scale) - 0.9189385332046727)
-    return sum(per_time)
+) : D.Result[P.Problem, Real] !{} =
+    let identity = diag(for k : Fin Rank. 1.0)
+    let deviation = sum(sum(abs(matmul(transpose(basis), basis) - identity)))
+    let bounded <- Math.finite(scale)
+    if scale > 0.0 && bounded && deviation <= 1e-9 then
+        let residual <- coordinates[Time, Channel, Rank](observed - predicted, basis)
+        let standardized = residual / scale
+        let per_time = sum(0.0 - 0.5 * standardized * standardized - log(scale) - 0.9189385332046727)
+        return D.Ok(sum(per_time))
+    else
+        return D.Err(P.InvalidParameters)
 ```
 
 ## Example
@@ -41,13 +51,58 @@ export define referenced_gaussian[Time : Nat, Channel : Nat, Rank : Nat](
 The average reference over two channels leaves the single direction $(1, -1)/\sqrt{2}$. The observation $(1, -1)$ has the coordinate $\sqrt{2}$, so with a zero prediction and $\sigma = 1$ its log density is $-1 - \log\sqrt{2\pi} \approx -1.9189$. The test compares the returned value with that number to within $10^{-12}$. Scoring both channels as independent would instead give $-1 - 2\log\sqrt{2\pi} \approx -2.8379$, so the tolerance separates the two treatments.
 
 ```qvr
+define score(result : D.Result[P.Problem, Real]) : Real !{} =
+    case result
+        D.Ok(value) =>
+            return value
+        D.Err(_) =>
+            let undefined <- Math.nan()
+            return undefined
+
 define reference_score() : Real !{} =
     let inverse_root = 1.0 / sqrt(2.0)
     let result <- referenced_gaussian[1, 2, 1](
         [[1.0, -1.0]], [[0.0, 0.0]], [[inverse_root], [0.0 - inverse_root]], 1.0,
     )
-    return result
+    score(result)
 
 test "referenced Gaussian uses one retained coordinate" [numbers=float64] =
     expect reference_score() == -1.9189385332046727 within 1e-12
+
+define refused(result : D.Result[P.Problem, Real]) : Bool !{} =
+    case result
+        D.Err(P.InvalidParameters) =>
+            return true
+        _ =>
+            return false
+
+define invalid_arguments() : Bool !{} =
+    let inverse_root = 1.0 / sqrt(2.0)
+    let unit = [[inverse_root], [0.0 - inverse_root]]
+    let zero_scale <- referenced_gaussian[1, 2, 1]([[1.0, -1.0]], [[0.0, 0.0]], unit, 0.0)
+    let negative_scale <- referenced_gaussian[1, 2, 1]([[1.0, -1.0]], [[0.0, 0.0]], unit, -1.0)
+    let long_basis <- referenced_gaussian[1, 2, 1]([[1.0, -1.0]], [[0.0, 0.0]], [[1.0], [-1.0]], 1.0)
+    let skew_basis <- referenced_gaussian[1, 3, 2]([[1.0, -1.0, 0.0]], [[0.0, 0.0, 0.0]], [[inverse_root, inverse_root], [0.0 - inverse_root, 0.0], [0.0, 0.0 - inverse_root]], 1.0)
+    let r1 <- refused(zero_scale)
+    let r2 <- refused(negative_scale)
+    let r3 <- refused(long_basis)
+    let r4 <- refused(skew_basis)
+    return r1 && r2 && r3 && r4
+
+test "a nonpositive scale or a basis that is not orthonormal is refused" [numbers=float64] =
+    expect invalid_arguments()
+
+define rotation_invariant(observed : Real[Fin 2, Fin 3], predicted : Real[Fin 2, Fin 3], angle : Real, scale : Real) : Bool !{} =
+    let first = 1.0 / sqrt(2.0)
+    let second = 1.0 / sqrt(6.0)
+    let helmert = [[first, second], [0.0 - first, second], [0.0, -2.0 * second]]
+    let rotation = [[cos(angle), 0.0 - sin(angle)], [sin(angle), cos(angle)]]
+    let original <- referenced_gaussian[2, 3, 2](observed, predicted, helmert, scale)
+    let rotated <- referenced_gaussian[2, 3, 2](observed, predicted, matmul(helmert, rotation), scale)
+    let a <- score(original)
+    let b <- score(rotated)
+    return abs(a - b) <= 1e-9 * (1.0 + abs(a))
+
+property "orthonormal bases of the same directions give the same score" [numbers=float64, cases=60, seed=19] forall (observed : Real[Fin 2, Fin 3], predicted : Real[Fin 2, Fin 3], angle : Real, scale : Real in [0.5, 1.0, 3.0]) =
+    expect rotation_invariant(observed, predicted, angle, scale)
 ```
