@@ -3,7 +3,7 @@ title: "Linear transfer and output spectra"
 description: "Frequency responses of continuous and discrete linear state-space models, and the output cross-spectra they predict under random input and noise."
 ---
 
-A linear system responds to an oscillating input with an oscillation at the same frequency, whose amplitude and phase depend on the frequency. The transfer function describes this dependence, and it predicts the spectrum that a model would produce without simulating the model.
+What spectrum does a linear model predict for its outputs? A linear system responds to an oscillating input with an oscillation at the same frequency, whose amplitude and phase depend on the frequency. The transfer function describes this dependence, and it gives the predicted spectrum without a simulation of the model.
 
 ## The transfer function
 
@@ -15,15 +15,17 @@ where $\omega$ is in radians per unit of time. For a system in discrete time, $x
 
 $$H(\omega)=C(e^{i\omega}I-A)^{-1}B,$$
 
-with $\omega$ in radians per step. These describe the response once the effect of the initial state has died out, which requires $A$ to be stable. If the matrix to be inverted is singular, the linear solve raises an error.
+with $\omega$ in radians per step. These describe the response once the effect of the initial state has died out, which requires $A$ to be stable: its eigenvalues must have negative real parts in continuous time and moduli below one in discrete time. The functions do not check stability. If $i\omega$, or $e^{i\omega}$ in discrete time, is an eigenvalue of $A$, then the matrix to be inverted is singular and the linear solve raises an error.
 
 ## Spectra
 
 If the input is random with cross-spectrum $S_u(\omega)$ and the measurement adds independent noise with cross-spectrum $S_e(\omega)$, then the output has cross-spectrum
 
-$$S_y(\omega) = H(\omega)\, S_u(\omega)\, H(\omega)^{*} + S_e(\omega).$$
+$$S_y(\omega) = H(\omega)\, S_u(\omega)\, H(\omega)^{*} + S_e(\omega),$$
 
-The off-diagonal entries predict the coherence and phase difference between pairs of outputs. The two input spectra must use the same units and normalization.
+where $H^{*}$ is the conjugate transpose. The off-diagonal entries predict the coherence and phase difference between pairs of outputs. The two input spectra must use the same units and normalization, which `output_spectrum` cannot check.
+
+The following block defines `continuous` and `discrete`, which return the matrix $H(\omega)$ with one row for each output and one column for each input, and `output_spectrum`, which evaluates $S_y$ at one frequency from $H$, $S_u$ and $S_e$ at that frequency. The type checker establishes that the three matrices have compatible shapes.
 
 ```qvr
 define resolvent[State : Nat, Drive : Nat, Output : Nat](
@@ -57,6 +59,8 @@ export define output_spectrum[Output : Nat, Drive : Nat](
 ## Examples
 
 With $A = -1$ and $B = C = 1$ in continuous time, $H(\omega) = 1/(1 + i\omega)$, so $H(0) = 1$ and $|H(1)|^2 = 1/2$. Adding noise of power $1/4$ to an input of unit power gives an output of $3/4$ at $\omega = 1$. With $A = 1/2$ in discrete time, $H(0) = 2$ and $H(\pi) = -2/3$.
+
+The test requires these four values to within $10^{-12}$. Each of them is real, and the system has one input and one output, so the test does not constrain the sign of the phase of $H$ or the off-diagonal entries of $S_y$.
 
 ```qvr
 define spectra_example() : Bool !{} =

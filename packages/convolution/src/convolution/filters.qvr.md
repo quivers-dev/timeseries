@@ -3,15 +3,19 @@ title: "Conditioning predictions"
 description: "Applies the segment-aware FIR filters recorded for a series to a model prediction, so that it matches the filtered data."
 ---
 
-Recordings are usually filtered before they are analyzed, and the filter changes the response that a model has to explain. If a recording has been high-pass filtered, for instance, then a slow predicted response will not match it unless the prediction is filtered as well. This module applies to a prediction the operations that a [series](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse/series.qvr.md) records for its data.
+What should a model's prediction be compared with when the recording has been filtered? Recordings are usually filtered before they are analyzed, and the filter changes the response that a model has to explain. If a recording has been high-pass filtered, for instance, then a slow predicted response will not match it unless the prediction is filtered as well. This module applies to a prediction the operations that a [series](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse/series.qvr.md) records for its data.
 
 ## Filters within segments
 
-A causal finite impulse response filter with taps $b_0, \ldots, b_{q-1}$ gives
+A series is divided into segments, and a Boolean for each row says whether a segment starts there. A causal finite impulse response (FIR) filter with taps $b_0, \ldots, b_{q-1}$ gives
 
 $$y_i = \sum_{\substack{0 \leq j < q\\ i - j \geq s(i)}} b_j\, x_{i-j},$$
 
-where $s(i)$ is the first row of the segment that contains row $i$. The restriction keeps a filter from mixing the data on two sides of a break. If $F$ is the matrix of this operation, then the zero-phase version returns $F^{\mathsf T} F x$. Within a segment this amounts to filtering forward and then backward, so that the delays of the two passes cancel.
+where $s(i)$ is the first row of the segment that contains row $i$. The restriction keeps a filter from mixing the data on two sides of a break. Terms that would reach before the start of a segment are omitted and the remaining taps are not rescaled, which is equivalent to padding each segment with zeros, so the first $q - 1$ outputs of a segment are attenuated for a filter with unit gain.
+
+If $F$ is the matrix of this operation, then the zero-phase version returns $F^{\mathsf T} F x$. Since $F^{\mathsf T}$ applies the same taps backward in time within each segment, the delays of the two passes cancel. Away from the ends of a segment, the result has the squared magnitude response of the taps.
+
+`filtered` applies either version to one channel. It does not check its inputs. No taps give an output of zeros, and an omitted term is never multiplied by a tap, so an infinite sample on one side of a break leaves the other side finite.
 
 ```qvr
 import clocks as C
@@ -33,7 +37,11 @@ export define filtered[n : Nat, q : Nat](taps : Real[Fin q], phase : S.Phase, x 
 
 ## Recorded operations
 
-`conditioned` applies the steps recorded for a series to a prediction at the same times, in their original order. A shift of the clock has already been taken into account when the prediction was evaluated at those times, so it leaves the values alone. Resampling cannot be repeated, since it would require the prediction on the original grid, and `conditioned` then returns `Unreproducible`. An analysis can avoid this by predicting the signal at its original rate and reducing the rate of both.
+`conditioned` applies the steps recorded for a series to a prediction at the same times, in their original order, and filters each of the $k$ channels independently. It reads only the segment starts and the steps of the series. A shift of the clock has already been taken into account when the prediction was evaluated at those times, so it leaves the values alone.
+
+Two steps are refused. A filter with a tap that is not finite gives `InvalidParameters`. A resampling step gives `Unreproducible`, whatever its method, since repeating it would require the prediction on the original grid. An analysis can avoid this by predicting the signal at its original rate and reducing the rate of both. Once a step has been refused, the later steps are not applied.
+
+A recorded filter stores its taps as a list. Taps beyond the first $n$, for a series of $n$ rows, are dropped, which changes nothing, since tap $j$ only ever multiplies a sample $j$ rows after the start of a segment.
 
 ```qvr
 family TapVector[n : Nat] : Type = {values : Real[Fin n], count : Int}
@@ -84,7 +92,9 @@ export define conditioned[C0 : Type, n : Nat, k : Nat](reference : S.Series[C0, 
 
 ## Examples
 
-The first test filters three samples with the taps $(0.5, 0.5)$, with and without a restart at the third. Later tests check that channels and segments are filtered independently, that a nonfinite sample does not cross a segment boundary, and that an unknown resampling step is refused.
+The tests compare filtered values with exact values worked out by hand, so each fails on any difference at the rows it checks. The first filters the samples $(2, 4, 6)$ with the taps $(0.5, 0.5)$. Without a restart the causal output is $(1, 3, 5)$, and with a restart at the third sample the last output is 3 and the zero-phase output is $(2, 1.5, 1.5)$. The same example runs in exact rational arithmetic.
+
+The second test applies a causal and then a zero-phase recorded filter to two channels in two segments. Its expected values distinguish the order of the two steps, but since its taps are equal they cannot distinguish the order of the taps within a recorded filter. The third uses the taps $(1, 2, 3)$ through `filtered` and an infinite first sample, and requires the outputs after the break to be 3 and 13. The remaining tests check that empty time and tap axes are preserved and that a resampling step is refused.
 
 ```qvr
 define causal_examples() : Bool !{} =

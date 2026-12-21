@@ -3,19 +3,21 @@ title: "Linear-system responses"
 description: "Impulse responses and their integrals for linear dynamics over numbered or named state components, without inverting the dynamics matrix."
 ---
 
-A kernel can also be derived from a model of the process that produces the response. This module gives the response of a linear dynamical system as a [lag basis](../convolution.qvr.md), for a state whose components are numbered and for one whose components have names.
+Which response kernel does a model of the process that produces the response imply? When that model is a linear dynamical system, the kernel is the system's impulse response, and this module returns it together with its integral as a [lag basis](../convolution.qvr.md) with one component. It does so for a state whose components are numbered and for one whose components have names.
 
 ## Numbered states
 
-A kernel can be be derived from a model of the process that produces the response. Let a state $x \in \mathbb{R}^d$ evolve as $\dot x = A x + b\,u(t)$ for an input $u$, and let the signal be $c^{\mathsf T} x$. The response to a unit impulse is
+Let a state $x \in \mathbb{R}^d$ evolve as $\dot x = A x + b\,u(t)$ for a scalar input $u$, and let the signal be $c^{\mathsf T} x$. The response of the signal to a unit impulse in $u$ at lag zero is
 
-$$h(\ell) = c^{\mathsf T} e^{A\ell}\, b, \qquad \ell \geq 0.$$
+$$h(\ell) = c^{\mathsf T} e^{A\ell}\, b, \qquad \ell \geq 0,$$
 
-Its integral is $c^{\mathsf T} A^{-1}(e^{A\ell} - I)\,b$ when $A$ is invertible. The method of [Van Loan (1978)](https://doi.org/10.1109/TAC.1978.1101743) avoids the inverse, which need not exist, by reading the integral from one larger exponential:
+and $h(\ell) = 0$ for $\ell < 0$. Its integral from zero is $c^{\mathsf T} A^{-1}(e^{A\ell} - I)\,b$ when $A$ is invertible, but $A$ need not be: a system with a conserved or integrating component has a zero eigenvalue. I follow [Van Loan (1978)](https://doi.org/10.1109/TAC.1978.1101743) in reading the integral from the exponential of one larger matrix, which requires no inverse:
 
 $$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right) = \begin{pmatrix} e^{A\ell} & \int_0^\ell e^{Au} b\,\mathrm{d}u\\ 0 & 1 \end{pmatrix}.$$
 
-Here the state has numbered components. The next section gives the same response for a state whose components are named, and [`convolution.transfer`](transfer.qvr.md) gives the response of such a system at each frequency.
+`linear_system_value` evaluates $h$ at one lag. `linear_system` returns a basis whose `values` is $h$, whose `integrals` is $c^{\mathsf T}$ applied to the upper right block of this exponential, and whose bounds are $0$ and $+\infty$. It returns `InvalidParameters` when $d = 0$ or when any entry of $A$, $b$ or $c$ is infinite or undefined. It does not test whether $A$ is stable, so the kernel of an unstable system grows without bound in the lag.
+
+The following block defines both functions, with the helpers that assemble the augmented matrix row by row. [`convolution.transfer`](transfer.qvr.md) gives the response of the same system at each frequency.
 
 ```qvr
 import convolution as Cv
@@ -74,14 +76,9 @@ where
 
 ## Named states
 
-Models of physiology tend to have states with names, such as blood flow and
-volume, and a program is easier to check when its arrays are indexed by those
-names. `LinearResponse` computes the same response over any such set of
-components. For dynamics $\dot x = A x + b\,u(t)$ and readout $c$, `impulse`
-returns $h(\ell)$, and `antiderivative` returns $H(\ell) = \int_0^\ell h(u)\,\mathrm{d}u$
-from the exponential of $A$ extended by one coordinate for the input. The
-module is parameterized by the set of components. A model supplies its own, as
-[`fmri.response`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/src/fmri/response.qvr.md) does.
+Models of physiology tend to have states with names, such as blood flow and volume, and a program is easier to check when its arrays are indexed by those names. `LinearResponse` computes the same response over any such set of components, which a model supplies as a module that satisfies `StateAxis`, as [`fmri.response`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/src/fmri/response.qvr.md) does.
+
+For dynamics $\dot x = A x + b\,u(t)$ and readout $c$, `impulse` returns $h(\ell)$, and `antiderivative` returns $H(\ell) = \int_0^\ell h(u)\,\mathrm{d}u$ from the exponential of $A$ extended by one coordinate for the input, as in the numbered case. Both return zero at negative lags, and `antiderivative` also returns zero at lag zero. The type checker establishes that the dynamics, drive and readout are indexed by the same components; neither function checks that their entries are finite.
 
 ```qvr
 export signature StateAxis
@@ -128,10 +125,9 @@ export module LinearResponse(Axis : StateAxis)
 
 ## Tests
 
-The numbered system with $A = -1$ and $b = c = 1$ has $h(1) = e^{-1}$ and $H(1) = 1 - e^{-1}$, and its integral differentiates to its kernel at five interior lags. With one component that decays at rate 2, and with $b = c = 1$, we have
-$h(1) = e^{-2}$ and $H(1) = (1 - e^{-2})/2$. A system with two named
-components has the same response when both decay at that rate and
-$c^{\mathsf T} b = 1$.
+The tests compare each response with a closed form at one lag, so they support the implementation at those systems and lags only. The numbered system with $A = -1$ and $b = c = 1$ has $h(1) = e^{-1}$ and $H(1) = 1 - e^{-1}$, which the test requires to within $10^{-12}$. It also passes the system through `basis` in the [root module](../convolution.qvr.md), which requires that a centered difference of the integral agree with the kernel to within $10^{-6}$ at five lags between 0.11 and 0.83.
+
+A system with one named component that decays at rate 2, with $b = c = 1$, has $h(1) = e^{-2}$ and $H(1) = (1 - e^{-2})/2$. A system with two named components has the same response when both decay at that rate and $c^{\mathsf T} b = 1$, and the test checks this agreement to within $10^{-12}$ for $b = (1, 2)$ and $c = (0.5, 0.25)$. Since both test matrices are invertible, neither test exercises the singular case that motivates the augmented exponential.
 
 ```qvr
 module Named : StateAxis

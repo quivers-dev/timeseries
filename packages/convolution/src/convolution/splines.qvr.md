@@ -3,11 +3,13 @@ title: "Tabulated and spline bases"
 description: "Lag bases from a table of heights with trapezoid integrals, and B-splines of any degree with integrals from splines of one higher degree."
 ---
 
-Some responses are known only as a table, and others are smooth but of unknown shape. This module gives two [lag bases](../convolution.qvr.md) for them: a kernel interpolated linearly in a table, and B-splines on a sequence of knots. Each check of the knots or lags compares adjacent entries.
+How should a response be represented when it is known only as a table, or when it is smooth but of unknown shape? This module gives a [lag basis](../convolution.qvr.md) for each case: a kernel interpolated linearly in a table of heights, and B-splines on a sequence of knots. Both constructors check the order of their lags or knots by comparing adjacent entries.
 
 ## Tabulated kernels
 
-`tabulated` takes a kernel measured or computed elsewhere as a table of lags and heights. Between two lags the kernel is linear, and its integral is the sum of the trapezoids up to $\ell$, with a partial trapezoid at the end. Outside the table the kernel is zero.
+`tabulated` takes a kernel measured or computed elsewhere as a table of $m$ lags $\ell_0 < \cdots < \ell_{m-1}$ and a height at each. Between two adjacent lags the kernel is linear, at $\ell_{m-1}$ it takes the last height, and outside $[\ell_0, \ell_{m-1}]$ it is zero. Its integral at $\ell$ is the sum of the areas of the trapezoids below $\ell$, with a partial trapezoid for the interval that contains $\ell$, so it is exact for this piecewise linear kernel.
+
+The basis has one component and the bounds $\ell_0$ and $\ell_{m-1}$. `tabulated` returns `InvalidParameters` when the table has fewer than two rows, when a lag or a height is infinite or undefined, or when the lags do not increase strictly. `tabulated_value` evaluates the kernel at one lag without these checks.
 
 ```qvr
 import convolution as Cv
@@ -72,11 +74,15 @@ $$B_{i,p}(\ell) = \frac{\ell - t_i}{t_{i+p} - t_i}\,B_{i,p-1}(\ell) + \frac{t_{i
 
 where a term whose denominator is zero is dropped. There are $K = m - p - 1$ components. Component $i$ is zero outside $[t_i, t_{i+p+1}]$, so each weight affects the response only locally.
 
-The integral of a B-spline is a sum of B-splines of one higher degree:
+The implementation departs from the half-open indicators at one point. The last interval of positive width is closed on the right, so that the basis at the last knot equals its limit from the left, where the half-open indicators would give zero.
 
-$$\int_{-\infty}^{\ell} B_{i,p}(u)\,\mathrm{d}u = \frac{t_{i+p+1} - t_i}{p + 1} \sum_{j \geq i} B_{j,p+1}(\ell).$$
+The integral of a B-spline is a sum of B-splines of one higher degree on the same knots:
 
-The sum requires components beyond the last knot, which the implementation obtains by repeating that knot.
+$$\int_{-\infty}^{\ell} B_{i,p}(u)\,\mathrm{d}u = \frac{t_{i+p+1} - t_i}{p + 1} \sum_{j \geq i} B_{j,p+1}(\ell), \qquad t_i \leq \ell \leq t_{i+p+1}.$$
+
+The sum requires components that extend beyond the last knot, which the implementation obtains by repeating that knot. Below $t_i$ the integral is zero, and above $t_{i+p+1}$ it is the total area $(t_{i+p+1} - t_i)/(p + 1)$, which the implementation returns directly.
+
+`bspline` returns a basis with $K$ components and the bounds $t_0$ and $t_{m-1}$. It returns `InvalidParameters` when a knot is infinite or undefined, when the knots decrease anywhere, when $p < 0$ or $K = 0$, when $m \neq K + p + 1$, or when all the knots are equal. Repeated knots are otherwise accepted. `bspline_value` evaluates the first $K$ components at one lag without these checks.
 
 ```qvr
 define spline_start[m : Nat](knots : Real[Fin m], lag : Real, i : Int) : Real !{} =
@@ -159,7 +165,9 @@ where
 
 ## Tests
 
-A cubic B-spline on integer knots takes the values $2/3$ at its center and $1/6$ one knot away. The table with heights $0, 2, 0$ at lags $0, 1, 2$ has area $1.75$ up to $1.5$. Both bases pass back through `basis`, and lags that do not increase are refused.
+The first test compares three values with closed forms to within $10^{-12}$. The cubic B-spline on the integer knots $-2, \ldots, 2$ takes the value $2/3$ at its center and $1/6$ one knot away, and the table with heights $0, 2, 0$ at lags $0, 1, 2$ has area $1.75$ up to $1.5$.
+
+The second test passes both bases back through `basis`, which requires a centered difference of each integral to agree with its kernel to within $10^{-6}$ at five lags. The knots of the spline are the integers from $-3$ to $4$, and the five lags fall in five of its seven intervals. The third test requires `InvalidParameters` for a table with a repeated lag, a table with a decreasing lag, knots that decrease and knots that are all equal. None of the tests uses a repeated interior knot or a degree other than three in a basis that is accepted.
 
 ```qvr
 define derivatives[K : Nat](made : D.Result[Cv.Problem, Cv.Basis[K]], checkpoints : Real[Fin 5]) : Bool !{} =

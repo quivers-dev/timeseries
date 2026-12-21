@@ -3,19 +3,23 @@ title: "Fourier bases"
 description: "Harmonic lag bases on a window, with and without a Hann taper, and their integrals in closed form."
 ---
 
-Harmonic kernels describe a response on a window of fixed duration without assuming where it peaks. This module gives a Fourier basis of a [lag basis](../convolution.qvr.md) type and a version tapered by the Hann window, whose integrals are again sums of harmonics.
+Which basis describes a response on a window of fixed duration without an assumption about where the response peaks? Harmonic kernels make no such assumption, and this module gives a Fourier [lag basis](../convolution.qvr.md) and a version tapered by the Hann window, whose integrals are again sums of harmonics.
 
 ## Fourier bases
 
-On a window of duration $d$, `fourier` gives the constant function followed by pairs of sines and cosines,
+On a window of duration $d$ seconds, `fourier` gives the constant function followed by pairs of sines and cosines,
 
-$$1,\ \sin(\omega_1 \ell),\ \cos(\omega_1 \ell),\ \sin(\omega_2 \ell),\ \cos(\omega_2 \ell),\ \ldots, \qquad \omega_j = \frac{2\pi j}{d}.$$
+$$1,\ \sin(\omega_1 \ell),\ \cos(\omega_1 \ell),\ \sin(\omega_2 \ell),\ \cos(\omega_2 \ell),\ \ldots, \qquad \omega_j = \frac{2\pi j}{d},$$
+
+for $0 \leq \ell < d$, and zero at every other lag. The basis has the first $K$ of these functions, so an even $K$ ends on a sine without its cosine. The integrals from zero are $\ell$ for the constant, $(1 - \cos \omega_j \ell)/\omega_j$ for a sine and $\sin(\omega_j \ell)/\omega_j$ for a cosine, with $\ell$ clamped to $[0, d]$.
 
 A response that begins and ends at zero is better described with a taper. `hann_fourier` multiplies every component by the [Hann window](https://en.wikipedia.org/wiki/Hann_function) $\tfrac12(1 - \cos \omega_1 \ell)$. By the product formulas, a tapered harmonic is a sum of harmonics, as in
 
 $$\tfrac12(1 - \cos \omega_1 \ell)\,\sin \omega_j \ell = \tfrac12 \sin \omega_j \ell - \tfrac14\big(\sin \omega_{j-1} \ell + \sin \omega_{j+1} \ell\big),$$
 
-and likewise for the cosines, so its integral is a sum of the integrals of the untapered ones.
+and likewise for the cosines, so its integral is a sum of the integrals of the untapered ones. For $j = 1$ the lower neighbor is $\sin \omega_0 \ell = 0$ in the first case and the constant in the second.
+
+Both constructors return a basis with the bounds $0$ and $d$. They return `InvalidParameters` when $d$ is not finite and positive or when $K = 0$. `fourier_value` evaluates the untapered components at one lag without these checks.
 
 ```qvr
 import convolution as Cv
@@ -96,7 +100,9 @@ where
 
 ## Tests
 
-Over the whole window, the Hann taper integrates to $d/2$ and its product with the first cosine to $-d/4$. Its products with the first sine and with the second sine and cosine integrate to zero. The untapered basis is passed back through `basis` at five interior lags.
+The first test uses a tapered basis with five components on a window of $d = 4$. At $\ell = 1$ the taper is $1/2$, so the constant and the first sine take the value $1/2$ and the first cosine is zero. Over the whole window, the Hann taper integrates to $d/2$ and its product with the first cosine to $-d/4$, while its products with the first sine and with the second sine and cosine integrate to zero. The test requires these values to within $10^{-12}$, and an integral of exactly zero before the window.
+
+The second test passes the untapered basis with three components back through `basis`, which requires a centered difference of each integral to agree with its kernel to within $10^{-6}$ at five interior lags. The tapered integrals are checked only at the ends of the window, where every untapered integral of a sine or cosine vanishes. The tests thus constrain the coefficients of the constant terms in the tapered integrals and leave the remaining coefficients unchecked.
 
 ```qvr
 define derivatives[K : Nat](made : D.Result[Cv.Problem, Cv.Basis[K]], checkpoints : Real[Fin 5]) : Bool !{} =

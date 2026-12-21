@@ -3,11 +3,24 @@ title: "Event tables"
 description: "Computes the predictors of a linear response model from events or held values stored as columns, with one ordered window reduction per basis."
 ---
 
-When events are already stored as arrays, there is no need to build a [stream](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse.qvr.md) of entries before computing the predictors of [`convolution.encode`](encode.qvr.md). This module takes the columns directly and computes the predictors with the builtin [`ordered_window_sum`](https://quivers.dev/reference/qvr/axes-and-order-statistics/#ordered-window-reductions), which visits the events in their order for each prediction time.
+How should the predictors of [`convolution.encode`](encode.qvr.md) be computed when the events are already stored as arrays? Building a [stream](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse.qvr.md) of entries first is then unnecessary. This module takes the columns directly and computes the predictors with the builtin [`ordered_window_sum`](https://quivers.dev/reference/qvr/axes-and-order-statistics/#ordered-window-reductions), which visits the events in their stored order for each prediction time.
 
 ## Event tables
 
-When events are already stored as arrays, converting them to a list of entries is unnecessary. `EventTable` holds them as columns, with times and amplitudes for events and with starts, stops, and amplitudes for held values. `encode_table` computes the same predictors as `encode`, performs the same checks, and reports the same problem when an input has several.
+An `EventTable` holds $e$ events as columns on a metric clock with an extent. `PointRows` has a column of times and a column of amplitudes, and `HeldRows` has columns of starts, stops and amplitudes for values held over $[a_i, b_i)$. Times are in the units of the clock, and differences of times are converted to seconds before a kernel is evaluated.
+
+`encode_table` returns the array $Z_{tc}$ of `encode` over $n$ prediction times and the $K$ components of the basis: sums of kernel values for point rows, and sums of differences of integrals for held rows. Lags outside the bounds of the basis contribute nothing. An empty table or an empty list of prediction times gives an array of zeros.
+
+The function refuses an input for the first of the following reasons that applies, which is the order in which the stream encoder checks them.
+
+1. The clock of the table has a number of seconds per unit that is not finite and positive (`InvalidTime` from `clocks`).
+2. A declared extent has a bound that is not finite, or its lower bound is not below its upper bound (`InvalidInterval`).
+3. A row is invalid or lies outside a declared extent. The earliest such row in the table decides the reason. A point row is invalid when its time is not finite (`InvalidTime`), and a held row when a bound is not finite or its start is not before its stop (`InvalidInterval`). A point row is outside when its time is below the lower bound or at or above the upper bound, and a held row when it starts below the lower bound or stops above the upper one (`OutsideExtent`).
+4. The prediction times are on a clock that is not interchangeable with the clock of the table (the reason that `clock_mismatch` gives).
+5. A prediction time is not finite (`InvalidTime`).
+6. An amplitude is not finite, or an entry of the result is not finite (`NonFinite`).
+
+The following block defines the table type, these checks and `encode_table`.
 
 ```qvr
 import clocks as C
@@ -126,7 +139,9 @@ export define encode_table[C0 : Type, e : Nat, n : Nat, K : Nat](basis : Cv.Basi
 
 ## Tests
 
-The first test places four events at one time with weights that cancel only if they are added in order, and compares the point and held encodings with values worked out by hand. The others check that a table refuses the same input as the corresponding stream for the same first reason, and that the check of a column rejects infinite and undefined entries.
+The first test places four events at time zero with amplitudes $10^{16}$, $1$, $-10^{16}$ and $2$. In double precision the sum taken in this order is 2, since $10^{16} + 1$ rounds to $10^{16}$, whereas the exact sum is 3 and other orders of addition give other values. The test thus fails if the reduction reorders the events. With a kernel equal to one on $[0, 1]$, it requires the point encoding to be exactly 2 at the prediction times 0, 0.5 and 1 and zero at $-2$ and 2.5, and the encoding of the same amplitudes held over $[0, 1)$ to be 1 at 0.5, 2 at 1 and zero at the other three times. It also requires the reasons `WrongRun` for prediction times on another run and `InvalidInterval` for held rows whose stops equal their starts.
+
+The second test gives the same two held rows to `encode_table` and to `encode_intervals` in six cases, each with more than one invalid input, and requires both to refuse for the same expected reason. The cases cover each of the six reasons above once. The third test checks the column predicate directly: it accepts an empty column and one with entries of magnitude $10^{308}$, and rejects columns that contain $+\infty$, $-\infty$ or an undefined value.
 
 ```qvr
 family Acquisition : Type

@@ -3,19 +3,25 @@ title: "History-dependent amplitude"
 description: "Divides each event's amplitude by the weighted drive of earlier events, so that responses can adapt before they are encoded."
 ---
 
-The response to a stimulus is often smaller when similar stimuli came shortly before it. A linear model with fixed amplitudes cannot represent this, since in such a model the response to an event does not depend on other events. This module reduces each event's amplitude according to the events before it, after which the reduced amplitudes can be [encoded](encode.qvr.md) as usual.
+How can a linear response model allow for a response that is smaller when similar stimuli came shortly before it? A linear model with fixed amplitudes cannot represent this, since in such a model the response to an event does not depend on other events. This module reduces each event's amplitude according to the events before it, after which the reduced amplitudes can be [encoded](encode.qvr.md) as usual.
+
+## Divisive adaptation
 
 Let $a_{is}$ be the amplitude of event $i$ at source $s$ and $d_{js}$ the drive that event $j$ delivered to that source. `recovery` returns
 
 $$a'_{is} = \frac{a_{is}}{1 + g \sum_j W_{ij}\,|d_{js}|},$$
 
-where $g \geq 0$ sets the strength of adaptation and $W_{ij}$ is the weight of event $j$ in the history of event $i$. With $g = 0$ the amplitudes are unchanged. The drive is separate from the amplitude, so that the quantity that causes adaptation need not be the one that is adapted.
+where $g \geq 0$ sets the strength of adaptation and $W_{ij} \geq 0$ is the weight of event $j$ in the history of event $i$. With $g = 0$ the amplitudes are unchanged. The drive is separate from the amplitude, so that the quantity that causes adaptation need not be the one that is adapted.
+
+`recovery` does not check its arguments. With a nonnegative gain and nonnegative weights the denominator is at least one, but a negative gain or weight can make it zero or negative, and the caller is responsible for excluding that case.
 
 `causal_history` builds $W$ from the event times and a function $w$ of lag,
 
 $$W_{ij} = \begin{cases} w(t_i - t_j) & t_j < t_i\\ 0 & \text{otherwise,}\end{cases}$$
 
-so that neither an event itself nor one that coincides with it enters its history. With $w(\ell) = e^{-\ell/\tau}$, for instance, adaptation wears off with time constant $\tau$. The same $W$ serves every source.
+so that neither an event itself nor one that coincides with it enters its history. With $w(\ell) = e^{-\ell/\tau}$, for instance, adaptation wears off with time constant $\tau$. The same $W$ is used for every source. The differences $t_i - t_j$ are passed to $w$ as they are, so the times must be in the unit in which $w$ measures lag, and they need not be sorted.
+
+The following block defines both functions.
 
 ```qvr
 import convolution as Cv
@@ -41,7 +47,9 @@ where
 
 ## Examples
 
-In the first example, the second event follows a drive of magnitude 2 with weight 0.5. At a gain of 0.5, its amplitude of 3 is divided by 1.5.
+In the first test, the second event follows a drive of magnitude 2 with weight 0.5. At a gain of 0.5, its amplitude of 3 is divided by 1.5, and the test requires the result to be exactly 2 and the first amplitude to remain 1. The drive of the second event itself, which is 3, does not enter either denominator.
+
+The second test builds the history of three events at 0, 1 and 2 with $w(\ell) = e^{-\ell}$. It requires the diagonal entry of the first event and two entries above the diagonal to be exactly zero, and the weight of the first event in the history of the third to be $e^{-2}$ to within $10^{-12}$. No two of its events coincide, so the exclusion of simultaneous events is not tested.
 
 ```qvr
 define recovery_example() : Bool !{} =
