@@ -130,11 +130,11 @@ export define history_points[P : Type, C0 : Type, n : Nat, K : Nat](x : T.Stream
 
 ## Tests
 
-The first test checks the mismatch of units. A stream on a clock in seconds and prediction times on a clock of the same run in milliseconds are refused with `UnitMismatch` by `encode_points`, `encode_intervals`, `encode_table`, and `history_points`. The error for a clock of another run is tested for `encode_points` in [`convolution.encode`](encode.qvr.md) and is not exercised here.
+The first test checks the mismatch of units. A stream on a clock in seconds and prediction times on a clock of the same run in milliseconds are refused with `UnitMismatch` by `encode_points`, `encode_intervals`, `encode_table`, and `history_points`. The same four functions refuse prediction times on a clock of another run with the same unit, and the test requires `WrongRun` from each.
 
 The second test uses four events at 0 s, 1 s, 1 s, and 3 s with values 2, 3, 5, and 7. With a response function that ignores its history and returns the value times a box on $[0, 1.5)$, `history_points` gives exactly the predictors of `encode_points` at 0 s, 1 s, and 2 s, which are 2, 10, and 8. With a response function that multiplies the value by one plus the number of earlier events, the predictors are 2, 18, and 16. The two events at 1 s each count only the event at 0 s, and neither counts the other or the later event at 3 s.
 
-The same four events in another order give the same predictors, which checks the path for streams that are not in order of time. The response functions in these tests use only the number of earlier events, so the order of the events within a history is not tested.
+The same four events in another order give the same predictors, which checks the path for streams that are not in order of time. The response functions in these tests use only the number of earlier events. The last test fixes the order of the events within a history with a response that returns the value of the first event of the history at lag zero. For events with values 2, 3 and 5 at 0, 1 and 2 s, a stream in order of time gives the predictors 0, 2 and 3 at those times, so that the most recent earlier event comes first. The same events in the stream order 1, 2, 0 s give 0, 2 and 2, since the history then reverses the order of the stream.
 
 ```qvr
 family Acquisition : Type

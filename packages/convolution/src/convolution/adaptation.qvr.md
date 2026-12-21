@@ -49,7 +49,7 @@ where
 
 In the first test, the second event follows a drive of magnitude 2 with weight 0.5. At a gain of 0.5, its amplitude of 3 is divided by 1.5, and the test requires the result to be exactly 2 and the first amplitude to remain 1. The drive of the second event itself, which is 3, does not enter either denominator.
 
-The second test builds the history of three events at 0, 1 and 2 with $w(\ell) = e^{-\ell}$. It requires the diagonal entry of the first event and two entries above the diagonal to be exactly zero, and the weight of the first event in the history of the third to be $e^{-2}$ to within $10^{-12}$. No two of its events coincide, so the exclusion of simultaneous events is not tested.
+The second test builds the history of three events at 0, 1 and 2 with $w(\ell) = e^{-\ell}$. It requires the diagonal entry of the first event and two entries above the diagonal to be exactly zero, and the weight of the first event in the history of the third to be $e^{-2}$ to within $10^{-12}$. The third test places events at 0, 1 and 1. Neither of the two simultaneous events enters the history of the other, and each has the first event in its history with weight $e^{-1}$.
 
 ```qvr
 define recovery_example() : Bool !{} =

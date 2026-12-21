@@ -15,7 +15,7 @@ A response with weights $\beta_c$ on the components is then $\sum_c \beta_c Z_{t
 
 Only entries whose lags fall within the bounds $[\ell_{\min}, \ell_{\max}]$ of the basis contribute, and for a long recording these are few. The encoder stores the entries in a balanced binary tree, each of whose branches records the earliest start and the latest end beneath it, and it skips a branch whose entries all lie outside the bounds. For a stream in order of time, the work at each prediction time is thus proportional to the number of entries that contribute, plus a term that grows with the logarithm of the length of the stream. A stream in another order gives the same predictors, though fewer branches can be skipped.
 
-The same predictors can be computed from events stored as columns with [`convolution.tables`](tables.qvr.md), and [`convolution.history`](history.qvr.md) lets the contribution of an event depend on the events before it. `clock_mismatch`, `finite_values`, and `checked_rows` are exported for those modules, which check their inputs in the same way.
+The same predictors can be computed from events stored as columns with [`convolution.tables`](tables.qvr.md), and [`convolution.history`](history.qvr.md) lets the contribution of an event depend on the events before it. `clock_mismatch` and `checked_rows` are exported for those modules, which check their inputs in the same way and share the finiteness test `finite_array` of the [root module](../convolution.qvr.md).
 
 ## Encoding a stream
 
@@ -256,7 +256,7 @@ The second test superposes two unit events one second apart through an FIR basis
 
 The third test calls `sample_points` with the triangle at the times of two events, one of them with a negative amplitude, and with an empty list. The last checks that `design` reports the first input it refuses, here a stream with an event outside its declared extent that precedes a stream on another run, and that it refuses three inputs where two are declared.
 
-All comparisons are exact. No test in this module exercises a prediction time, amplitude, or predictor that is not finite. The mismatch of units is tested in [`convolution.history`](history.qvr.md).
+All comparisons are exact. The last test gives each encoder inputs that are not finite. An amplitude that is not a number gives `NonFinite` even on an event that does not reach the prediction time, an infinite prediction time gives `InvalidTime`, and the two together give `InvalidTime`, so that the time is checked first. A basis whose kernel and integral are infinite gives `NonFinite` from `checked_rows`. The mismatch of units is tested in [`convolution.history`](history.qvr.md).
 
 ```qvr
 family Acquisition : Type

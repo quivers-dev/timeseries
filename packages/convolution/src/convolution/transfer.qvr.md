@@ -60,7 +60,7 @@ export define output_spectrum[Output : Nat, Drive : Nat](
 
 With $A = -1$ and $B = C = 1$ in continuous time, $H(\omega) = 1/(1 + i\omega)$, so $H(0) = 1$ and $|H(1)|^2 = 1/2$. Adding noise of power $1/4$ to an input of unit power gives an output of $3/4$ at $\omega = 1$. With $A = 1/2$ in discrete time, $H(0) = 2$ and $H(\pi) = -2/3$.
 
-The test requires these four values to within $10^{-12}$. Each of them is real, and the system has one input and one output, so the test does not constrain the sign of the phase of $H$ or the off-diagonal entries of $S_y$.
+The test requires these four values to within $10^{-12}$. Each of them is real, and the system has one input and one output. A second test fixes the phase of $H$ and the off-diagonal entries of $S_y$. The continuous system with $A = -1$ has $H(1) = (1 - i)/2$, and the discrete system with $A = 1/2$ has $H(\pi/2) = -0.4 - 0.8i$. A chain of two states with $A = \begin{pmatrix} -1 & 0 \\ 1 & -1 \end{pmatrix}$, $B = (1, 0)$ and $C = I$ has $H(1) = ((1 - i)/2,\ -i/2)$, and for $S_u = 1$ and $S_e = 0$ its output spectrum is $\begin{pmatrix} 1/2 & (1 + i)/4 \\ (1 - i)/4 & 1/4 \end{pmatrix}$, which is Hermitian.
 
 ```qvr
 define spectra_example() : Bool !{} =

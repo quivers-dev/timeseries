@@ -102,7 +102,7 @@ where
 
 The first test uses a tapered basis with five components on a window of $d = 4$. At $\ell = 1$ the taper is $1/2$, so the constant and the first sine take the value $1/2$ and the first cosine is zero. Over the whole window, the Hann taper integrates to $d/2$ and its product with the first cosine to $-d/4$, while its products with the first sine and with the second sine and cosine integrate to zero. The test requires these values to within $10^{-12}$, and an integral of exactly zero before the window.
 
-The second test passes the untapered basis with three components back through `basis`, which requires a centered difference of each integral to agree with its kernel to within $10^{-6}$ at five interior lags. The tapered integrals are checked only at the ends of the window, where every untapered integral of a sine or cosine vanishes. The tests thus constrain the coefficients of the constant terms in the tapered integrals and leave the remaining coefficients unchecked.
+The second test passes the untapered basis with three components back through `basis`, which requires a centered difference of each integral to agree with its kernel to within $10^{-6}$ at five interior lags. The first test checks the tapered integrals only at the ends of the window, where every untapered integral of a sine or cosine vanishes, and so it constrains the coefficients of their constant terms alone. The third test passes a tapered basis of five components on a window of 4 s through `basis` at five interior lags, which checks the remaining coefficients against the kernels.
 
 ```qvr
 define derivatives[K : Nat](made : D.Result[Cv.Problem, Cv.Basis[K]], checkpoints : Real[Fin 5]) : Bool !{} =

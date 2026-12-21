@@ -94,7 +94,7 @@ export define conditioned[C0 : Type, n : Nat, k : Nat](reference : S.Series[C0, 
 
 The tests compare filtered values with exact values worked out by hand, so each fails on any difference at the rows it checks. The first filters the samples $(2, 4, 6)$ with the taps $(0.5, 0.5)$. Without a restart the causal output is $(1, 3, 5)$, and with a restart at the third sample the last output is 3 and the zero-phase output is $(2, 1.5, 1.5)$. The same example runs in exact rational arithmetic.
 
-The second test applies a causal and then a zero-phase recorded filter to two channels in two segments. Its expected values distinguish the order of the two steps, but since its taps are equal they cannot distinguish the order of the taps within a recorded filter. The third uses the taps $(1, 2, 3)$ through `filtered` and an infinite first sample, and requires the outputs after the break to be 3 and 13. The remaining tests check that empty time and tap axes are preserved and that a resampling step is refused.
+The second test applies a causal and then a zero-phase recorded filter to two channels in two segments. Its expected values distinguish the order of the two steps, and it runs the same series through recorded filters with equal taps and with the unequal taps $(0.25, 0.75)$, of which only the second can distinguish the order of the taps within a recorded filter. The third uses the taps $(1, 2, 3)$ through `filtered` and an infinite first sample, and requires the outputs after the break to be 3 and 13. The remaining tests check that empty time and tap axes are preserved and that a resampling step is refused.
 
 ```qvr
 define causal_examples() : Bool !{} =
