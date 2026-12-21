@@ -19,6 +19,10 @@ The module constructs two simple integration rules.
 - `difference` has two points separated by a baseline $\delta$ along a unit vector $u$ around a center $x$, with weights $\pm 1/\delta$. Its response, $n \cdot [B(x + \tfrac{\delta}{2}u) - B(x - \tfrac{\delta}{2}u)]/\delta$, is a central difference that approximates the derivative of $n \cdot B$ along $u$, in units of field per unit of length.
 
 ```qvr
+import std.data as D
+import std.math as Math
+import electrophysiology.preprocess as P
+
 export family Coil[Point : Nat] : Type = {points : Real[Fin Point, Fin 3], normals : Real[Fin Point, Fin 3], weights : Real[Fin Point]}
 
 export define respond[Point : Nat](coil : Coil[Point], field : Real[Fin Point, Fin 3]) : Real !{} =
@@ -30,10 +34,15 @@ export define point(center : Real[Fin 3], normal : Real[Fin 3], gain : Real) : C
 
 export define difference(
     center : Real[Fin 3], normal : Real[Fin 3], direction : Real[Fin 3], separation : Real,
-) : Coil[2] !{} =
-    let offset = (0.5 * separation) * direction
-    let weights = [1.0 / separation, -1.0 / separation]
-    return {points = [center + offset, center - offset], normals = [normal, normal], weights = weights}
+) : D.Result[P.Problem, Coil[2]] !{} =
+    let bounded <- Math.finite(separation)
+    if separation != 0.0 && bounded then
+        let offset = (0.5 * separation) * direction
+        let weights = [1.0 / separation, -1.0 / separation]
+        let coil : Coil[2] = {points = [center + offset, center - offset], normals = [normal, normal], weights = weights}
+        return D.Ok(coil)
+    else
+        return D.Err(P.InvalidParameters)
 ```
 
 For an axial gradiometer, $u$ is the normal $n$, and for a planar gradiometer, $u$ lies in the plane of the coil. Both respond weakly to distant sources, whose fields are nearly uniform over the sensor.
@@ -51,12 +60,23 @@ define linear_field[Point : Nat](coil : Coil[Point]) : Real !{} =
     let values = for p : Fin Point. [2.0 * coil.points[p, 2], 0.0, 2.0 * coil.points[p, 0]]
     respond[Point](coil, values)
 
+define unwrap(result : D.Result[P.Problem, Coil[2]]) : Coil[2] !{} =
+    case result
+        D.Ok(coil) =>
+            return coil
+        D.Err(_) =>
+            let undefined <- Math.nan()
+            let missing : Coil[2] = {points = [[undefined, undefined, undefined], [undefined, undefined, undefined]], normals = [[undefined, undefined, undefined], [undefined, undefined, undefined]], weights = [undefined, undefined]}
+            return missing
+
 define coil_responses() : Bool !{} =
     let center = [0.3, 0.0, 0.0]
     let normal = [0.0, 0.0, 1.0]
     let sensor <- point(center, normal, 1.0)
-    let planar <- difference(center, normal, [1.0, 0.0, 0.0], 0.1)
-    let axial <- difference(center, normal, normal, 0.1)
+    let planar_result <- difference(center, normal, [1.0, 0.0, 0.0], 0.1)
+    let axial_result <- difference(center, normal, normal, 0.1)
+    let planar <- unwrap(planar_result)
+    let axial <- unwrap(axial_result)
     let magnetometer <- linear_field[1](sensor)
     let perpendicular <- linear_field[2](planar)
     let parallel <- linear_field[2](axial)
@@ -68,6 +88,26 @@ define coil_responses() : Bool !{} =
 
 test "pickup axes, gain, and baseline distinguish sensor responses" [numbers=float64] =
     expect coil_responses()
+
+define refused_baseline(separation : Real) : Bool !{} =
+    let result <- difference([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], separation)
+    case result
+        D.Err(P.InvalidParameters) =>
+            return true
+        _ =>
+            return false
+
+define infinite_baseline() : Bool !{} =
+    let unbounded <- Math.inf()
+    let undefined <- Math.nan()
+    let too_long <- refused_baseline(unbounded)
+    let unknown <- refused_baseline(undefined)
+    return too_long && unknown
+
+test "a difference coil refuses a zero or nonfinite baseline" [numbers=float64] =
+    expect refused_baseline(0.0)
+    expect infinite_baseline()
+    expect not refused_baseline(-0.1)
 ```
 
 The response is linear in the field, and a difference coil does not respond to a field that takes the same value at its two points. The two properties below check these claims with equalities in exact arithmetic, each on 50 generated cases. The first draws the normals, weights, two fields, and a scalar for a coil with two points. The second draws a field, a normal, and a direction for a difference coil with a separation of $1/4$.
@@ -84,7 +124,8 @@ property "a coil's response is linear in the field" [cases=50, seed=7] forall (n
     expect linear_response(normals, weights, a, b, scale)
 
 define uniform_cancels(field : Real[Fin 3], normal : Real[Fin 3], direction : Real[Fin 3]) : Bool !{} =
-    let gradiometer <- difference([0.0, 0.0, 0.0], normal, direction, 0.25)
+    let gradiometer_result <- difference([0.0, 0.0, 0.0], normal, direction, 0.25)
+    let gradiometer <- unwrap(gradiometer_result)
     let response <- respond[2](gradiometer, [field, field])
     return response == 0.0
 
