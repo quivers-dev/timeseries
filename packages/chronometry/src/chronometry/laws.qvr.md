@@ -3,9 +3,9 @@ title: "Latency laws"
 description: "Log-normal, ex-Gaussian, Wald, gamma, and Weibull distributions of response times, each packaged as an instance of the latency-law interface."
 ---
 
-Distributions of response times are skewed to the right, and several families
-describe them well. This module gives five as instances of the [`LatencyLaw`
-interface](../chronometry.qvr.md#latency-laws).
+Which distribution should a model assign to a response time? Distributions of response times are skewed to the right, and several families are in common use for them. This module gives five as instances of the [`LatencyLaw` interface](../chronometry.qvr.md#latency-laws).
+
+The table gives the parameters of each module, the law that they define and its mean.
 
 | Module | Parameters | Law of $T$ | Mean |
 |---|---|---|---|
@@ -15,14 +15,13 @@ interface](../chronometry.qvr.md#latency-laws).
 | `GammaLaw` | $k$, $\beta$ | density proportional to $t^{k-1} e^{-\beta t}$ | $k/\beta$ |
 | `WeibullLaw` | $k$, $\lambda$ | $P(T > t) = e^{-(t/\lambda)^k}$ | $\lambda\,\Gamma(1 + 1/k)$ |
 
-The Wald law describes a process that accumulates evidence at rate $v$ until it
-reaches a threshold $a$. It is inverse Gaussian with mean $a/v$ and shape
-$a^2$. [`accumulators`](https://github.com/aaronstevenwhite/process-models/blob/main/packages/accumulators/src/accumulators.qvr.md)
-treats processes with more than one possible response.
+The parameter records use the field names `mu`, `sigma` and `tau`; `drift` for $v$ and `threshold` for $a$; `shape` and `rate` for the gamma law; and `shape` and `scale` for the Weibull law. Each `valid` requires every scale, rate, shape, drift and threshold to be positive and finite and every location to be finite.
 
-The ex-Gaussian gives some probability to negative times. When that probability
-is not negligible, a model of positive latencies should condition on $T > 0$,
-which [`Selected`](composition.qvr.md) does.
+The Wald law describes a process that accumulates evidence at rate $v$, with unit diffusion, until it reaches a threshold $a$. It is inverse Gaussian with mean $a/v$ and shape $a^2$. [`accumulators`](https://github.com/aaronstevenwhite/process-models/blob/main/packages/accumulators/src/accumulators.qvr.md) treats processes with more than one possible response.
+
+The ex-Gaussian gives some probability to negative times. When that probability is not negligible, a model of positive latencies should condition on $T > 0$, which [`Selected`](composition.qvr.md) does.
+
+The block below defines the five modules. The type checker establishes that each implements the signature. The tests of [`chronometry.events`](events.qvr.md) and [`chronometry.composition`](composition.qvr.md) evaluate the log-normal and Weibull laws numerically, and no test in the package evaluates the other three.
 
 ```qvr
 import chronometry as C

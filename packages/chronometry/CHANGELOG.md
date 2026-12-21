@@ -2,8 +2,8 @@
 
 ## 0.1.0
 
-- Score exact, censored, and missing observations from latency laws.
-- Include log-normal, ex-Gaussian, Wald, gamma, and Weibull laws.
-- Score binary choices with logit predictors, and multi-alternative choices from a vector of logits by a log-sum-exp normalizer.
-- Compose latency laws with delays, observation windows, and contaminant mixtures.
-- Score independent races of latency laws, from the winner and its finishing time or from a deadline that none reached.
+- `chronometry` and `chronometry.events`: the `Duration` record and `score` give the log likelihood of an exact, censored, or missing latency under any `LatencyLaw`.
+- `chronometry.laws`: log-normal, ex-Gaussian, Wald, gamma, and Weibull laws.
+- `chronometry.choice`: `bernoulli_logit` scores binary choices from logit predictors, and `choice` scores a choice among several alternatives from a vector of logits with a log-sum-exp normalizer.
+- `chronometry.composition`: `Shifted`, `Selected`, and `Contaminated` compose a latency law with a delay, an observation window, and a contaminant mixture.
+- `chronometry.races`: `score` gives the joint log likelihood of an independent race of latency laws, from the winner and its finishing time or from a deadline that no clock reached.

@@ -3,29 +3,19 @@ title: "Choice scores"
 description: "Log probabilities of a choice among a varying number of logit-weighted alternatives, with numerically stable Bernoulli-logit scores for binary outcomes."
 ---
 
-This module scores a choice among the alternatives offered on a trial. If the
-alternatives have logits $\eta_1, \ldots, \eta_K$, then the log probability of
-choosing $k$ is
+What is the probability of the response that a participant chose among the alternatives offered on a trial? If the alternatives have logits $\eta_1, \ldots, \eta_K$, then under the softmax rule the log probability of choosing $k$ is
 
 $$\log P(k) = \eta_k - \log \sum_{j=1}^{K} e^{\eta_j}.$$
 
-The logits are a vector whose length is a static argument, so the number of
-alternatives may differ from trial to trial, as when a reader chooses the next
-word to fixate. An alternative with a logit of $-\infty$ is never chosen.
-`choice` computes the normalizer with the log-sum-exp reduction, which never
-exponentiates a large logit. It reports `InvalidObservation` if the selected
-position was not offered, then `InvalidParameters` if a logit is $+\infty$ or
-not a number, and then `NoAlternatives` if no alternative has positive
-probability.
+The logits are a vector whose length is a static argument, so the number of alternatives may differ from trial to trial, as when a reader chooses the next word to fixate. An alternative with a logit of $-\infty$ has probability zero. `choice` takes the logits and the position of the chosen alternative, counted from zero, and it computes the normalizer with the log-sum-exp reduction, which never exponentiates a large logit.
 
-For two alternatives, `bernoulli_logit` scores an array of Boolean outcomes
-$y_i$ given the logit $\eta_i$ of *true*. With $m = -\eta$ for a true outcome
-and $m = \eta$ for a false one, the score is
+`choice` reports `InvalidObservation` if the selected position was not offered, then `InvalidParameters` if a logit is $+\infty$ or not a number, and then `NoAlternatives` if no alternative has positive probability. Selecting an excluded alternative while another has positive probability is no problem: the score is $-\infty$.
+
+For two alternatives, `bernoulli_logit` scores an array of Boolean outcomes $y_i$ given the logit $\eta_i$ of *true*. With $m = -\eta$ for a true outcome and $m = \eta$ for a false one, the score is
 
 $$-\log(1 + e^m) = -\max(m, 0) - \log(1 + e^{-|m|}).$$
 
-The right side never exponentiates a positive number, so a confident but wrong
-prediction gives a large finite loss.
+The right side never exponentiates a positive number, so a confident but wrong prediction gives a large finite loss where the left side would overflow. `bernoulli_logit` checks nothing, and a logit that is not a number gives a score that is not a number.
 
 ```qvr
 import observation as O
@@ -57,9 +47,7 @@ export define choice[k : Nat](logits : Real[Fin k], selected : Int) : D.Result[O
 
 ## Example
 
-With logits $(0, 1.2)$, the second alternative has probability
-$1/(1 + e^{-1.2})$, and the two functions agree. A false outcome with a logit
-of 800 scores $-800$.
+With logits $(0, 1.2)$, the second alternative has probability $1/(1 + e^{-1.2})$, and the test below checks that the two functions agree on it to within $10^{-12}$. A false outcome with a logit of 800 scores exactly $-800$.
 
 ```qvr
 define odds_example() : Bool !{} =
@@ -75,9 +63,7 @@ test "two offered positions agree with binary scoring" [numbers=float64] =
     expect odds_example()
 ```
 
-A position outside the offered alternatives is reported before any problem with
-the logits, and an alternative with a logit of $-\infty$ contributes nothing to
-the normalizer.
+A position outside the offered alternatives is reported before any problem with the logits, and an alternative with a logit of $-\infty$ contributes nothing to the normalizer. The test below checks each reported problem and that the sole alternative with positive probability scores zero.
 
 ```qvr
 define problem_order() : Bool !{} =

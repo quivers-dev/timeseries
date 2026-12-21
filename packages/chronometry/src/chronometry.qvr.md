@@ -3,16 +3,11 @@ title: "Durations and latency laws"
 description: "Defines records of exact, censored, and missing response latencies, their censoring codes, and the interface every latency law implements."
 ---
 
-An experiment does not always record when a response happened. A trial may end
-at a deadline before the participant responds, in which case we know only that
-the latency exceeds the deadline. This module represents what was recorded
-about a duration, and it defines the interface that a distribution of latencies
-must meet to score such a record.
+What does a trial contribute to a likelihood when its response time was only partly recorded? An experiment does not always record when a response happened. A trial may end at a deadline before the participant responds, in which case the data show only that the latency exceeds the deadline. This module represents what was recorded about a duration, and it defines the interface that a distribution of latencies must implement to score such a record.
 
 ## Recorded durations
 
-A `Duration` says what is known about a latency $T$. Its censoring status is
-the integer code that many analysis packages use.
+A `Duration` says what is known about a latency $T$. The table gives, for each constructor, the event that it records and the integer that `status` returns for it, which follows a common coding of censoring in which zero is an exact time, one is right censoring, minus one is left censoring and two is interval censoring.
 
 | Record | What is known | Status |
 |---|---|---|
@@ -22,13 +17,13 @@ the integer code that many analysis packages use.
 | `Between(t, t')` | $t < T \leq t'$ (interval-censored) | $2$ |
 | `Missing` | nothing | none |
 
+`status` returns the code as an option, which is empty for `Missing`. The constructors themselves accept any reals. `positive` holds exactly when its argument is finite and greater than zero, and the scorers of this package use it to decide whether a recorded time is admissible.
+
 ## Latency laws
 
-A `LatencyLaw` is a module with a type of parameters, a function from
-parameters to a distribution on the real line, and a check that the parameters
-are valid. [`chronometry.laws`](chronometry/laws.qvr.md) gives five of them, and
-[`chronometry.events`](chronometry/events.qvr.md) scores any duration under any
-law.
+A `LatencyLaw` is a module with a type `Params` of parameters, a function `law` from parameters to a distribution on the real line, and a check `valid` that the parameters define that distribution. A scorer calls `valid` before `law`. [`chronometry.laws`](chronometry/laws.qvr.md) gives five such modules, and [`chronometry.events`](chronometry/events.qvr.md) scores any duration under any law.
+
+The block below defines the record, the signature and the two functions.
 
 ```qvr
 import std.data as D
@@ -65,6 +60,8 @@ export define status(duration : Duration) : D.Option[Int] !{} =
         Missing =>
             return D.None
 ```
+
+The test below checks the four codes and the empty option for a missing duration.
 
 ```qvr
 define codes() : Bool !{} =

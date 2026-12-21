@@ -3,33 +3,17 @@ title: "Independent latency races"
 description: "Joint scores of the winning response and its time, or of a deadline, for a race of independent clocks."
 ---
 
-In a race model, each possible response has its own clock, and the first clock
-to finish determines both the response and its latency. The model thus gives a
-joint law of choice and time. This module scores it for independent clocks with
-any latency laws.
+What is the joint likelihood of a choice and its latency when each possible response has its own clock? In a race model, the first clock to finish determines both the response and its latency, so the model gives a joint law of choice and time. This module scores that law for independent clocks with any latency laws.
 
-Let clock $j$ have density $f_j$ and survival function $S_j(t) = P(T_j > t)$.
-If clock $i$ finishes first at time $t$, then every other clock is still running
-at $t$, and the joint density is
+Let clock $j$ have density $f_j$ and survival function $S_j(t) = P(T_j > t)$. If clock $i$ finishes first at time $t$, then every other clock is still running at $t$, and the joint density is
 
 $$p(i, t) = f_i(t) \prod_{j \neq i} S_j(t).$$
 
-If no clock has finished by a deadline $d$, the probability is
-$\prod_j S_j(d)$. Integrating $p(i, t)$ over $t \leq d$, summing over $i$, and
-adding this probability gives one. The formulas assume that the $T_j$ are
-continuous, so that ties have probability zero.
+If no clock has finished by a deadline $d$, the probability is $\prod_j S_j(d)$. Integrating $p(i, t)$ over $t \leq d$, summing over $i$, and adding this probability gives one, a property of the formulas that the test below does not check. The formulas assume that the $T_j$ are continuous, so that ties have probability zero.
 
-`Finish(i, t)` records the winning clock, counted from zero, and its time, and
-`Deadline(d)` records that no clock had finished. The laws of a race need not
-belong to one family. An accumulator can race against an exponential clock
-that represents lapses of attention, for instance.
+`Finish(i, t)` records the winning clock, counted from zero, and its time, and `Deadline(d)` records that no clock had finished by $d$. The laws of a race need not belong to one family. An accumulator can race against an exponential clock that represents lapses of attention, for instance.
 
-Since the laws may differ in family, they are a list of distributions rather
-than a vector of parameters. `score` folds over this list once, carrying the
-position of the current clock and the running log score. A clock adds its log
-density if it is the winner and its log survival otherwise. A race with no
-clocks has no alternatives, and a winner beyond the last clock, a negative
-winner or a time that is not positive is an invalid observation.
+Since the laws may differ in family, `score` takes them as a list of distributions and not as a vector of parameters, and so it does not validate their parameters. It folds over this list once, carrying the position of the current clock and the running log score. A clock adds its log density if it is the winner and its log survival otherwise. A race with no clocks is reported as `NoAlternatives`, before the observation is examined. A winner beyond the last clock, a negative winner, or a time that is not positive and finite is an `InvalidObservation`.
 
 ```qvr
 import chronometry as C
@@ -86,10 +70,7 @@ export define score(
 
 ## Example
 
-For exponential clocks with rates $2$ and $3$, the joint density is
-$2 e^{-5t}$ when the first wins and $3 e^{-5t}$ when the second does, and a
-deadline at $t$ has probability $e^{-5t}$. The winner is thus independent of the
-time, a special property of exponential races.
+For exponential clocks with rates $2$ and $3$, the joint density is $2 e^{-5t}$ when the first wins and $3 e^{-5t}$ when the second does, and a deadline at $t$ has probability $e^{-5t}$. The winner is thus independent of the time, a special property of exponential races. The test below checks the three log scores at $t = 0.7$ to within $10^{-12}$ and that a third clock, which the race does not have, is an invalid winner.
 
 ```qvr
 define exponential_scores() : Bool !{} =

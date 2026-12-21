@@ -3,7 +3,7 @@ title: Support for elapsed time
 description: A continuous duration likelihood requires a positive duration. The check accepts one second and refuses zero.
 ---
 
-A continuous duration likelihood requires a positive duration. The check accepts one second and refuses zero.
+Which elapsed times can a continuous duration likelihood score? The laws of this package are densities on positive times, so a recorded duration must be positive and finite. [`positive`](../../chronometry.qvr.md#recorded-durations) is the check that the scorers apply, and the test below confirms that it accepts one second and refuses zero.
 
 ```qvr
 import chronometry as C

@@ -3,10 +3,7 @@ title: "Scores of recorded durations"
 description: "The log likelihood of an exact, censored, or missing duration under any latency law, with shortcuts for log-normal times."
 ---
 
-This module gives the log likelihood of a [recorded
-duration](../chronometry.qvr.md#recorded-durations) under a latency law. Let
-the law have density $f$ and cumulative distribution function $F$. The
-contribution of a record is
+What is the log likelihood of a [recorded duration](../chronometry.qvr.md#recorded-durations) under a latency law? Let the law have density $f$ and cumulative distribution function $F$. The display below gives the contribution of each kind of record.
 
 $$
 \begin{array}{ll}
@@ -18,18 +15,13 @@ $$
 \end{array}
 $$
 
-An exact time contributes a density, whose value depends on the unit of time,
-while a censored one contributes a probability, whose value does not. For a
-log-normal law, for instance, $\log f(t)$ includes the term $-\log t$ for the
-change of variables from $\log t$ to $t$. Omitting it gives a constant error
-when one data set is fit in one unit, but an incorrect comparison between the
-log-normal and a law stated for $t$ itself.
+An exact time contributes a density, whose value depends on the unit of time, while a censored one contributes a probability, whose value does not. For a log-normal law, for instance, $\log f(t)$ includes the term $-\log t$ for the change of variables from $\log t$ to $t$. Omitting that term shifts the log likelihood by an amount that does not depend on the parameters. A fit to one data set in one unit is thus unaffected, but a comparison between the log-normal and a law stated for $t$ itself would be incorrect.
 
-Discarding censored trials instead of scoring them would bias a model toward
-short latencies, since the trials that reach a deadline are the slow ones.
+Discarding censored trials in place of scoring them would bias a model toward short latencies, since the trials that reach a deadline are the slow ones.
 
-`score` takes any law, `lognormal` is the case for that law, and
-`observed_lognormal` returns the scores of an array of exact log-normal times.
+`score` takes a law as a module argument, with its parameters and a duration. It first reports `InvalidParameters` if the law's `valid` check fails, whatever the duration. It then reports `InvalidObservation` if a recorded time is not positive and finite, or if the bounds of a `Between` record do not satisfy $t < t'$. A `Missing` record under valid parameters scores zero. The censored cases are evaluated as the log mass of an interval of the law.
+
+`lognormal` is `score` for the log-normal law with $\mu$ = `log_mean` and $\sigma$ = `log_sd`. `observed_lognormal` returns the log densities of an array of exact times `y`, with one location `center[i]` per time and a common `scale`. It checks nothing, so the times and the scale must be positive.
 
 ```qvr
 import chronometry as C
@@ -93,10 +85,7 @@ export define observed_lognormal[n : Nat](
 
 ## Example
 
-A log-normal law with $\mu = 0$ has median 1, so either side of 1 has
-probability $1/2$. With $\mu = \log 2$ and $\sigma = 1$, the density at 2 is the
-standard normal density at zero times $1/2$, the change of variables. A Weibull
-law with $\lambda = 1$ has survival probability $e^{-1}$ at 1.
+A log-normal law with $\mu = 0$ has median 1, so either side of 1 has probability $1/2$. With $\mu = \log 2$ and $\sigma = 1$, the density at 2 is the standard normal density at zero times $1/2$, the factor from the change of variables. A Weibull law with $\lambda = 1$ has survival probability $e^{-1}$ at 1. The test below checks these four values to within $10^{-12}$, and it checks that an interval whose bounds are reversed is an invalid observation.
 
 ```qvr
 define score_example() : Bool !{} =
