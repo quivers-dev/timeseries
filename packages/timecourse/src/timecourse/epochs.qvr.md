@@ -3,7 +3,7 @@ title: "Event-locked epochs"
 description: "Extracts fixed-length windows around events from a sampled series without crossing segment breaks, and subtracts per-channel baselines."
 ---
 
-Analyses of evoked responses cut a recording into *epochs*, windows of fixed length around each event, and often subtract from each epoch its mean over a baseline period before the event. This module extracts epochs from a [series](series.qvr.md) and applies the baseline, keeping track of samples that are missing.
+How is a continuous recording cut into windows around events without joining samples from the two sides of an interruption? Analyses of evoked responses cut a recording into *epochs*, windows of fixed length around each event, and often subtract from each epoch its mean over a baseline period before the event. This module extracts epochs from a [series](series.qvr.md) and applies the baseline, keeping track of the samples that are missing.
 
 ## Windows around events
 
@@ -11,17 +11,17 @@ Let $y_{i,c}$ be the value of channel $c$ at row $i$ of a series with sampling p
 
 $$r = \operatorname{round}\!\left(\frac{t - t_0}{\Delta}\right),$$
 
-with rounding error $t - (t_0 + r\Delta)$, which must not exceed a given tolerance. An epoch with lead $p$ and $l$ lags is then
+with rounding error $t - (t_0 + r\Delta)$, whose absolute value must not exceed a given tolerance. An epoch with lead $p$ and $l$ lags is then
 
 $$z_{j,c} = y_{r - p + j,\,c}, \qquad 0 \leq j < l,$$
 
-and lag $j$ lies at time $(j - p)\,\Delta$ relative to the event's row. The rounding error of each event is returned with the epochs.
+and lag $j$ lies at time $(j - p)\,\Delta$ relative to the event's row. The lead is the number of rows that the window takes before the event's row, and the number of lags is a static dimension of the result type. The rounding error of each event is returned with the epochs, since a latency measured from the row differs from one measured from the event by that error.
 
-All of the rows of a window must exist. A row that was not observed remains missing in the epoch, and a row that belongs to another [segment](series.qvr.md#segments-and-predecessors) of the recording is marked missing too, so that an epoch never joins data from two sides of a break.
+All of the rows of a window must exist. A row that was not observed remains missing in the epoch, and a row that belongs to a different [segment](series.qvr.md#segments-and-predecessors) from the event's row is marked missing too, so that an epoch never joins data from two sides of a break.
 
-`epochs` checks all of the events at once. If any fails, it reports the problem of the first failing event in the order given, and for that event a rounding error beyond the tolerance takes precedence over a window that leaves the series.
+`epochs` first refuses, with `OutsideSeries`, a negative lead, a window of zero lags, and a tolerance that is negative or not finite. It then checks all of the events at once. If any fails, it reports the problem of the first failing event in the order given, which is `TimeProblem(C.OffGrid)` when the rounding error is not finite or exceeds the tolerance and `OutsideSeries` when the window leaves the series. For an event that fails in both ways, the rounding error takes precedence. `epochs` does not validate the series itself.
 
-The times of an epoch are relative to its event, and so they are readings of a different clock. Its grid has the domain `Locked[C]`, which keeps a latency from being used as a recording time. `lock` gives the [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event.
+The times of an epoch are relative to its event, and so they are readings of a different clock. The grid of the epochs has the domain `Locked[C0]`, with origin $-p\Delta$ and the rate of the series, and the type checker thus keeps a latency from being used as a recording time. `lock` gives the [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event, as an affine map with unit scale from the recording clock to a locked clock of the same run, name and unit. It does not check that the event time is finite.
 
 ```qvr
 import clocks as C
@@ -94,7 +94,11 @@ For a baseline of the first $b$ lags, let $B_c \subseteq \{0, \ldots, b - 1\}$ b
 
 $$z'_{j,c} = z_{j,c} - \frac{1}{|B_c|} \sum_{j' \in B_c} z_{j',c}.$$
 
-`baseline` computes $|B_c|$ and the sum over $B_c$ as masked reductions along the lag axis of every epoch and channel at once. When $B_c$ is empty the mean does not exist, and the channel is marked missing throughout that epoch. Subtraction gives the samples of an epoch a shared error, the error of the baseline mean, which a noise model for the corrected values should take into account.
+The baseline runs from the first lag of the window, and `baseline` does not compare $b$ with the lead $p$. A baseline that ends before the event thus requires $b \leq p$, which the caller must arrange. The call is refused with `OutsideSeries` unless $1 \leq b \leq l$.
+
+`baseline` computes $|B_c|$ and the sum over $B_c$ as masked reductions along the lag axis of every epoch and channel at once. When $B_c$ is empty the mean does not exist, and the channel is marked missing throughout that epoch. The grid and the rounding errors pass through unchanged.
+
+Subtraction gives the samples of an epoch a shared error, the error of the baseline mean, which a noise model for the corrected values should take into account.
 
 ```qvr
 export define baseline[C0 : Type, e : Nat, l : Nat, k : Nat](source : Epochs[C0, e, l, k], lags : Int) : D.Result[T.Problem, Epochs[C0, e, l, k]] !{} =
@@ -116,7 +120,11 @@ export define baseline[C0 : Type, e : Nat, l : Nat, k : Nat](source : Epochs[C0,
 
 ## Examples
 
-In the first test, an epoch crosses from one segment into the next, and its second row is marked missing. An event in the last row has no room for a window of two rows and is refused. The second test subtracts the mean of the first two lags.
+The first test below uses a series of five rows and two channels at unit rate, with segment starts at rows 0 and 2, and takes epochs of two lags with a lead of zero at the events 1 and 3. The first epoch covers rows 1 and 2. Row 2 belongs to the next segment, and so the second lag of that epoch is marked missing. The second epoch covers rows 3 and 4 of one segment, and its second lag is observed with the value 8 on the first channel. An event at row 4 has no room for two lags and is refused with `OutsideSeries`.
+
+The second test takes one epoch of four lags with the values 1, 3, 5 and 7 and subtracts the mean of its first two lags, which is 2, to give $-1$, 1, 3 and 5.
+
+Every call in the two tests has a lead of zero and an event that lies exactly on a row, and every value in the second test is observed. The tests thus do not exercise the index $r - p + j$ for $p > 0$, the origin of the epoch grid, the `OffGrid` refusal, or a baseline in which some lags are missing.
 
 ```qvr
 family Acquisition : Type

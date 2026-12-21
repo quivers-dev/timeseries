@@ -3,58 +3,27 @@ title: "Aligning Layers tokens"
 description: "Derives equal-share anchors from a checked Layers token alignment and a table of acquisition times."
 ---
 
-A parser and a recording tend to tokenize the same text differently. The
-parser may read *don't* as one token where a forced aligner timed *do* and
-*n't* separately, and the times that we need belong to the recording's
-tokens. To place a parser measure in time, we thus need two tables: one that
-says which recording tokens correspond to each parser token, and one that
-says when each recording token was acquired.
+When a parser and a recording tokenize the same text differently, at which recorded times does a parser measure belong? The parser may read *don't* as one token where a forced aligner timed *do* and *n't* separately, and the times that are available belong to the recording's tokens. Placing a parser measure in time thus takes two tables: one that says which recording tokens correspond to each parser token, and one that says when each recording token was acquired.
 
-This module derives [anchors](alignment.qvr.md) from those two tables. The
-correspondence comes from a [Layers](https://layers.pub) token alignment that
-[`std.layers`](https://quivers.dev/reference/stdlib/layers.qvr/) has already
-checked against the tokenizations it names, and the times come from the
-caller, on the acquisition clock of the study. `equally` composes them and
-gives each matched recording token an equal share of the measure. We define
-the composition, show that its output satisfies the constraint that
-[allocation](alignment.qvr.md#anchors-and-shares) imposes, and list the ways
-in which the two tables can fail to agree.
+This module derives [anchors](alignment.qvr.md) from those two tables. The correspondence comes from a [Layers](https://layers.pub) token alignment that [`std.layers`](https://quivers.dev/reference/stdlib/layers.qvr/) has already checked against the tokenizations it names, and the times come from the caller, on the acquisition clock of the study. `equally` composes the two and gives each matched recording token an equal share of the measure. The sections below define the composition, show that its output satisfies the constraint that [allocation](alignment.qvr.md#anchors-and-shares) imposes, and list the ways in which the two tables can fail to agree.
 
 ## From matches and times to anchors
 
-A token space is a tokenization of one text in a pinned snapshot, with
-positions $0, \ldots, N - 1$. A checked alignment $\lambda$ between a source
-space $X$ and a target space $Y$ determines, for each source position $i$,
-the sequence of distinct target positions matched to it,
+A token space is a tokenization of one text in a pinned snapshot, with positions $0, \ldots, N - 1$. A checked alignment $\lambda$ between a source space $X$ and a target space $Y$ determines, for each source position $i$, the sequence of distinct target positions matched to it,
 
 $$
 R_\lambda(i) = \langle j_1, \ldots, j_n \rangle, \qquad n \ge 0, \tag{1}
 $$
 
-in the order in which they first appear in the alignment's links. This is
-the result of
-[`token_matches`](https://quivers.dev/reference/stdlib/layers.qvr/#token_matches-computation),
-which also verifies that the space passed as the source is the alignment's
-own source, with the same snapshot and tokenization, and that $i$ is a
-position in it.
+in the order in which they first appear in the alignment's links. This is the result of [`token_matches`](https://quivers.dev/reference/stdlib/layers.qvr/#token_matches-computation), which also verifies that the space passed as the source is the alignment's own source, with the same snapshot and tokenization, and that $i$ is a position in it.
 
-The acquisition-time table has two columns of equal length, target
-positions and times, so that row $r$ pairs position $p_r$ with time $t_r$. We
-say that the table is *determinate at* $j$ if exactly one row has
-$p_r = j$ and its time is finite, and we then write $\tau(j)$ for that
-time. For a source position $i$ with occurrence
-identifier $o$, `equally` returns the anchors
+The acquisition-time table has two columns, target positions and times, so that row $r$ pairs position $p_r$ with time $t_r$. The type of `equally` gives both columns the same static length, and so the type checker establishes that they agree. I say that the table is *determinate at* $j$ if exactly one row has $p_r = j$ and its time is finite, and I then write $\tau(j)$ for that time. For a source position $i$ with occurrence identifier $o$, `equally` returns the anchors
 
 $$
 \mathrm{equally}(\lambda, i, o, \tau) = \Bigl\langle \bigl(o,\ \tau(j_k),\ \tfrac{1}{n}\bigr) \Bigr\rangle_{k=1}^{n}, \tag{2}
 $$
 
-which are defined when the table is determinate at every position in
-$R_\lambda(i)$. The anchors appear in the order of (1). For each matched
-position $j$, `equally` counts the rows with $p_r = j$ and selects their time
-in one masked reduction over the table. Rows at positions that $i$ does not
-match do not affect the result, and so a table may cover a whole recording
-while one call uses a few of its rows.
+which are defined when the table is determinate at every position in $R_\lambda(i)$. The anchors appear in the order of (1). For each matched position $j$, `equally` counts the rows with $p_r = j$ and selects their time in one masked reduction over the table. Rows at positions that $i$ does not match do not affect the result, and so a table may cover a whole recording while one call uses a few of its rows.
 
 The shares in (2) sum to one, since
 
@@ -62,28 +31,15 @@ $$
 \sum_{k=1}^{n} \frac{1}{n} = 1 \qquad \text{for } n \ge 1, \tag{3}
 $$
 
-and so the anchors satisfy the constraint of `place` whenever any exist. In
-floating point the sum of $n$ copies of the rounded quotient differs from
-one by an amount on the order of $n \cdot 2^{-53}$, which remains far inside
-the tolerance of $10^{-9}$ for any number of matches that a tokenization
-produces.
+and so the anchors satisfy the constraint of `place` whenever any exist. In floating point the sum of $n$ copies of the rounded quotient differs from one by an amount on the order of $n \cdot 2^{-53}$, which stays inside the tolerance of $10^{-9}$ as long as $n$ is below several million.
 
-When $n = 0$, (2) is the empty sequence, and `equally` returns it without a
-problem. Whether an unmatched token is an error depends on the analysis: a
-study may drop a measure at a token that the recording does not contain, or
-it may require every token to be placed. The decision is thus left to the
-caller, and `place` reports a missing anchor for the occurrence if a mark is
-later allocated against the empty list.
+When $n = 0$, (2) is the empty sequence, and `equally` returns it without a problem. Whether an unmatched token is an error depends on the analysis, since a study may drop a measure at a token that the recording does not contain or may require every token to be placed. The decision is thus left to the caller, and `place` reports a missing anchor for the occurrence if a mark is later allocated against the empty list.
 
-The result is a `Projection`, which pairs the anchors with the identifier of
-the alignment record and the target token space. An analysis can thus state
-which correspondence, in which snapshot, produced each time that it used.
+The result is a `Projection`, which pairs the anchors with the identifier of the alignment record and the target token space. An analysis can thus state which correspondence, in which snapshot, produced each time that it used.
 
 ## Refusals
 
-`equally` returns a problem when the two tables cannot be composed. Each
-problem other than `TokenLink` carries the target position at which the
-composition failed.
+`equally` returns a problem when the two tables cannot be composed. The table below gives the problem for each such case. Each problem other than `TokenLink` holds the target position at which the composition failed.
 
 | Condition | Problem |
 |---|---|
@@ -92,21 +48,9 @@ composition failed.
 | more than one pair in the table has the matched position $j$ | `DuplicateTime(j)` |
 | the one time for the matched position $j$ is not finite | `InvalidTime(j)` |
 
-The matched positions are examined in the order of (1), and the first
-failure is returned. A duplicate is refused even when the repeated times
-agree, since a table with two rows for one token tends to indicate that rows
-from two runs or two tokenizations were concatenated.
+The matched positions are examined in the order of (1), and the first failure is returned. A duplicate is refused even when the repeated times agree, since a table with two rows for one token tends to indicate that rows from two runs or two tokenizations were concatenated.
 
-Equal shares are a substantive assumption. When one parser token corresponds
-to two recording tokens of unequal duration, one might instead divide the
-measure in proportion to duration, or place all of it at the first onset.
-While (2) is one choice among these, it is not
-built into the allocation: `equally` only constructs anchors, and a caller
-who prefers another division can construct its own from $R_\lambda(i)$ and
-pass them to `place`, which enforces (3) for any shares. We have not
-compared the alternatives empirically, and so the equal division should be
-read as a default and not as a claim about how a measure is distributed in
-time.
+Equal shares are a substantive assumption. When one parser token corresponds to two recording tokens of unequal duration, one might instead divide the measure in proportion to duration, or place all of it at the first onset. While (2) is one choice among these, the allocation does not depend on it. `equally` only constructs anchors, and a caller who prefers another division can construct its own from $R_\lambda(i)$ and pass them to `place`, which enforces the constraint on the sum for any shares. I have not compared the alternatives empirically, and I offer the equal division only as a default.
 
 ```qvr
 import clocks as C
@@ -175,12 +119,7 @@ where
 
 ## Tests
 
-The fixture is an alignment in which the one source token corresponds to the
-target positions 0 and 1. The first test checks (2): with times 0.1 and 0.2
-for the two positions, the projection keeps the alignment's identifier and
-has two anchors at those times, each with share one half. It then repeats the
-call with the time for position 1 removed and expects the problem to name
-that position.
+The fixture is an alignment in which the one source token corresponds to the target positions 0 and 1. The first test checks (2) on this fixture. With times 0.1 and 0.2 for the two positions, the projection keeps the alignment's identifier and has two anchors at those times, each with share one half. The test then repeats the call with the row for position 1 removed and expects `MissingTime(1)`.
 
 ```qvr
 define fixture_source() : L.TokenSpace !{} =
@@ -212,9 +151,7 @@ test "Layers projection preserves one-to-many matches and reports missing acquis
     expect projects_layer()
 ```
 
-The second test checks the remaining refusals on the same alignment. A table
-with two times for position 0 is refused at that position, and a source
-position outside the source space is refused by `std.layers`.
+The second test checks two more refusals on the same alignment. A table with two rows for position 0 is refused with `DuplicateTime(0)`, and a source position outside the source space is refused by `std.layers` and reported as a `TokenLink`. No test exercises `InvalidTime`.
 
 ```qvr
 define two_matches() : L.FieldsByName !{} =
@@ -237,10 +174,7 @@ test "Layers projection refuses repeated times and out-of-range positions" [numb
     expect refuses_tables()
 ```
 
-The third test checks (3) through `place`. The two anchors derived for the
-source token divide a measure of eight into impulses of four and four. For
-an alignment in which the source token has no match, `equally` returns no
-anchors, and `place` then names the occurrence as missing an anchor.
+The third test checks (3) through `place`. The two anchors derived for the source token divide a measure of eight into impulses of four and four. For an alignment in which the source token has no match, `equally` returns no anchors, and `place` then reports `MissingAnchor` for the occurrence.
 
 ```qvr
 family EvidenceClock : Type
@@ -282,7 +216,4 @@ test "derived anchors conserve a measure, and an unmatched token has none" [numb
     expect allocates()
 ```
 
-[Event allocation](alignment.qvr.md) states the constraint that these
-anchors satisfy, the [clock operations](../timecourse.qvr.md) convert the
-allocated stream between clocks of one run, and [session
-annotations](sessions.qvr.md) read times that Layers records directly.
+[`timecourse.alignment`](alignment.qvr.md) states the constraint that these anchors satisfy, [`timecourse.conversion`](conversion.qvr.md) converts the allocated stream between clocks of one run, and [`timecourse.sessions`](sessions.qvr.md) reads times that Layers records directly.
