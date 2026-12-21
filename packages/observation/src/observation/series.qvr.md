@@ -9,7 +9,7 @@ All of the models factor the density of a segment into one-step predictions,
 
 $$p(r_1, \ldots, r_n) = \prod_i p(r_i \mid r_1, \ldots, r_{i-1}).$$
 
-The module first treats the first-order autoregression, for which the factors have closed forms, and its extension to missing samples. It then states the interfaces for masked and conditional scoring, and it gives a Student law for models that expose their prediction errors. [`observation.series.arma`](series/arma.qvr.md) adds autoregressions of higher order and the ARMA(1,1) process.
+The module first treats the first-order autoregression, for which the factors have closed forms, and its extension to missing samples. It then packages that model behind the signatures for masked and conditional scoring. Those signatures and the independent Gaussian model are stated in [`observation.series.interface`](series/interface.qvr.md), and a Student law for models that expose their prediction errors is given in [`observation.series.student`](series/student.qvr.md). This module exports both again, so that one import of `observation.series` reaches every name. [`observation.series.arma`](series/arma.qvr.md) adds autoregressions of higher order and the ARMA(1,1) process.
 
 ## First-order autoregression
 
@@ -127,6 +127,8 @@ export define gaussian_iid[n : Nat](
 
 ## The series noise interface
 
+`Ar1` implements the three signatures of [`observation.series.interface`](series/interface.qvr.md) with the recursion above. Its parameters are `innovation_sd` and `rho`, and `valid` applies the conditions that `gaussian_ar1` reports as `InvalidParameters`. The masked densities of a Gaussian AR(1) process are marginals of one joint law, and so its conditional density is the difference that `conditional_from_marginals` computes. `score_innovations` runs the same recursion with a density that the caller provides for each prediction error.
+
 ```qvr
 export module Ar1
     export family Parameters : Type = {innovation_sd : Real, rho : Real}
@@ -151,7 +153,7 @@ export module Ar1
 
 For $\rho = 1/2$ and $\sigma = 1$, take residuals $2$ and $1/2$ separated by a missing sample. The first has mean $0$ and the stationary variance $4/3$. The second is predicted from two steps before, with mean $\rho^2 \cdot 2 = 1/2$ and variance $1 + \rho^2 = 5/4$. The response at the missing position is not a number, and the score is finite all the same.
 
-The block below checks this case and the following ones, each to within $10^{-12}$ unless stated. The vector scores of three residuals in two segments are compared with their closed forms. Two independent residuals with standard deviation 2 are summed while a missing one is skipped. Invalid parameters are reported before an invalid observed value, an infinite mean is an invalid observation, and an empty series scores zero. `Iid` and `Ar1` give the same values when called through the `SeriesNoise` signature. The last test compares `Student(Ar1)` at $\nu = 10^8$ with the Gaussian score to within $10^{-6}$. This test supports the limit claim, and it evaluates the constant through the large-$\nu$ expansion only. No test in this module evaluates the Student density at moderate $\nu$.
+The block below checks this case and the following ones, each to within $10^{-12}$ unless stated. The vector scores of three residuals in two segments are compared with their closed forms. Two independent residuals with standard deviation 2 are summed while a missing one is skipped. Invalid parameters are reported before an invalid observed value, an infinite mean is an invalid observation, and an empty series scores zero. `Iid` and `Ar1` give the same values when called through the `SeriesNoise` signature. The last test compares `Student(Ar1)` at $\nu = 10^8$ with the Gaussian score to within $10^{-6}$. This test supports the limit claim, and it evaluates the constant through the large-$\nu$ expansion only. The tests of [`observation.series.student`](series/student.qvr.md) evaluate the Student density at moderate $\nu$.
 
 ```qvr
 define ar_mask() : Bool !{} =

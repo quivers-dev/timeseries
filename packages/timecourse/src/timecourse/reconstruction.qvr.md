@@ -153,7 +153,7 @@ export define interpolate[C0 : Type, n : Nat](source : T.Stream[Real, C0, T.Samp
 
 The test below holds the samples $(0.25, 2)$ and $(0.5, 4)$ until 1.0, which gives the value 2 on $[0.25, 0.5)$ and the value 4 on $[0.5, 1.0)$. It checks that an end of 0.5, which equals the last sample time, is refused with `InvalidInterval`. It then interpolates the line through $(0, 0)$ and $(1, 2)$ at 0.25 and compares the result with 0.5 to within $10^{-12}$, a tolerance small enough that only rounding error could pass.
 
-The test does not exercise `held`, the refusal of samples that fail to increase, or the refusal of a time outside the span of the samples.
+A second test covers `held` and the refusals. `held` closes the last interval at the bound of a declared extent and refuses an undeclared one with `UndeclaredExtent`. Samples at 0.5 and then 0.25 are refused with `NonIncreasingSamples` by both `hold` and `interpolate`, and a time of 1.5 on samples at 0 and 1 is refused with `OutsideSeries`. The interpolant takes the sample values exactly at the knots, and a single sample has its value at its own time and no value elsewhere.
 
 ```qvr
 family Recording : Type

@@ -138,7 +138,7 @@ export define merge[P : Type, C0 : Type, s : T.Support](a : T.Stream[P, C0, s], 
 
 The test below uses a piecewise affine map on one clock whose knots 0, 1 and 3 are sent to 0, 2 and 3. A held value of 4 on $[0.5, 2)$ with extent $[0, 3)$ becomes the same value on $[1, 2.5)$, so that the two ends of the interval move by different amounts, and the extent is unchanged because the map fixes 0 and 3. The test also checks that the onset and the offset of the original interval lie at 0.5 and 2.
 
-No test in this module exercises `merge`, a refusal of `convert`, or an offset at the closing bound of an extent.
+Two further tests cover `merge`, the refusals and the closing bound. Merging $[0, 1)$ with $[1, 2)$ declares the extent $[0, 2)$, while merging it with $[2, 3)$ leaves the extent undeclared, and samples at 0.5 and then 0.25 keep that order. A clock in another run is refused with `WrongRun`. The offset of an interval that is held from 0.5 to 3.0 in the extent $[0, 3)$ is an event at 3.0 with an undeclared extent. `convert` refuses a foreign clock, a stream in another unit, an invalid stream and an invalid map, in that order. Its last refusal, of a converted stream that is itself invalid, has no test.
 
 ```qvr
 family Recording : Type

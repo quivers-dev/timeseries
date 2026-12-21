@@ -26,7 +26,7 @@ export define benjamini_hochberg[Tests : Nat](
 
 ## Example
 
-At $q = 0.05$, the $p$-values $0.01, 0.02, 0.03, 0.5$ have bounds $0.0125, 0.025, 0.0375, 0.05$. The largest index that meets its bound is 3, so all but the last are rejected. The test passes the values in a different order and checks that each decision returns at the position of its $p$-value. In this input every rejected value also meets its own bound, so the test does not exercise the step-up case described above.
+At $q = 0.05$, the $p$-values $0.01, 0.02, 0.03, 0.5$ have bounds $0.0125, 0.025, 0.0375, 0.05$. The largest index that meets its bound is 3, so all but the last are rejected. The test passes the values in a different order and checks that each decision returns at the position of its $p$-value. In this input every rejected value also meets its own bound, and so a second test takes inputs on which a step-up rule and a step-down rule differ. For $0.04, 0.03$ both values are rejected, though $0.03$ exceeds its own bound of $0.025$, because $0.04$ meets the bound of $0.05$. For $0.02, 0.9, 0.02$ the two tied values are rejected and $0.9$ is not, and for $0.9, 0.8$ nothing is rejected.
 
 ```qvr
 define step_up_example() : Bool !{} =

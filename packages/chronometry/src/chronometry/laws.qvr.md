@@ -21,7 +21,7 @@ The Wald law describes a process that accumulates evidence at rate $v$, with uni
 
 The ex-Gaussian gives some probability to negative times. When that probability is not negligible, a model of positive latencies should condition on $T > 0$, which [`Selected`](composition.qvr.md) does.
 
-The block below defines the five modules. The type checker establishes that each implements the signature. The tests of [`chronometry.events`](events.qvr.md) and [`chronometry.composition`](composition.qvr.md) evaluate the log-normal and Weibull laws numerically, and no test in the package evaluates the other three.
+The block below defines the five modules. The type checker establishes that each implements the signature. The tests of [`chronometry.events`](events.qvr.md) and [`chronometry.composition`](composition.qvr.md) evaluate the log-normal and Weibull laws numerically. The second block below tests the other three against closed forms to within $10^{-12}$: the ex-Gaussian density with $\mu = 0.3$, $\sigma = 0.8$ and $\tau = 2$ at $t = 1$, the Wald law with drift 2 and threshold 3 at $1.5$ and at $1$, and the gamma density and survival function with shape 2 and rate 3 at $0.7$. Its tests call each law module directly, since `laws` cannot import `events` without a cycle. A last test runs the `valid` check of all five laws on zero, negative, infinite and undefined parameters.
 
 ```qvr
 import chronometry as C

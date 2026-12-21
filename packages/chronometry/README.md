@@ -46,7 +46,7 @@ The table lists the public modules, in manifest order, with their exports and th
 
 Run `qvr ci source --member chronometry` at the workspace root to stage the sibling dependency and run this package's tests. With a lockfile in this package directory, `qvr test --no-cache src` runs the same tests.
 
-The tests evaluate each scorer on fixed inputs in `float64` and compare the result with a closed form to an absolute tolerance of $10^{-12}$: log-normal and Weibull tail probabilities and a log-normal density in `events`, the agreement of `choice` with `bernoulli_logit` in `choice`, a shifted, a selected and a contaminated log-normal law in `composition`, and a race of two exponential clocks in `races`. They also check which `Problem` each invalid input produces. The ex-Gaussian, Wald and gamma laws are checked against the `LatencyLaw` signature by the type checker and have no numerical test.
+The tests evaluate each scorer on fixed inputs in `float64` and compare the result with a closed form to an absolute tolerance of $10^{-12}$: log-normal and Weibull tail probabilities and a log-normal density in `events`, the agreement of `choice` with `bernoulli_logit` in `choice`, a shifted, a selected and a contaminated log-normal law in `composition`, and a race of two exponential clocks in `races`. They also check which `Problem` each invalid input produces. The ex-Gaussian, Wald and gamma laws are compared with their closed forms in `laws`, where each law's `valid` check is also run on zero, negative, infinite and undefined parameters. A host check, `checks/test_law_constants.py`, recomputes the expected constants with Python's `math` module.
 
 ## Versions
 

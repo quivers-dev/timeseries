@@ -42,7 +42,7 @@ The table lists the public modules with their exports and the quantity that each
 
 Run `qvr ci source --member population` at the workspace root to stage the sibling dependency and run this package's tests. With a lockfile in this package directory, `qvr test --no-cache src` runs the same tests.
 
-The tests evaluate each function on fixed inputs in `float64` and compare the result with a value worked by hand. The absolute tolerance is $10^{-12}$ for the pooled summary and the frequency scores and $10^{-14}$ for the generalized least-squares fit, the restricted log density and the marginal covariance. One property checks, at five shifts between $-700$ and $700$, that adding a constant to the log frequencies changes the score by less than $10^{-12}$. The step-up tests check the decisions for two fixed inputs.
+The tests evaluate each function on fixed inputs in `float64` and compare the result with a value worked by hand. The absolute tolerance is $10^{-12}$ for the pooled summary and the frequency scores and $10^{-14}$ for the generalized least-squares fit, the restricted log density and the marginal covariance. One property checks, at five shifts between $-700$ and $700$, that adding a constant to the log frequencies changes the score by less than $10^{-12}$. The step-up tests check the decisions for five fixed inputs, of which three distinguish the step-up rule from a step-down rule, one has a tie and one has no rejection.
 
 ## Versions
 

@@ -152,7 +152,7 @@ test "Layers projection preserves one-to-many matches and reports missing acquis
     expect projects_layer()
 ```
 
-The second test checks two more refusals on the same alignment. A table with two rows for position 0 is refused with `DuplicateTime(0)`, and a source position outside the source space is refused by `std.layers` and reported as a `TokenLink`. No test exercises `InvalidTime`.
+The second test checks two more refusals on the same alignment. A table with two rows for position 0 is refused with `DuplicateTime(0)`, and a source position outside the source space is refused by `std.layers` and reported as a `TokenLink`. A third test gives one position an acquisition time that is not finite, and the refusal `InvalidTime(1)` names that position.
 
 ```qvr
 define two_matches() : L.FieldsByName !{} =

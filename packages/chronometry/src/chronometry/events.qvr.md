@@ -19,7 +19,7 @@ An exact time contributes a density, whose value depends on the unit of time, wh
 
 Discarding censored trials in place of scoring them would bias a model toward short latencies, since the trials that reach a deadline are the slow ones.
 
-`score` takes a law as a module argument, with its parameters and a duration. It first reports `InvalidParameters` if the law's `valid` check fails, whatever the duration. It then reports `InvalidObservation` if a recorded time is not positive and finite, or if the bounds of a `Between` record do not satisfy $t < t'$. A `Missing` record under valid parameters scores zero. The censored cases are evaluated as the log mass of an interval of the law.
+`score` takes a law as a module argument, with its parameters and a duration. It first reports `InvalidParameters` if the law's `valid` check fails, whatever the duration. It then reports `InvalidObservation` if a recorded time is not positive and finite, or if the bounds of a `Between` record do not satisfy $t < t'$. A `Missing` record under valid parameters scores zero. The censored cases are evaluated as the log mass of an interval of the law. The two kinds of record thus treat nonpositive times differently: `Time(t)` with $t \leq 0$ is refused as a record that cannot occur, while `AtMost(t)` is $\log F(t)$ of the law as given and includes whatever mass the law puts below zero. A model that excludes that mass conditions on $T > 0$ with [`Selected`](composition.qvr.md).
 
 `lognormal` is `score` for the log-normal law with $\mu$ = `log_mean` and $\sigma$ = `log_sd`. `observed_lognormal` returns the log densities of an array of exact times `y`, with one location `center[i]` per time and a common `scale`. It checks nothing, so the times and the scale must be positive.
 

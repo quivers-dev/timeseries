@@ -124,7 +124,7 @@ The first test below uses a series of five rows and two channels at unit rate, w
 
 The second test takes one epoch of four lags with the values 1, 3, 5 and 7 and subtracts the mean of its first two lags, which is 2, to give $-1$, 1, 3 and 5.
 
-Every call in the two tests has a lead of zero and an event that lies exactly on a row, and every value in the second test is observed. The tests thus do not exercise the index $r - p + j$ for $p > 0$, the origin of the epoch grid, the `OffGrid` refusal, or a baseline in which some lags are missing.
+Every call in those two tests has a lead of zero and an event that lies exactly on a row, and every value in the second is observed. Two further tests remove these restrictions. The third takes a lead of one and three lags at the events 3 and 2. It checks the values that the index $r - p + j$ selects, the grid origin of $-1$, and the mask at lag 0, which is observed for the first event and missing for the second because row 1 belongs to the previous segment. It also checks the order of the refusals: an event off the grid gives `OffGrid` even when it also lies outside the series, and of two failing events the first is reported. The fourth test masks lag 0 on one channel and both baseline lags on the other. The baseline of the first channel is then the mean of its one observed lag, and the second channel is missing throughout.
 
 ```qvr
 family Acquisition : Type

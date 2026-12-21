@@ -89,6 +89,8 @@ test "the joint finish and deadline scores retain every clock's contribution" [n
     expect exponential_scores()
 ```
 
+The second test checks the refusals and a race between two families. A race with no clocks is refused with `NoAlternatives`, and a negative winner, a finish at time zero and an infinite deadline are each refused with `InvalidObservation`. An exponential clock of rate 2 then races a Weibull clock of shape 2 and scale 1 at $t = 0.7$, and the test compares the log score of each winner with its closed form.
+
 ```qvr
 define refusals_and_mixed_race() : Bool !{} =
     let infinity <- M.inf()

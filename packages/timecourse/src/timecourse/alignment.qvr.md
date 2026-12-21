@@ -174,7 +174,7 @@ test "allocation preserves total event mass and the availability cut" [numbers=f
     expect splits_mass()
 ```
 
-The second test checks three of the refusals. A mark at the occurrence `b` has no anchor among anchors for `a`, and the problem names `b`. Shares of one quarter and one half sum to three quarters, and a single share of one and a half lies outside the unit interval, and in both cases the problem names `a`. The test does not exercise an anchor whose time or share is not finite.
+The second test checks three of the refusals. A mark at the occurrence `b` has no anchor among anchors for `a`, and the problem names `b`. Shares of one quarter and one half sum to three quarters, and a single share of one and a half lies outside the unit interval, and in both cases the problem names `a`. A third test gives one anchor a time that is not finite, which is refused with `InvalidTime`, and another a share that is not a number, which is refused with `InvalidAllocation`.
 
 ```qvr
 define refused(marks : D.List[T.Mark[Real, Evidence]], anchors : D.List[Anchor], expected : T.Problem) : Bool !{} =

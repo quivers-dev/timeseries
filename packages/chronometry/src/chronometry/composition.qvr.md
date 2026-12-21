@@ -100,6 +100,8 @@ test "one event scorer accepts shifted, selected, and mixed laws" [numbers=float
     expect affine_selection_checks()
 ```
 
+A time that precedes the delay cannot occur under a shifted law. The second test scores `Time(0.2)` under `Shifted` with a delay of 0.5 and expects a log score of $-\infty$, returned as a value and not as a problem.
+
 ```qvr
 define before_delay() : Bool !{} =
     let base : L.LogNormalLaw.Params = {mu = 0.0, sigma = 1.0}

@@ -310,7 +310,7 @@ where
 
 The test below builds a point stream of three words with availabilities 1, 2 and 3 at times 0.3, 0.5 and 0.9, and a placement that puts the three ticks at 0.3, 0.6 and 0.9. Cutting the stream at tick 2 keeps the first two marks, and cutting the result at tick 1 keeps the first, which is the nesting identity at $k = 2$ and $k' = 1$.
 
-With a tolerance of zero, `admissible` accepts the stream that holds only the first mark, whose time equals the time of its evidence. It refuses the stream cut at tick 2 with `Anticipates("w2")`, since the second mark lies at 0.5 and its evidence arrives at 0.6. The test also checks that `validate` refuses an event at the closing bound of its extent with `OutsideExtent`. It checks these single cases only, and it does not exercise a positive tolerance, the run and unit refusals, or held and sampled entries.
+With a tolerance of zero, `admissible` accepts the stream that holds only the first mark, whose time equals the time of its evidence. It refuses the stream cut at tick 2 with `Anticipates("w2")`, since the second mark lies at 0.5 and its evidence arrives at 0.6. The test also checks that `validate` refuses an event at the closing bound of its extent with `OutsideExtent`. A second test varies the tolerance and the placements. The stream cut at tick 2 is accepted with a tolerance of 0.15 and refused with one of 0.05, and a negative tolerance is refused with `InvalidTime`. A placement in another run or in another unit is refused with `WrongRun` or `UnitMismatch`, an unplaced tick with `UnknownTick`, and a held entry is judged by its start. No test exercises a sampled entry.
 
 ```qvr
 family Recording : Type

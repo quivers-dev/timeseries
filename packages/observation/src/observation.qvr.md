@@ -59,7 +59,7 @@ and the samples are dependent once $a$ is summed out. The product $\prod_t \sum_
 
 The two can differ considerably. Take two equally weighted alternatives that give two samples the likelihoods $(0.9, 0.1)$ and $(0.1, 0.9)$. With one draw, the response has likelihood $\tfrac12(0.09) + \tfrac12(0.09) = 0.09$. With a draw for each sample, it has likelihood $0.5 \times 0.5 = 0.25$, as though the samples did not disagree about the alternative.
 
-The tests below check three things to within $10^{-12}$ on the likelihood scale. The first is the normalization: weights in ratio $3 : 1$ and likelihoods $0.2$ and $0.8$ give $0.35$. The second is the pair of whole-response mixtures just described, $0.09$ when the samples disagree and $0.41$ when they agree. The per-sample product $0.25$ in that test is arithmetic on literals for comparison and does not call `mixture`. The third is that a mixture over no alternatives reports `NoAlternatives`.
+The tests below check three things to within $10^{-12}$ on the likelihood scale. The first is the normalization: weights in ratio $3 : 1$ and likelihoods $0.2$ and $0.8$ give $0.35$. The second is the pair of whole-response mixtures just described, $0.09$ when the samples disagree and $0.41$ when they agree. The same test computes the per-sample product with `mixture` as well, one call for each sample, and checks that it is $0.25$ and that it exceeds the whole-response score for disagreeing samples by $\log 0.25 - \log 0.09$. The third is that a mixture over no alternatives reports `NoAlternatives`.
 
 ```qvr
 define pooled() : Bool !{} =
