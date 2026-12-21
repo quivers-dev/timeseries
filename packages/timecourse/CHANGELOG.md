@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.0] - Unreleased
 
 ### Added
 
@@ -15,7 +17,7 @@
 - Clock definitions and calibrations are in `clocks`. [`timecourse.conversion`](src/timecourse/conversion.qvr.md) converts the entries and the extent of a stream through a checked clock map from that package, derives onsets and offsets, and merges streams.
 - Validation, allocation, holding and interpolation are folds that return the first problem in list order. The checks of epochs, the baselines and the segment starts of a decimated series are tensor reductions.
 
-## 0.1.0 - 2026-12-14
+## [0.1.0] - 2026-12-14
 
 ### Added
 
