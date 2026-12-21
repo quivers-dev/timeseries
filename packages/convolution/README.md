@@ -8,6 +8,15 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. In a local project, set the `convolution` dependency to the path of this package before running `qvr lock`. Import `convolution` in a QVR module. The [first worked example](src/convolution/examples/triangular_basis.qvr.md) contains a runnable QVR test.
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add convolution
+```
+
 ## Interface
 
 The principal abstraction is the lag basis `Basis[K]`: $K$ response kernels $h_c$ of a lag in seconds, their integrals $H_c$, and bounds outside which the kernels are zero. The encoders take a basis, a stream or table of timed inputs on a metric clock, and a list of prediction times on the same clock, and they return an array of predictors with one row for each time and one column for each kernel. An event contributes the value of a kernel at its lag, and a held value contributes a difference of integrals.
@@ -28,15 +37,6 @@ The client chooses the basis and its bounds, the prediction times, and, for [`co
 | [`convolution.adaptation`](src/convolution/adaptation.qvr.md) | `recovery`, `causal_history` | divisive reduction of amplitude by earlier drive |
 | [`convolution.filters`](src/convolution/filters.qvr.md) | `filtered`, `conditioned` | causal and zero-phase filters that restart at each segment |
 | [`convolution.transfer`](src/convolution/transfer.qvr.md) | `continuous`, `discrete`, `output_spectrum` | transfer functions; $S_y = H S_u H^{*} + S_e$ |
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add convolution
-```
 
 ### Related packages
 

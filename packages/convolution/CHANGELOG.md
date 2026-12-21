@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.0
+## Unreleased
+
+### Added
 
 - `convolution` represents a lag basis by its kernel values, their integrals, and its bounds, and it provides triangular, box, tent, finite impulse response, and Erlang bases with operations that scale, delay, and stack them.
 - `convolution.fourier`, `convolution.splines`, and `convolution.linear` provide Fourier bases, Hann-tapered Fourier bases with analytic integrals, tabulated and B-spline bases, and the impulse responses of linear systems. The spline constructors check the order of knots and lags by comparing adjacent entries.

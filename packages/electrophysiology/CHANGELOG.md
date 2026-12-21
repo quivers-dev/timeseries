@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.0
+## Unreleased
+
+### Added
 
 - `electrophysiology.forward` projects source currents through a lead field and a sensor-to-channel map, and composes successive sensor maps.
 - `electrophysiology.noise` scores a recording after a rank-reducing reference or projection, using a Gaussian density on the retained sensor coordinates.

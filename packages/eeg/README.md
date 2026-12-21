@@ -8,6 +8,15 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. The package is used here from a checkout: in a local project, set the `eeg` dependency to the path of this package and then run `qvr lock`. Import `eeg` in a QVR module to obtain the forward operators and montages, and import `eeg.reference` separately for the reference matrices. The [first worked example](src/eeg/examples/average_reference.qvr.md) is a runnable QVR test that builds an average reference for two electrodes.
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the `qvr.toml` of the project.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add eeg
+```
+
 ## Interface
 
 The package represents every operation as a real matrix or a scalar function, and none of its exported definitions has an effect. A lead field has a row for each source and a column for each electrode, and a reference has a row for each electrode and a column for each channel. The client chooses the conductor model, the reference, and the order, truncation degree, and smoothing constant of the splines.
@@ -22,15 +31,6 @@ The following table lists the public modules, their exports, and the mathematics
 | [`eeg.forward`](src/eeg/forward.qvr.md) | `electrode`, `infinite_dipole`, `sphere_dipole`, `Conductor`, `InfiniteMedium`, `HomogeneousSphere`, `LeadField` | dipole potentials in an unbounded medium and on the surface of a homogeneous sphere with an insulating boundary |
 | [`eeg.reference`](src/eeg/reference.qvr.md) | `average`, `common`, `bipolar`, `average_basis` | references as linear maps; the Helmert basis of the average reference |
 | [`eeg.montage`](src/eeg/montage.qvr.md) | `spline_kernel`, `interpolate`, `surface_laplacian`, `current_source_density` | spherical spline interpolation and its Laplacian |
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the `qvr.toml` of the project.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add eeg
-```
 
 ### Related packages
 

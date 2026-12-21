@@ -8,6 +8,15 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. The package is used here from a checkout: in a local project, set the `meg` dependency to the path of this package and then run `qvr lock`. Import `meg` in a QVR module to obtain all three submodules and the shared measurement model. The [first worked example](src/meg/examples/coil_response.qvr.md) is a runnable QVR test that evaluates the response of a point coil.
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the `qvr.toml` of the project.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add meg
+```
+
 ## Interface
 
 A sensor is a `Coil`, that is, a set of points, normals, and weights, and its response to a field is a weighted sum of normal components. A lead field has a row for each source and a column for each sensor, and a recording has a row for each time and a column for each sensor. No exported definition has an effect.
@@ -24,15 +33,6 @@ The following table lists the public modules, their exports, and the mathematics
 | [`meg.forward`](src/meg/forward.qvr.md) | `magnetic`, `project_unmixed`, `infinite_dipole`, `sphere_dipole`, `Conductor`, `InfiniteMedium`, `Sphere`, `LeadField` | dipole fields in an unbounded medium and outside a spherically symmetric conductor |
 | [`meg.coils`](src/meg/coils.qvr.md) | `Coil`, `respond`, `point`, `difference` | sensors as weighted sums of normal field components |
 | [`meg.sss`](src/meg/sss.qvr.md) | `sss`, `internal_operator`, `reconstruct`, `reconstruct_at`, `tsss`, `temporal_rank`, `reject_shared`, and the types `Spatial`, `Split`, `Temporal`, `SeparationProblem` | signal-space separation and its temporal extension |
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the `qvr.toml` of the project.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add meg
-```
 
 ### Related packages
 

@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.0
+## Unreleased
+
+### Added
 
 - `fmri.acquisition` gives the times of volumes, slices, and microtime bins in an acquisition, and the acquisition that remains after volumes are discarded.
 - `fmri.response` evaluates double-gamma responses, their onset and dispersion differences, and responses linearized from a vascular model, each with a closed-form integral.

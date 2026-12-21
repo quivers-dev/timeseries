@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.1.0
+## Unreleased
+
+### Added
 
 - Pair a precomputed lead field with a map from raw sensors to channels, and project source currents with or without that map.
 - Compute the field of a current dipole in an unbounded medium and outside a spherically symmetric conductor, and assemble lead fields for coils given by points, normals, and weights.

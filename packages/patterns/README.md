@@ -10,6 +10,15 @@ Use Quivers >=0.91 with its `layers` extra. In a local project, set the `pattern
 
 The [first worked example](src/patterns/examples/correlation_support.qvr.md) is a checked call to `correlation`. Installation with `qvr add` is described under [Add to a QVR project](#add-to-a-qvr-project).
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add patterns
+```
+
 ## Interface
 
 Every exported function is pure and takes dense arrays whose sizes are static dimensions: a pattern is a vector over channels, a response is a vector over time, and a design is a matrix with one row for each observation. The following table links each public module, lists its exports and gives their mathematical content.
@@ -25,15 +34,6 @@ Every exported function is pure and takes dense arrays whose sizes are static di
 Two functions report failure in their result. `correlation` returns `None` when either series is constant, and `linear_means` returns `Err(InvalidTolerance)` when the tolerance is not finite and positive or its square underflows to zero. The distances and the likelihood do not validate their matrix arguments: the client supplies a nonsingular noise covariance to `mahalanobis_squared` and `crossnobis`, and matrices for which $V$ is positive definite to `marginal_score`.
 
 The client also chooses how the data are partitioned for the cross-validated distance, how the observations are centered for the likelihood, and the absolute tolerance on singular values for the rank comparison.
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add patterns
-```
 
 ### Related packages
 

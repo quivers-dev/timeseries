@@ -10,6 +10,15 @@ The package answers a question that arises once a lead field is available: how t
 
 Use Quivers >=0.91 with its `layers` extra. In a local project, set the `electrophysiology` dependency to the path of this package before running `qvr lock`, and import `electrophysiology` in a QVR module. The [first worked example](src/electrophysiology/examples/sensor_coordinates.qvr.md) contains a runnable QVR test.
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add electrophysiology
+```
+
 ## Interface
 
 The principal abstraction is the measurement model $Y = JFR + E$, in which $J$ holds the source currents, $F$ the lead field, $R$ the map from sensors to channels, and $E$ the noise. Time indexes the rows of $Y$ and $J$, so maps on sensors act on the right. The following table lists the public modules with their exports and their mathematical content.
@@ -28,15 +37,6 @@ The principal abstraction is the measurement model $Y = JFR + E$, in which $J$ h
 Every exported function is pure. The type checker establishes that array shapes agree and, in `frames`, that composed transformations share a frame. The only reported failures are those of `preprocess`, whose `pair` and `apply` return `MismatchedHistory` or `MissingStageIdentity` in a result value. The numerical functions do not check their preconditions, such as an orthonormal basis, a positive scale, an invertible covariance, or at least two epochs, and each module page states the ones that apply.
 
 The client chooses the lead field and the sensor map, the basis of retained directions, the prior and noise covariances, any regularization of a covariance, and the names and digests that identify preprocessing steps.
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add electrophysiology
-```
 
 ### Related packages
 

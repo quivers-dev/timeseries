@@ -8,6 +8,15 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Use Quivers >=0.91 with its `layers` extra. In a local project, set the `fmri` dependency to the path of this package before running `qvr lock`, and then import `fmri` in a QVR module. The package depends on its siblings `convolution` and `observation`. The [first worked example](src/fmri/examples/classic_vascular.qvr.md) contains runnable QVR tests.
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`. The two commands below do this.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add fmri
+```
+
 ## Interface
 
 The package has three kinds of abstraction. A `ResponseBasis` gives one or more response functions together with their integrals, so that a stimulus can be convolved exactly at the measurement times. A vascular model is composed by `Compose` from a coupling, a balloon, and a readout, and it can be integrated as differential equations or linearized into a `ResponseBasis`. `Series` and `ConditionalSeries` combine a regression mean with a noise model from `observation` and score recorded or held-out volumes.
@@ -34,15 +43,6 @@ The table below lists every public module with its principal exports and the mat
 | [`fmri.vascular.readout`](src/fmri/vascular/readout.qvr.md) | `ClassicReadout`, `RevisedReadout`, `Perfusion` | BOLD and perfusion signals |
 
 The package does not read scanner or BIDS files, preprocess images, or fit models. It supplies the means and likelihoods that a fitting procedure evaluates.
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`. The two commands below do this.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add fmri
-```
 
 ### Related packages
 

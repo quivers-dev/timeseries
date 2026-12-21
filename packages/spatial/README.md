@@ -10,6 +10,15 @@ Use Quivers >=0.91 with its `layers` extra. In a local project, set the `spatial
 
 The [first worked example](src/spatial/examples/graph_edges.qvr.md) is a checked call to the edge validator. Installation with `qvr add` is described under [Add to a QVR project](#add-to-a-qvr-project).
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add spatial
+```
+
 ## Interface
 
 The package has two principal abstractions. A `Support` pairs the coordinates of `n` locations with `m` weighted edges and records in its type whether the locations are voxels of a volume, vertices of a surface or parcels. A prior is returned as a dense `n` by `n` precision matrix, which the client passes to its own Gaussian density.
@@ -25,15 +34,6 @@ The following table links each public module, lists its exports and gives their 
 Every function is pure. Those that can fail return a `Result` whose error is a `Problem`: `InvalidEdge` for an endpoint outside the support, a self-loop, or a negative or non-finite weight; `EmptyRegion` for a region without locations; and `InvalidPrecision` for a scale, correlation, $\kappa$ or mass outside its admissible range, or for a proper conditional autoregression on a graph in which some location has zero degree.
 
 The client chooses the edges and their weights, the region membership, and the parameters of each prior. The package does not derive edges from coordinates, and it does not check that the edge weights discretize a differential operator. Whether `spde_precision` approximates a continuous field thus depends on the weights the client supplies.
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add spatial
-```
 
 ### Related packages
 
