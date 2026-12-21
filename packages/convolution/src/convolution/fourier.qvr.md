@@ -137,4 +137,11 @@ test "Hann-tapered harmonics give the integrated first cosine and constant" [num
 
 test "the harmonic integrals differentiate to their kernels at five interior lags" [numbers=float64] =
     expect periodic_derivatives()
+
+define tapered_derivatives() : Bool !{} =
+    let tapered_basis <- hann_fourier[5](4.0)
+    derivatives[5](tapered_basis, [0.3, 1.1, 1.9, 2.7, 3.6])
+
+test "the tapered integrals differentiate to their kernels at five interior lags" [numbers=float64] =
+    expect tapered_derivatives()
 ```

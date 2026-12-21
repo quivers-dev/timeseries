@@ -133,8 +133,34 @@ define ignores_inactive_taps() : Bool !{} =
     let filtered_values <- filtered[4, 3]([1.0, 2.0, 3.0], S.Causal, [infinite, 1.0, 3.0, 7.0], [true, false, true, false])
     return filtered_values[0] == infinite && filtered_values[1] == infinite && filtered_values[2] == 3.0 && filtered_values[3] == 13.0
 
+define asymmetric_recorded_taps() : Bool !{} =
+    let run : C.Run = {session = "s", run = "r"}
+    let clock = C.MetricClock(Recording, run, "sampling", 1.0)
+    let rate : G.Rate = {numerator = 1, denominator = 1}
+    let grid : G.Grid[Recording, 5] = G.Grid(clock, 0.0, rate)
+    let taps = D.Cons(0.25, D.Cons(0.75, D.Nil))
+    let causal : D.List[S.Step] = D.Cons(S.Filtered(taps, S.Causal), D.Nil)
+    let zero_phase : D.List[S.Step] = D.Cons(S.Filtered(taps, S.ZeroPhase), D.Nil)
+    let x = [[2.0, 10.0], [4.0, 20.0], [6.0, 30.0], [8.0, 40.0], [10.0, 50.0]]
+    let observed = [[true, true], [true, true], [true, true], [true, true], [true, true]]
+    let starts = [true, false, false, true, false]
+    let forward : S.Series[Recording, 5, 2] = S.Series(grid, x, observed, starts, causal)
+    let both_ways : S.Series[Recording, 5, 2] = S.Series(grid, x, observed, starts, zero_phase)
+    let once <- conditioned[Recording, 5, 2](forward, x)
+    let twice <- conditioned[Recording, 5, 2](both_ways, x)
+    case (once, twice)
+        (D.Ok(y), D.Ok(z)) =>
+            let expected_y = [[0.5, 2.5], [2.5, 12.5], [4.5, 22.5], [2.0, 10.0], [8.5, 42.5]]
+            let expected_z = [2.0, 4.0, 1.125, 6.875, 2.125]
+            let y_error = sum over i : Fin 5. sum over j : Fin 2. abs(y[i, j] - expected_y[i, j])
+            let z_error = sum over i : Fin 5. abs(z[i, 0] - expected_z[i])
+            return y_error == 0.0 && z_error == 0.0
+        _ =>
+            return false
+
 test "recorded filters preserve tap order and reset both phases in each channel" [numbers=float64] =
     expect segmented_channels()
+    expect asymmetric_recorded_taps()
 
 test "filtering omits a nonfinite sample across a segment boundary" [numbers=float64] =
     expect ignores_inactive_taps()

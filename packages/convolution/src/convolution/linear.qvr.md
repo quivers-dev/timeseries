@@ -167,6 +167,40 @@ define numbered_example() : Bool !{} =
 
 test "the numbered system matches its closed form and differentiates to its kernel" [numbers=float64] =
     expect numbered_example()
+
+define singular_numbered() : Bool !{} =
+    let a = [[0.0, 0.0], [1.0, -1.0]]
+    let integrator <- linear_system[2](a, [1.0, 0.0], [1.0, 0.0])
+    let chained <- linear_system[2](a, [1.0, 0.0], [0.0, 1.0])
+    case (integrator, chained)
+        (D.Ok(s), D.Ok(r)) =>
+            let held <- s.values(2.0)
+            let ramp <- s.integrals(2.0)
+            let rise <- r.values(1.0)
+            let lagged <- r.integrals(1.0)
+            let checked <- Cv.basis[1, 5](r.values, r.integrals, r.low, r.high, [0.11, 0.23, 0.36, 0.61, 0.83], 1e-6)
+            case checked
+                D.Ok(_) =>
+                    return abs(held[0] - 1.0) < 1e-12 && abs(ramp[0] - 2.0) < 1e-12 && abs(rise[0] - (1.0 - exp(-1.0))) < 1e-12 && abs(lagged[0] - exp(-1.0)) < 1e-12
+                D.Err(_) =>
+                    return false
+        _ =>
+            return false
+
+define singular_named() : Bool !{} =
+    let a : Real[Named.Component, Named.Component] = [[0.0, 0.0], [1.0, -1.0]]
+    let b : Real[Named.Component] = [1.0, 0.0]
+    let signal : Real[Named.Component] = [1.0, 0.0]
+    let flow : Real[Named.Component] = [0.0, 1.0]
+    let held <- NamedResponse.impulse(a, b, signal, 2.0)
+    let ramp <- NamedResponse.antiderivative(a, b, signal, 2.0)
+    let rise <- NamedResponse.impulse(a, b, flow, 1.0)
+    let lagged <- NamedResponse.antiderivative(a, b, flow, 1.0)
+    return abs(held - 1.0) < 1e-12 && abs(ramp - 2.0) < 1e-12 && abs(rise - (1.0 - exp(-1.0))) < 1e-12 && abs(lagged - exp(-1.0)) < 1e-12
+
+test "a singular system with an integrator has the closed-form response and integral" [numbers=float64] =
+    expect singular_numbered()
+    expect singular_named()
 ```
 
 ## References

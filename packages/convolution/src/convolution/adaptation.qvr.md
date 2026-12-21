@@ -68,4 +68,11 @@ test "attenuation is computed separately from the current drive" [numbers=float6
 
 test "history weights only strictly earlier events" [numbers=float64] =
     expect history_example()
+
+define tied_history() : Bool !{} =
+    let history <- causal_history[3]([0.0, 1.0, 1.0], negative_exponential)
+    return history[1, 2] == 0.0 && history[2, 1] == 0.0 && abs(history[1, 0] - exp(-1.0)) < 1e-12 && abs(history[2, 0] - exp(-1.0)) < 1e-12
+
+test "events at the same time do not enter each other's history" [numbers=float64] =
+    expect tied_history()
 ```

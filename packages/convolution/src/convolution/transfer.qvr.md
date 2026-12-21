@@ -75,4 +75,20 @@ define spectra_example() : Bool !{} =
 
 test "continuous and discrete resolvents give the forced response and output spectrum" [numbers=float64] =
     expect spectra_example()
+
+define phase_example() : Bool !{} =
+    let lowpass <- continuous[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 1.0)
+    let quarter <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 1.5707963267948966)
+    let chain <- continuous[2, 1, 2]([[-1.0, 0.0], [1.0, -1.0]], [[1.0], [0.0]], [[1.0, 0.0], [0.0, 1.0]], 1.0)
+    let drive : Complex[Fin 1, Fin 1] = complex([[1.0]], [[0.0]])
+    let noise : Complex[Fin 2, Fin 2] = complex([[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 0.0]])
+    let predicted <- output_spectrum[2, 1](chain, drive, noise)
+    let first = abs(lowpass[0, 0] - complex(0.5, -0.5)) < 1e-12 && abs(quarter[0, 0] - complex(-0.4, -0.8)) < 1e-12
+    let second = abs(chain[0, 0] - complex(0.5, -0.5)) < 1e-12 && abs(chain[1, 0] - complex(0.0, -0.5)) < 1e-12
+    let third = abs(predicted[0, 0] - complex(0.5, 0.0)) < 1e-12 && abs(predicted[1, 1] - complex(0.25, 0.0)) < 1e-12
+    let fourth = abs(predicted[0, 1] - complex(0.25, 0.25)) < 1e-12 && abs(predicted[1, 0] - complex(0.25, -0.25)) < 1e-12
+    return first && second && third && fourth
+
+test "the transfer functions carry the phase of the response and the output cross-spectrum is Hermitian" [numbers=float64] =
+    expect phase_example()
 ```

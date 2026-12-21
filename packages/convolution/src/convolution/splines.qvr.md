@@ -227,6 +227,29 @@ test "the spline and tabulated integrals differentiate to their kernels at five 
 
 test "tabulated lags must increase and spline knots must not decrease" [numbers=float64] =
     expect unordered()
+
+define clamped_quadratic() : Bool !{} =
+    let knots = [0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0]
+    let made <- bspline[4, 7](2, knots)
+    case made
+        D.Ok(b) =>
+            let start <- b.values(0.0)
+            let middle <- b.values(0.5)
+            let last <- b.values(2.0)
+            let partial <- b.integrals(1.0)
+            let whole <- b.integrals(2.0)
+            let start_error = sum(abs(start - [1.0, 0.0, 0.0, 0.0]))
+            let middle_error = sum(abs(middle - [0.25, 0.625, 0.125, 0.0]))
+            let last_error = sum(abs(last - [0.0, 0.0, 0.0, 1.0]))
+            let partial_error = sum(abs(partial - [1.0 / 3.0, 0.5, 1.0 / 6.0, 0.0]))
+            let whole_error = sum(abs(whole - [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0]))
+            let differentiated <- derivatives[4](made, [0.2, 0.7, 1.1, 1.5, 1.9])
+            return start_error < 1e-12 && middle_error < 1e-12 && last_error < 1e-12 && abs(sum(last) - 1.0) < 1e-12 && partial_error < 1e-12 && whole_error < 1e-12 && differentiated
+        D.Err(_) =>
+            return false
+
+test "a quadratic basis on clamped knots sums to one at the last knot and has closed-form integrals" [numbers=float64] =
+    expect clamped_quadratic()
 ```
 
 ## References
