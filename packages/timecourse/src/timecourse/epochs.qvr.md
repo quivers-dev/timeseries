@@ -169,4 +169,45 @@ test "epoch windows respect the series bounds and segment masks" [numbers=float6
 
 test "baseline subtraction uses the observed lead lags" [numbers=float64] =
     expect baseline_checks()
+
+define leading_epoch_checks() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Acquisition, run, "recording", 1.0)
+    let rate : G.Rate = {numerator = 1, denominator = 1}
+    let grid = G.Grid[Acquisition, 5](clock, 0.0, rate)
+    let values = [[0.0, 1.0], [2.0, 3.0], [4.0, 5.0], [6.0, 7.0], [8.0, 9.0]]
+    let observed = [[true, true], [true, true], [true, true], [true, true], [true, true]]
+    let source = S.Series(grid, values, observed, [true, false, true, false, false], D.Nil)
+    let led <- epochs[Acquisition, 5, 2, 2, 3](source, [3.0, 2.0], 1, 1.0e-12)
+    let off <- epochs[Acquisition, 5, 2, 2, 2](source, [1.0, 1.3], 0, 0.1)
+    let both <- epochs[Acquisition, 5, 2, 1, 2](source, [4.3], 0, 0.1)
+    let ordered <- epochs[Acquisition, 5, 2, 2, 2](source, [4.0, 1.3], 0, 0.1)
+    case (led, off, both, ordered)
+        (D.Ok(Epochs(G.Grid(_, origin, _), data, mask, _)), D.Err(T.TimeProblem(C.OffGrid)), D.Err(T.TimeProblem(C.OffGrid)), D.Err(T.OutsideSeries)) =>
+            return data[0, 0, 0] == 4.0 && data[0, 1, 0] == 6.0 && data[0, 2, 0] == 8.0 && mask[0, 0, 0] && mask[0, 2, 1] && not mask[1, 0, 0] && mask[1, 1, 0] && data[1, 0, 1] == 3.0 && origin == -1.0
+        _ =>
+            return false
+
+define masked_baseline_checks() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Acquisition, run, "recording", 1.0)
+    let rate : G.Rate = {numerator = 1, denominator = 1}
+    let grid = G.Grid[Locked[Acquisition], 4](C.MetricClock(Locked(Acquisition), run, "recording", 1.0), 0.0, rate)
+    let values = [[[1.0, 1.0], [3.0, 3.0], [5.0, 5.0], [7.0, 7.0]]]
+    let observed = [[[false, false], [true, false], [true, true], [true, true]]]
+    let data = Epochs[Acquisition, 1, 4, 2](grid, values, observed, [0.0])
+    let shifted <- baseline[Acquisition, 1, 4, 2](data, 2)
+    let empty <- baseline[Acquisition, 1, 4, 2](data, 0)
+    let wide <- baseline[Acquisition, 1, 4, 2](data, 5)
+    case (shifted, empty, wide)
+        (D.Ok(Epochs(_, x, mask, _)), D.Err(T.OutsideSeries), D.Err(T.OutsideSeries)) =>
+            return x[0, 1, 0] == 0.0 && x[0, 2, 0] == 2.0 && x[0, 3, 0] == 4.0 && not mask[0, 0, 0] && mask[0, 1, 0] && mask[0, 3, 0] && not mask[0, 0, 1] && not mask[0, 2, 1] && not mask[0, 3, 1]
+        _ =>
+            return false
+
+test "epochs with a lead index rows before the event and report off-grid events first" [numbers=float64] =
+    expect leading_epoch_checks()
+
+test "a baseline averages only its observed lags and drops a channel with none" [numbers=float64] =
+    expect masked_baseline_checks()
 ```

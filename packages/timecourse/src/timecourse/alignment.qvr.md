@@ -71,6 +71,7 @@ The tolerance in (1) is absolute and small. Shares computed as $1/J$ in floating
 ```qvr
 import clocks as C
 import std.data as D
+import std.math as Math
 import timecourse as T
 
 export record Anchor {occurrence : String, time : Real, share : Real}
@@ -198,6 +199,19 @@ define refusals() : Bool !{} =
 
 test "allocation names the occurrence with a missing anchor or shares that do not sum to one" [numbers=float64] =
     expect refusals()
+
+define nonfinite_refusals() : Bool !{} =
+    let infinite <- Math.inf()
+    let undefined <- Math.nan()
+    let at_a : D.List[T.Mark[Real, Evidence]] = D.Cons({occurrence = "a", available = C.Tick[Evidence](1), value = 8.0}, D.Nil)
+    let unbounded : D.List[Anchor] = D.Cons({occurrence = "a", time = infinite, share = 1.0}, D.Nil)
+    let unshared : D.List[Anchor] = D.Cons({occurrence = "a", time = 1.0, share = undefined}, D.Nil)
+    let time <- refused(at_a, unbounded, T.InvalidTime)
+    let share <- refused(at_a, unshared, T.InvalidAllocation("a"))
+    return time && share
+
+test "allocation refuses an anchor whose time or share is not finite" [numbers=float64] =
+    expect nonfinite_refusals()
 ```
 
 [`timecourse.layers`](layers.qvr.md) derives anchors with equal shares from a checked token correspondence, and [`timecourse.conversion`](conversion.qvr.md) converts the resulting stream to another clock of the same run.

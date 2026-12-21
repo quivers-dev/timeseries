@@ -245,4 +245,37 @@ define series_tests() : Bool !{} =
 
 test "sample placement and decimation preserve missingness and restart boundaries" [numbers=float64] =
     expect series_tests()
+
+define decimation_and_refusals() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Recording, run, "recording", 1.0)
+    let rate : G.Rate = {numerator = 20, denominator = 1}
+    let grid = G.Grid[Recording, 5](clock, 0.0, rate)
+    let starts = [true, false, false, true, false]
+    let values = [[1.0], [2.0], [3.0], [4.0], [5.0]]
+    let observed = [[true], [false], [false], [true], [true]]
+    let infinite <- Math.inf()
+    let input <- series[Recording, 5, 1](grid, values, observed, starts, D.Nil)
+    let unbounded <- series[Recording, 5, 1](grid, [[infinite], [2.0], [3.0], [4.0], [5.0]], observed, starts, D.Nil)
+    let unstarted <- series[Recording, 5, 1](grid, values, observed, [false, false, false, true, false], D.Nil)
+    let crowded = T.Stream(clock, T.Declared(0.0, 0.25), D.Cons(T.Sample(0.0005, 1.0), D.Cons(T.Sample(0.004, 2.0), D.Nil)))
+    let stray = T.Stream(clock, T.Declared(0.0, 0.25), D.Cons(T.Sample(0.02, 1.0), D.Nil))
+    let shared <- onto[Recording, 5](crowded, grid, 0.01)
+    let distant <- onto[Recording, 5](stray, grid, 0.001)
+    case (input, unbounded, unstarted, shared, distant)
+        (D.Ok(data), D.Err(T.InvalidTime), D.Err(T.OutsideSeries), D.Err(T.TimeProblem(C.OffGrid)), D.Err(T.TimeProblem(C.OffGrid))) =>
+            let even <- decimate[Recording, 5, 3, 1](data, 2, 0)
+            let odd <- decimate[Recording, 5, 2, 1](data, 2, 1)
+            let overrun <- decimate[Recording, 5, 3, 1](data, 2, 1)
+            let channel <- to_samples[Recording, 5, 1](data, 1)
+            case (even, odd, overrun, channel)
+                (D.Ok(Series(_, _, kept, even_starts, _)), D.Ok(Series(G.Grid(_, origin, _), _, _, odd_starts, _)), D.Err(T.OutsideSeries), D.Err(T.OutsideSeries)) =>
+                    return kept[0, 0] && not kept[1, 0] && kept[2, 0] && even_starts[0] && not even_starts[1] && even_starts[2] && odd_starts[0] && odd_starts[1] && abs(origin - 0.05) < 1.0e-12
+                _ =>
+                    return false
+        _ =>
+            return false
+
+test "decimation keeps the mask of retained rows and starts no spurious segment" [numbers=float64] =
+    expect decimation_and_refusals()
 ```

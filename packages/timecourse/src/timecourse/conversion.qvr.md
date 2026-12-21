@@ -164,4 +164,50 @@ define interval_tests() : Bool !{} =
 
 test "a piecewise clock map preserves held payloads" [numbers=float64] =
     expect interval_tests()
+
+define merge_tests() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let other_run : C.Run = {session = "s", run = "2"}
+    let recording = C.MetricClock(Recording, run, "recording", 1.0)
+    let elsewhere = C.MetricClock(Recording, other_run, "recording", 1.0)
+    let early = T.Stream(recording, T.Declared(0.0, 1.0), D.Cons(T.Sample(0.5, 1.0), D.Nil))
+    let late = T.Stream(recording, T.Declared(1.0, 2.0), D.Cons(T.Sample(1.5, 2.0), D.Nil))
+    let apart = T.Stream(recording, T.Declared(2.0, 3.0), D.Cons(T.Sample(2.5, 3.0), D.Nil))
+    let before = T.Stream(recording, T.Declared(0.0, 1.0), D.Cons(T.Sample(0.25, 4.0), D.Nil))
+    let foreign = T.Stream(elsewhere, T.Declared(0.0, 1.0), D.Cons(T.Sample(0.25, 4.0), D.Nil))
+    let touching <- merge[Real, Recording, T.Sampled](early, late)
+    let gapped <- merge[Real, Recording, T.Sampled](early, apart)
+    let unordered <- merge[Real, Recording, T.Sampled](early, before)
+    let crossed <- merge[Real, Recording, T.Sampled](early, foreign)
+    let closing = T.Stream(recording, T.Declared(0.0, 3.0), D.Cons(T.Held(0.5, 3.0, 4), D.Nil))
+    let ends <- offsets[Int, Recording](closing)
+    case (touching, gapped, unordered, crossed, ends)
+        (D.Ok(T.Stream(_, T.Declared(a, b), _)), D.Ok(T.Stream(_, T.Undeclared, _)), D.Ok(T.Stream(_, T.Declared(c, d), D.Cons(T.Sample(first, _), D.Cons(T.Sample(second, _), D.Nil)))), D.Err(T.TimeProblem(C.WrongRun)), T.Stream(_, T.Undeclared, D.Cons(T.Event(stop, 4), D.Nil))) =>
+            return a == 0.0 && b == 2.0 && c == 0.0 && d == 1.0 && first == 0.5 && second == 0.25 && stop == 3.0
+        _ =>
+            return false
+
+test "merge joins meeting extents and keeps the argument order of the entries" [numbers=float64] =
+    expect merge_tests()
+
+define conversion_refusals() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let other_run : C.Run = {session = "s", run = "2"}
+    let recording = C.MetricClock(Recording, run, "recording", 1.0)
+    let milliseconds = C.MetricClock(Recording, run, "recording", 0.001)
+    let elsewhere = C.MetricClock(Recording, other_run, "recording", 1.0)
+    let x = T.Stream(recording, T.Declared(0.0, 3.0), D.Cons(T.Held(0.5, 2.0, 4), D.Nil))
+    let reversed = T.Stream(recording, T.Declared(0.0, 3.0), D.Cons(T.Held(2.0, 0.5, 4), D.Nil))
+    let foreign <- convert[Int, Recording, Recording, T.Interval](M.Affine(elsewhere, recording, 1.0, 0.0), x)
+    let scaled <- convert[Int, Recording, Recording, T.Interval](M.Affine(milliseconds, recording, 1.0, 0.0), x)
+    let invalid <- convert[Int, Recording, Recording, T.Interval](M.Affine(recording, recording, 1.0, 0.0), reversed)
+    let backward <- convert[Int, Recording, Recording, T.Interval](M.Affine(recording, recording, -1.0, 0.0), x)
+    case (foreign, scaled, invalid, backward)
+        (D.Err(T.TimeProblem(C.WrongRun)), D.Err(T.TimeProblem(C.UnitMismatch)), D.Err(T.InvalidInterval), D.Err(T.TimeProblem(C.InvalidClockMap))) =>
+            return true
+        _ =>
+            return false
+
+test "conversion refuses a foreign clock, an invalid stream, and an invalid map in order" [numbers=float64] =
+    expect conversion_refusals()
 ```

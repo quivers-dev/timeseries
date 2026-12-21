@@ -198,18 +198,23 @@ define stream_by_uuid(streams : L.Elements, uuid : String) : D.Result[RecordingP
 where
     define select_stream(state : D.Result[RecordingProblem, D.Option[L.Value]], value : L.Value) : D.Result[RecordingProblem, D.Option[L.Value]] !{} =
         case state
-            D.Ok(D.None) =>
+            D.Err(_) =>
+                return state
+            D.Ok(found) =>
                 let identity <- text_field(value, "uuid")
-                case identity
-                    D.Some(id) =>
+                case (identity, found)
+                    (D.None, _) =>
+                        return D.Err(InvalidField("uuid"))
+                    (D.Some(id), D.None) =>
                         if id == uuid then
                             return D.Ok(D.Some(value))
                         else
                             return state
-                    D.None =>
-                        return D.Err(InvalidField("uuid"))
-            _ =>
-                return state
+                    (D.Some(id), D.Some(_)) =>
+                        if id == uuid then
+                            return D.Err(InvalidField("uuid"))
+                        else
+                            return state
 
 define synchronization(value : L.Value) : D.Result[RecordingProblem, Int * Int * D.Option[Int]] !{} =
     let offset <- L.field(value, "offsetNanos")
@@ -326,4 +331,41 @@ test "temporal anchors prefer nanoseconds and check session scope" [numbers=floa
 
 test "a session stream map preserves the calibrated alignment uncertainty" [numbers=float64] =
     expect map_checks()
+
+define untitled_span_checks() : Bool !{} =
+    let run : C.Run = {session = "session", run = "r"}
+    let clock = C.MetricClock(SessionClock, run, "session", 1.0)
+    let span = L.Fields(L.FieldEntry("startNanos", L.Integer(250000000), L.FieldEntry("endingNanos", L.Integer(500000000), L.FieldsEmpty, L.FieldsEmpty), L.FieldsEmpty))
+    let anchor = L.Fields(L.FieldEntry("temporalSpan", span, L.FieldsEmpty, L.FieldsEmpty))
+    let bare = L.Fields(L.FieldEntry("anchor", anchor, L.FieldsEmpty, L.FieldsEmpty))
+    let layer = L.Fields(L.FieldEntry("annotations", L.Array(L.ElementsOne(bare)), L.FieldsEmpty, L.FieldsEmpty))
+    let snapshot = L.BoundSnapshot("pin", "schema", D.None, L.FieldEntry("layer", layer, L.FieldsEmpty, L.FieldsEmpty))
+    let projected <- spans[SessionClock](snapshot, "layer", clock)
+    case projected
+        D.Ok(T.Stream(_, _, D.Cons(T.Held(a, b, ""), D.Nil))) =>
+            return abs(a - 0.25) < 1.0e-12 && abs(b - 0.5) < 1.0e-12
+        _ =>
+            return false
+
+define duplicate_stream_checks() : Bool !{} =
+    let run : C.Run = {session = "session", run = "r"}
+    let source = C.MetricClock(StreamClock, run, "source", 1.0)
+    let target = C.MetricClock(SessionClock, run, "session", 1.0)
+    let offset = L.FieldEntry("offsetNanos", L.Integer(250000000), L.FieldEntry("driftPartsPerBillion", L.Integer(100), L.FieldsEmpty, L.FieldsEmpty), L.FieldsEmpty)
+    let keys = L.FieldEntry("uuid", L.Text("raw"), L.FieldsEmpty, L.FieldsEmpty)
+    let stream = L.Fields(L.FieldEntry("syncUncertaintyNanos", L.Integer(20), offset, keys))
+    let record = L.Fields(L.FieldEntry("streams", L.Array(L.ElementsSplit(1, L.ElementsOne(stream), L.ElementsOne(stream))), L.FieldsEmpty, L.FieldsEmpty))
+    let snapshot = L.BoundSnapshot("pin", "schema", D.None, L.FieldEntry("session", record, L.FieldsEmpty, L.FieldsEmpty))
+    let map <- stream_map[StreamClock, SessionClock](snapshot, "session", "raw", source, target)
+    case map
+        D.Err(InvalidField("uuid")) =>
+            return true
+        _ =>
+            return false
+
+test "an annotation with neither text nor label is held as the empty string" [numbers=float64] =
+    expect untitled_span_checks()
+
+test "a session with two streams of one UUID is refused" [numbers=float64] =
+    expect duplicate_stream_checks()
 ```

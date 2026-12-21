@@ -175,4 +175,29 @@ define reconstruction_tests() : Bool !{} =
 
 test "held and interpolated values agree with their reconstructions" [numbers=float64] =
     expect reconstruction_tests()
+
+define reconstruction_refusals() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Recording, run, "recording", 1.0)
+    let declared = T.Stream(clock, T.Declared(0.0, 1.0), D.Cons(T.Sample(0.25, 2.0), D.Cons(T.Sample(0.5, 4.0), D.Nil)))
+    let undeclared = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.25, 2.0), D.Nil))
+    let backward = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.5, 1.0), D.Cons(T.Sample(0.25, 2.0), D.Nil)))
+    let line = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.0, 0.0), D.Cons(T.Sample(1.0, 2.0), D.Nil)))
+    let single = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.5, 3.0), D.Nil))
+    let kept <- held[Real, Recording](declared)
+    let unknown <- held[Real, Recording](undeclared)
+    let unheld <- hold[Real, Recording](backward, 1.0)
+    let uninterpolated <- interpolate[Recording, 1](backward, G.Times(clock, [0.3]))
+    let beyond <- interpolate[Recording, 1](line, G.Times(clock, [1.5]))
+    let knots <- interpolate[Recording, 2](line, G.Times(clock, [0.0, 1.0]))
+    let alone <- interpolate[Recording, 1](single, G.Times(clock, [0.5]))
+    let off <- interpolate[Recording, 1](single, G.Times(clock, [0.75]))
+    case (kept, unknown, unheld, uninterpolated, beyond, knots, alone, off)
+        (D.Ok(T.Stream(_, T.Declared(lo, hi), D.Cons(T.Held(a, b, u), D.Cons(T.Held(c, d, v), D.Nil)))), D.Err(T.UndeclaredExtent), D.Err(T.NonIncreasingSamples), D.Err(T.NonIncreasingSamples), D.Err(T.OutsideSeries), D.Ok(ends), D.Ok(only), D.Err(T.OutsideSeries)) =>
+            return lo == 0.0 && hi == 1.0 && a == 0.25 && b == 0.5 && u == 2.0 && c == 0.5 && d == 1.0 && v == 4.0 && ends[0] == 0.0 && ends[1] == 2.0 && only[0] == 3.0
+        _ =>
+            return false
+
+test "holding and interpolation refuse unordered samples and times outside the samples" [numbers=float64] =
+    expect reconstruction_refusals()
 ```

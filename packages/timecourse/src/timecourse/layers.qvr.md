@@ -56,6 +56,7 @@ Equal shares are a substantive assumption. When one parser token corresponds to 
 import clocks as C
 import std.data as D
 import std.layers as L
+import std.math as Math
 import timecourse as T
 import timecourse.alignment as A
 
@@ -172,6 +173,21 @@ define refuses_tables() : Bool !{} =
 
 test "Layers projection refuses repeated times and out-of-range positions" [numbers=float64] =
     expect refuses_tables()
+
+define refuses_nonfinite_times() : Bool !{} =
+    let source <- fixture_source()
+    let forward <- two_matches()
+    let link <- fixture_link(forward)
+    let infinite <- Math.inf()
+    let unbounded <- equally[2](link, source, 0, "first", [0, 1], [0.1, infinite])
+    case unbounded
+        D.Err(InvalidTime(1)) =>
+            return true
+        _ =>
+            return false
+
+test "Layers projection names the position whose acquisition time is not finite" [numbers=float64] =
+    expect refuses_nonfinite_times()
 ```
 
 The third test checks (3) through `place`. The two anchors derived for the source token divide a measure of eight into impulses of four and four. For an alignment in which the source token has no match, `equally` returns no anchors, and `place` then reports `MissingAnchor` for the occurrence.

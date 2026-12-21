@@ -345,6 +345,43 @@ define evidence_tests() : Bool !{} =
 
 test "evidence cuts and admissibility use ordinal placements" [numbers=float64] =
     expect evidence_tests()
+
+define admissibility_refusals() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let other_run : C.Run = {session = "s", run = "2"}
+    let recording = C.MetricClock(Recording, run, "recording", 1.0)
+    let elsewhere = C.MetricClock(Recording, other_run, "recording", 1.0)
+    let milliseconds = C.MetricClock(Recording, run, "recording", 0.001)
+    let ordinal = C.OrdinalClock(Parsed, run, "words")
+    let foreign_words = C.OrdinalClock(Parsed, other_run, "words")
+    let a : Mark[Int, Parsed] = {occurrence = "w1", available = C.Tick[Parsed](1), value = 1}
+    let b : Mark[Int, Parsed] = {occurrence = "w2", available = C.Tick[Parsed](2), value = 2}
+    let late : Mark[Int, Parsed] = {occurrence = "w4", available = C.Tick[Parsed](4), value = 4}
+    let points = Stream(recording, Declared(0.0, 1.0), D.Cons(Event(0.3, a), D.Cons(Event(0.5, b), D.Nil)))
+    let held = Stream(recording, Declared(0.0, 1.0), D.Cons(Held(0.3, 0.5, a), D.Cons(Held(0.5, 0.8, b), D.Nil)))
+    let unplaced = Stream(recording, Declared(0.0, 1.0), D.Cons(Event(0.95, late), D.Nil))
+    let plan <- G.placement[Parsed, Recording, 3](ordinal, recording, [1, 2, 3], [0.3, 0.6, 0.9])
+    let distant <- G.placement[Parsed, Recording, 3](foreign_words, elsewhere, [1, 2, 3], [0.3, 0.6, 0.9])
+    let scaled <- G.placement[Parsed, Recording, 3](ordinal, milliseconds, [1, 2, 3], [300.0, 600.0, 900.0])
+    case (plan, distant, scaled)
+        (D.Ok(ticks), D.Ok(other), D.Ok(thousandths)) =>
+            let lenient <- admissible[Int, Parsed, Recording, Point](points, ticks, 0.15)
+            let strict <- admissible[Int, Parsed, Recording, Point](points, ticks, 0.05)
+            let negative <- admissible[Int, Parsed, Recording, Point](points, ticks, -0.1)
+            let crossed <- admissible[Int, Parsed, Recording, Point](points, other, 0.0)
+            let rescaled <- admissible[Int, Parsed, Recording, Point](points, thousandths, 0.0)
+            let starts <- admissible[Int, Parsed, Recording, Interval](held, ticks, 0.0)
+            let missing <- admissible[Int, Parsed, Recording, Point](unplaced, ticks, 0.0)
+            case (lenient, strict, negative, crossed, rescaled, starts, missing)
+                (D.Ok(_), D.Err(Anticipates("w2")), D.Err(InvalidTime), D.Err(TimeProblem(C.WrongRun)), D.Err(TimeProblem(C.UnitMismatch)), D.Err(Anticipates("w2")), D.Err(TimeProblem(C.UnknownTick))) =>
+                    return true
+                _ =>
+                    return false
+        _ =>
+            return false
+
+test "admissibility applies a positive tolerance and refuses foreign clocks and unplaced evidence" [numbers=float64] =
+    expect admissibility_refusals()
 ```
 
 [`timecourse.alignment`](timecourse/alignment.qvr.md) turns marks into events at recorded times, and [`timecourse.intervals`](timecourse/intervals.qvr.md) relates and restricts intervals.
