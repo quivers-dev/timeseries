@@ -3,7 +3,7 @@ title: "Linear-system responses"
 description: "Impulse responses and their integrals for linear dynamics over numbered or named state components, without inverting the dynamics matrix."
 ---
 
-Which response kernel does a model of the process that produces the response imply? When that model is a linear dynamical system, the kernel is the system's impulse response, and this module returns it together with its integral as a [lag basis](../convolution.qvr.md) with one component. It does so for a state whose components are numbered and for one whose components have names.
+A model of the process that produces a response implies a response kernel. When that model is a linear dynamical system, the kernel is the system's impulse response, and this module returns it together with its integral as a [lag basis](../convolution.qvr.md) with one component. It does so for a state whose components are numbered and for one whose components have names.
 
 ## Numbered states
 

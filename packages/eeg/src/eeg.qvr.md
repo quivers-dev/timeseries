@@ -3,7 +3,7 @@ title: "EEG"
 description: "Re-exports electrode forward operators, spherical spline montages, and the measurement model that EEG shares with magnetic recordings."
 ---
 
-What does an electroencephalogram (EEG) record when a current flows in the brain? Each channel reports a difference of electric potential between electrodes on the scalp, so a model of the recording needs two things: the potential that the current produces at each electrode, and the differences that the channels take.
+An electroencephalogram (EEG) records the effect of currents that flow in the brain. Each channel reports a difference of electric potential between electrodes on the scalp, so a model of the recording needs two things: the potential that the current produces at each electrode, and the differences that the channels take.
 
 This module re-exports the functions for both from [`eeg.forward`](eeg/forward.qvr.md), together with the spherical spline montages of [`eeg.montage`](eeg/montage.qvr.md) and the parts of the measurement model that EEG shares with magnetic recordings, which [`electrophysiology`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology.qvr.md) defines. It defines nothing itself, and the contract of each re-exported name is given in the module that defines it. The reference matrices are in [`eeg.reference`](eeg/reference.qvr.md), which a client imports separately.
 

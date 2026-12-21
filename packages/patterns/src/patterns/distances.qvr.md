@@ -3,7 +3,7 @@ title: "Distances between patterns"
 description: "Squared Euclidean, Mahalanobis, and cross-validated Mahalanobis distances between condition patterns, for representational similarity analysis."
 ---
 
-How far apart are the patterns that two conditions evoke, once the noise in the channels is taken into account? Representational similarity analysis compares a model with a recording through the distances between the patterns evoked by each pair of conditions ([Kriegeskorte, Mur, & Bandettini, 2008](https://doi.org/10.3389/neuro.06.004.2008)). This module defines three such distances.
+A comparison of conditions needs the distance between the patterns that they evoke, with the noise in the channels taken into account. Representational similarity analysis compares a model with a recording through the distances between the patterns evoked by each pair of conditions ([Kriegeskorte, Mur, & Bandettini, 2008](https://doi.org/10.3389/neuro.06.004.2008)). This module defines three such distances.
 
 Let $x$ and $y$ be two patterns over the same channels and $d = x - y$. The squared Euclidean distance $d^{\mathsf T} d$ gives every channel equal weight. If the noise has covariance $S$, the squared Mahalanobis distance
 

@@ -3,7 +3,7 @@ title: "Pattern models"
 description: "Distances between condition patterns, pattern component likelihoods, intersubject correlations, and a check that two designs can be told apart."
 ---
 
-How do the patterns of activity evoked by different conditions, or by the same stimulus in different people, relate to each other? A condition in an experiment often evokes a pattern across many sensors, voxels, or neurons, and the quantity of interest is then a relation among patterns and not the response of any one channel. This package defines four ways to state or measure such a relation.
+A condition in an experiment often evokes a pattern across many sensors, voxels, or neurons, and the quantity of interest is then a relation among patterns and not the response of any one channel. This package defines four ways to state or measure such a relation.
 
 Three modules are re-exported by the root, as the block below shows.
 

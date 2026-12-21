@@ -3,7 +3,7 @@ title: "Signal readouts"
 description: "Classic and echo-time-dependent BOLD readouts of venous volume and deoxyhemoglobin, plus a perfusion signal for arterial spin labeling."
 ---
 
-Given the state of the veins, what signal does the scanner measure? This module gives three answers that implement the [`Readout`](interfaces.qvr.md) signature: two parameterizations of the blood oxygenation level dependent (BOLD) signal, which share one equation, and a signal for perfusion imaging.
+A readout gives the signal that the scanner measures from the state of the veins. This module gives three readouts that implement the [`Readout`](interfaces.qvr.md) signature: two parameterizations of the blood oxygenation level dependent (BOLD) signal, which share one equation, and a signal for perfusion imaging.
 
 ## The BOLD signal
 

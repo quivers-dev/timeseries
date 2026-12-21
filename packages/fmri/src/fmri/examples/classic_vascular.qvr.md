@@ -3,7 +3,7 @@ title: "A classic vascular response"
 description: "Assembles the Friston balloon model from vascular parts, checks its resting and steady states, and derives its linear response function."
 ---
 
-What response function does a physiological model of the vasculature imply? This example builds the hemodynamic model of [Friston, Mechelli, Turner and Price (2000)](https://doi.org/10.1006/nimg.2000.0630) from the parts in [`fmri.vascular`](../vascular.qvr.md): the [flow-inducing coupling](../vascular/coupling.qvr.md), the [balloon](../vascular/balloon.qvr.md), and the [classic BOLD readout](../vascular/readout.qvr.md). It then checks the model's resting and steady states and derives a response function from its linearization.
+A physiological model of the vasculature implies a response function. This example builds the hemodynamic model of [Friston, Mechelli, Turner and Price (2000)](https://doi.org/10.1006/nimg.2000.0630) from the parts in [`fmri.vascular`](../vascular.qvr.md): the [flow-inducing coupling](../vascular/coupling.qvr.md), the [balloon](../vascular/balloon.qvr.md), and the [classic BOLD readout](../vascular/readout.qvr.md). It then checks the model's resting and steady states and derives a response function from its linearization.
 
 ## Assembling the model
 

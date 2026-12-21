@@ -3,7 +3,7 @@ title: "Venous volume and deoxyhemoglobin"
 description: "Implements the Buxton balloon model of venous volume and deoxyhemoglobin driven by blood inflow, along with its derivatives at rest."
 ---
 
-Why does the BOLD signal rise after a stimulus and then fall below baseline before it recovers? In the balloon model of [Buxton, Wong and Frank (1998)](https://doi.org/10.1002/mrm.1910390602), the veins that drain a region expand as blood flows in, and the signal depends on how much deoxyhemoglobin they contain. The rise follows because added flow brings in more oxygen than the tissue extracts, and the undershoot follows because venous volume returns to baseline more slowly than flow does.
+The BOLD signal rises after a stimulus and then falls below baseline before it recovers. In the balloon model of [Buxton, Wong and Frank (1998)](https://doi.org/10.1002/mrm.1910390602), the veins that drain a region expand as blood flows in, and the signal depends on how much deoxyhemoglobin they contain. The rise follows because added flow brings in more oxygen than the tissue extracts, and the undershoot follows because venous volume returns to baseline more slowly than flow does.
 
 ## The state equations
 

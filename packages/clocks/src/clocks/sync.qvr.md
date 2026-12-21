@@ -3,7 +3,7 @@ title: "Clock synchronization"
 description: "Estimates a clock map from shared events by least squares or repeated medians, or from recorded offsets and drift."
 ---
 
-How does a program obtain a clock map when no one has supplied its coefficients? Two clocks in one run are related by events that both of them record, such as a trigger pulse that the presentation computer sends and the amplifier receives. This module estimates a [clock map](maps.qvr.md) from such synchronization pairs $(x_i, y_i)$, where $x_i$ and $y_i$ are the source and target readings of event $i$, and it also constructs a map from a recorded offset and drift.
+A program must sometimes obtain a clock map whose coefficients no one has supplied. Two clocks in one run are related by events that both of them record, such as a trigger pulse that the presentation computer sends and the amplifier receives. This module estimates a [clock map](maps.qvr.md) from such synchronization pairs $(x_i, y_i)$, where $x_i$ and $y_i$ are the source and target readings of event $i$, and it also constructs a map from a recorded offset and drift.
 
 Estimation has two steps. A fitting function returns a `Fit`, which holds a slope $a$, an intercept $b$, and two summaries of the residuals $r_i = y_i - (a x_i + b)$: their standard deviation about their own mean, with divisor $n$, and their largest absolute value. `fitted` then turns the coefficients into a clock map, which requires a positive slope and two clocks from one run.
 

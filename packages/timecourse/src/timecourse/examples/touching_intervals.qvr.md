@@ -3,7 +3,7 @@ title: Intersecting intervals at a boundary
 description: Two intervals that share only an endpoint have no intersection, and two that overlap intersect in their common part.
 ---
 
-Do two intervals that share only an endpoint overlap? Under the half-open reading of [`timecourse.intervals`](../intervals.qvr.md), $[0, 1)$ and $[1, 2)$ have no moment in common, and so `intersect` returns `D.None` for them. The test below checks that case, and it checks that $[0, 2)$ and $[1, 3)$ intersect in $[1, 2)$.
+Two intervals that share only an endpoint do not overlap. Under the half-open reading of [`timecourse.intervals`](../intervals.qvr.md), $[0, 1)$ and $[1, 2)$ have no moment in common, and so `intersect` returns `D.None` for them. The test below checks that case, and it checks that $[0, 2)$ and $[1, 3)$ intersect in $[1, 2)$.
 
 ```qvr
 import timecourse.intervals as I

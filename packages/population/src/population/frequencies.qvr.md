@@ -3,7 +3,7 @@ title: "Model frequencies"
 description: "Scores per-participant model evidences when each participant follows one of several models with unknown population frequencies."
 ---
 
-How common is each of several models in a population when different participants may be described by different models? Adding each model's log evidence over participants assumes that a single model describes everyone. This module instead treats the model that describes a participant as an unobserved draw from population frequencies, and it gives the likelihood of those frequencies.
+Different participants may be described by different models, and an analysis must then estimate how common each model is in the population. Adding each model's log evidence over participants assumes that a single model describes everyone. This module instead treats the model that describes a participant as an unobserved draw from population frequencies, and it gives the likelihood of those frequencies.
 
 Let $\ell_{sm} = \log p(y_s \mid m)$ be the log evidence of model $m$ for participant $s$, and let $r_m$ be the frequency of model $m$ in the population. Since the participant's model is unobserved, the likelihood sums over the models, and participants are independent given $r$:
 

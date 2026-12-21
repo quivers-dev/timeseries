@@ -3,7 +3,7 @@ title: "Scan times"
 description: "Times of volumes, slices, and microtime bins from a start and repetition time, including the acquisition left after dropping volumes."
 ---
 
-At what time was each measurement in a run taken? A scanner measures the brain one volume at a time, and most sequences measure the slices, or groups of slices, within a volume at different times. Since a hemodynamic response can change appreciably over a volume that takes two seconds, a prediction should be evaluated at the time of each measurement.
+A prediction for fMRI needs the time at which each measurement in a run was taken. A scanner measures the brain one volume at a time, and most sequences measure the slices, or groups of slices, within a volume at different times. Since a hemodynamic response can change appreciably over a volume that takes two seconds, a prediction should be evaluated at the time of each measurement.
 
 ## Volumes, units, and microtime bins
 

@@ -3,7 +3,7 @@ title: "Rigid coordinate frames"
 description: "Rigid transformations typed by their device, head, or MRI frames, with application, inversion, and composition checked by frame."
 ---
 
-In which coordinate system is a position expressed? The positions needed for a forward model are measured in different systems: sensors are located relative to the recording device, electrodes and landmarks relative to the head, and sources relative to an anatomical image. Combining positions from two systems without converting them produces a lead field that is wrong but looks plausible. This module gives each transformation a type that records the systems it relates.
+The positions needed for a forward model are measured in different systems: sensors are located relative to the recording device, electrodes and landmarks relative to the head, and sources relative to an anatomical image. Combining positions from two systems without converting them produces a lead field that is wrong but looks plausible. This module gives each transformation a type that records the systems it relates.
 
 The index `Frame` has the three values `Device`, `Head` and `MRI`. A `Rigid(a, b)` consists of a rotation matrix $R$ and an offset $t$, and takes a point in frame $a$ to frame $b$ by
 

@@ -3,7 +3,7 @@ title: "Pattern component covariances"
 description: "Scores a hypothesis about how similar the condition responses are by the marginal Gaussian likelihood of one channel's data."
 ---
 
-How well does a hypothesis about the similarity of the condition responses account for the data themselves? A model can state how the responses are distributed and be scored on the observations directly, without an intermediate distance between estimated patterns. This module gives the likelihood of such a model for one channel.
+A hypothesis about the similarity of the condition responses can be tested against the data themselves. A model can state how the responses are distributed and be scored on the observations directly, without an intermediate distance between estimated patterns. This module gives the likelihood of such a model for one channel.
 
 Let the conditions have unknown responses $u \sim \mathcal{N}(0, G)$ at the channel, where the second-moment matrix $G$ describes how similar the conditions are: $G_{ij}$ is large if conditions $i$ and $j$ evoke similar activity across channels. With a design $Z$, which maps conditions to the $n$ observations, and noise $\epsilon$ of covariance $N$ that is independent of $u$,
 

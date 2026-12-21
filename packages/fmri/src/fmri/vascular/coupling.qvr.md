@@ -3,7 +3,7 @@ title: "Flow-inducing coupling"
 description: "Neural drive sets blood flow through a decaying vasodilatory signal opposed by feedback, with the system's derivatives at rest."
 ---
 
-How quickly does blood flow follow a change in neural activity, and how does it return to rest? In the model of [Friston, Mechelli, Turner and Price (2000)](https://doi.org/10.1006/nimg.2000.0630), activity does not act on flow directly. It produces a vasodilatory signal $s$ that drives flow, decays on its own, and is opposed by a feedback that restores flow to its resting level.
+Blood flow follows a change in neural activity with a delay and then returns to rest. In the model of [Friston, Mechelli, Turner and Price (2000)](https://doi.org/10.1006/nimg.2000.0630), activity does not act on flow directly. It produces a vasodilatory signal $s$ that drives flow, decays on its own, and is opposed by a feedback that restores flow to its resting level.
 
 ## The state equations
 

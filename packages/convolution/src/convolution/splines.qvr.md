@@ -3,7 +3,7 @@ title: "Tabulated and spline bases"
 description: "Lag bases from a table of heights with trapezoid integrals, and B-splines of any degree with integrals from splines of one higher degree."
 ---
 
-How should a response be represented when it is known only as a table, or when it is smooth but of unknown shape? This module gives a [lag basis](../convolution.qvr.md) for each case: a kernel interpolated linearly in a table of heights, and B-splines on a sequence of knots. Both constructors check the order of their lags or knots by comparing adjacent entries.
+A response may be known only as a table, or it may be smooth but of unknown shape. This module gives a [lag basis](../convolution.qvr.md) for each case: a kernel interpolated linearly in a table of heights, and B-splines on a sequence of knots. Both constructors check the order of their lags or knots by comparing adjacent entries.
 
 ## Tabulated kernels
 

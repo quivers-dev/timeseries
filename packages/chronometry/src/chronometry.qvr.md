@@ -3,7 +3,7 @@ title: "Durations and latency laws"
 description: "Defines records of exact, censored, and missing response latencies, their censoring codes, and the interface every latency law implements."
 ---
 
-What does a trial contribute to a likelihood when its response time was only partly recorded? An experiment does not always record when a response happened. A trial may end at a deadline before the participant responds, in which case the data show only that the latency exceeds the deadline. This module represents what was recorded about a duration, and it defines the interface that a distribution of latencies must implement to score such a record.
+A trial whose response time was only partly recorded still contributes to a likelihood. An experiment does not always record when a response happened. A trial may end at a deadline before the participant responds, in which case the data show only that the latency exceeds the deadline. This module represents what was recorded about a duration, and it defines the interface that a distribution of latencies must implement to score such a record.
 
 ## Recorded durations
 

@@ -3,7 +3,7 @@ title: A point coil in a uniform field
 description: The coil returns the field component along its normal, multiplied by its gain.
 ---
 
-Which part of a magnetic field does a small magnetometer report? [`meg.coils`](../coils.qvr.md) models it as a point coil with a position, a normal, and a gain, whose response is the gain times the component of the field along the normal.
+A small magnetometer reports one component of a magnetic field. [`meg.coils`](../coils.qvr.md) models it as a point coil with a position, a normal, and a gain, whose response is the gain times the component of the field along the normal.
 
 The test below places a coil with normal $z$ and gain 2 in the field $(3, 0, 4)$, which is passed directly as the value at the coil's one point. The $x$ component does not enter, and the response is $2 \times 4 = 8$. The test requires this value exactly, with no tolerance.
 

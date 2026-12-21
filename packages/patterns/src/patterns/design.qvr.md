@@ -3,7 +3,7 @@ title: "When two designs predict the same means"
 description: "Compares the column spaces of two predictor sets under shared controls by numerical rank, before any data are collected."
 ---
 
-Can any data distinguish two hypotheses that lead to different predictors? Two sets of predictors may make the same predictions about the data once their coefficients are free to vary, and no experiment with that design can then decide between the hypotheses on the basis of fitted means. This module checks for this situation from the predictors alone, before any data are collected or fit.
+Two hypotheses that lead to different predictors may still be indistinguishable by any data. Two sets of predictors may make the same predictions about the data once their coefficients are free to vary, and no experiment with that design can then decide between the hypotheses on the basis of fitted means. This module checks for this situation from the predictors alone, before any data are collected or fit.
 
 ## Equality of column spaces
 

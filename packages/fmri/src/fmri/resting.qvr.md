@@ -3,7 +3,7 @@ title: "Band amplitude in a regularly sampled series"
 description: "Mean amplitude and fractional amplitude of slow fluctuations in a frequency band, as in ALFF and fALFF for resting-state fMRI."
 ---
 
-How strong are the slow fluctuations in a recording made at rest? Such a recording has no events to regress on, and one property of interest is the amplitude of the series in a low frequency band. This module measures that amplitude, the amplitude of low-frequency fluctuations (ALFF), along with the fraction that the band contributes to the amplitude at all frequencies, the fractional ALFF of [Zou et al. (2008)](https://doi.org/10.1016/j.jneumeth.2008.04.012).
+A recording made at rest is often characterized by the strength of its slow fluctuations. Such a recording has no events to regress on, and one property of interest is the amplitude of the series in a low frequency band. This module measures that amplitude, the amplitude of low-frequency fluctuations (ALFF), along with the fraction that the band contributes to the amplitude at all frequencies, the fractional ALFF of [Zou et al. (2008)](https://doi.org/10.1016/j.jneumeth.2008.04.012).
 
 ## One-sided amplitudes
 

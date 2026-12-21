@@ -3,7 +3,7 @@ title: "Electrophysiology"
 description: "The linear measurement model shared by electric and magnetic brain recordings: forward projection, noise scoring, and joint preprocessing."
 ---
 
-What does a likelihood for an electric or a magnetic recording of the brain need, apart from the physics of the particular instrument? Electroencephalography (EEG) and magnetoencephalography (MEG) share a linear measurement model, in which currents at a set of sources give rise to a signal at each sensor, the instrument combines the sensors into channels, and noise is added. This module collects the three parts of that model that do not depend on the instrument.
+A likelihood for an electric or a magnetic recording of the brain needs several parts that do not depend on the physics of the particular instrument. Electroencephalography (EEG) and magnetoencephalography (MEG) share a linear measurement model, in which currents at a set of sources give rise to a signal at each sensor, the instrument combines the sensors into channels, and noise is added. This module collects the three parts of that model that do not depend on the instrument.
 
 Let $J$ hold the currents, with a row for each time and a column for each source. The recording $Y$, with a row for each time and a column for each channel, is
 

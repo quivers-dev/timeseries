@@ -1,6 +1,6 @@
 # Patterns
 
-Which experimental conditions evoke similar patterns of activity across sensors or voxels, and does a theory predict those similarities? `patterns` gives [QVR](https://quivers.dev/reference/qvr/) programs the distances between condition patterns used in representational similarity analysis, the Gaussian likelihood of a model of the covariance among condition responses, the correlation between two participants' responses to the same stimulus, and a check of whether two sets of predictors can produce different means.
+Experimental conditions evoke patterns of activity across sensors or voxels, and a theory may predict which patterns are similar. `patterns` gives [QVR](https://quivers.dev/reference/qvr/) programs the distances between condition patterns used in representational similarity analysis, the Gaussian likelihood of a model of the covariance among condition responses, the correlation between two participants' responses to the same stimulus, and a check of whether two sets of predictors can produce different means.
 
 Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/), and `qvr test` runs the tests and properties it contains.
 

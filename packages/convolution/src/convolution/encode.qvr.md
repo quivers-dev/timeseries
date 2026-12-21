@@ -3,7 +3,7 @@ title: "Event and interval encoding"
 description: "Computes the predictors of a linear response model at sample times from streams of impulses or held values, one input or several at once."
 ---
 
-Words and fixations fall at irregular times, while a recorded signal is sampled at regular ones. How much does each event contribute to the signal at each sample? This module computes that contribution as the predictors of a linear response model. It evaluates the kernels at the exact lag between a sample and an event, without first rounding the events to samples, which is the continuous-time approach of [Shain and Schuler (2021)](https://doi.org/10.1016/j.cognition.2021.104735).
+Words and fixations fall at irregular times, while a recorded signal is sampled at regular ones. A model of the signal thus needs the contribution of each event at each sample. This module computes that contribution as the predictors of a linear response model. It evaluates the kernels at the exact lag between a sample and an event, without first rounding the events to samples, which is the continuous-time approach of [Shain and Schuler (2021)](https://doi.org/10.1016/j.cognition.2021.104735).
 
 Let $h_c$ be the kernels of a [lag basis](../convolution.qvr.md) and $H_c$ their integrals. For events with amplitudes $v_i$ at times $u_i$, and for values $v_i$ held over $[a_i, b_i)$, the predictors at time $t$ are
 

@@ -3,7 +3,7 @@ title: "History-dependent kernels"
 description: "Computes predictors in which the contribution of an event depends on the events strictly before it, as well as on its lag."
 ---
 
-Does the response to a word depend on how many words preceded it, or on how recently they came? In the encodings of [`convolution.encode`](encode.qvr.md) and [`convolution.tables`](tables.qvr.md), each event contributes independently of the others, so such a dependence cannot be stated. This module removes that restriction by passing each event, together with the events strictly before it, to a response function that the caller supplies.
+The response to a word may depend on how many words preceded it, or on how recently they came. In the encodings of [`convolution.encode`](encode.qvr.md) and [`convolution.tables`](tables.qvr.md), each event contributes independently of the others, so such a dependence cannot be stated. This module removes that restriction by passing each event, together with the events strictly before it, to a response function that the caller supplies.
 
 ## History-dependent kernels
 

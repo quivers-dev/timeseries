@@ -3,7 +3,7 @@ title: "Linear transfer and output spectra"
 description: "Frequency responses of continuous and discrete linear state-space models, and the output cross-spectra they predict under random input and noise."
 ---
 
-What spectrum does a linear model predict for its outputs? A linear system responds to an oscillating input with an oscillation at the same frequency, whose amplitude and phase depend on the frequency. The transfer function describes this dependence, and it gives the predicted spectrum without a simulation of the model.
+A linear model predicts a spectrum for its outputs. A linear system responds to an oscillating input with an oscillation at the same frequency, whose amplitude and phase depend on the frequency. The transfer function describes this dependence, and it gives the predicted spectrum without a simulation of the model.
 
 ## The transfer function
 

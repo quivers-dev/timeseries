@@ -3,7 +3,7 @@ title: "The SPM12 response"
 description: "Sets the SPM12 double-gamma parameters and checks the response, its integral, and its onset and dispersion columns."
 ---
 
-How is the default hemodynamic response of SPM12 stated in this package? SPM12 uses a [double-gamma function](../response.qvr.md#the-double-gamma-response) with delays of 6 and 16 seconds, dispersions of 1 second, a ratio of 6, and an onset of zero ([`spm_hrf.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_hrf.m)). With unit dispersions the two shapes are the integers 6 and 16, and the response is
+This example states the default hemodynamic response of SPM12 with the definitions of this package. SPM12 uses a [double-gamma function](../response.qvr.md#the-double-gamma-response) with delays of 6 and 16 seconds, dispersions of 1 second, a ratio of 6, and an onset of zero ([`spm_hrf.m`](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_hrf.m)). With unit dispersions the two shapes are the integers 6 and 16, and the response is
 
 $$h(\ell) = \frac{\ell^5 e^{-\ell}}{5!} - \frac{1}{6} \cdot \frac{\ell^{15} e^{-\ell}}{15!}.$$
 

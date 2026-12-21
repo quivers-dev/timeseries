@@ -3,7 +3,7 @@ title: "Combining estimates with known variances"
 description: "Precision-weighted random-effects summaries, partial pooling of participant estimates, generalized least squares, and the restricted log likelihood."
 ---
 
-How should estimates of unequal precision be combined into one estimate for the population? Participants rarely contribute equally precise estimates, since some provide more data or less noisy data than others. This module combines estimates whose sampling variances are known, or are treated as known, first for one estimate per participant and then for several estimates that share random effects.
+Estimates of unequal precision must be combined into one estimate for the population. Participants rarely contribute equally precise estimates, since some provide more data or less noisy data than others. This module combines estimates whose sampling variances are known, or are treated as known, first for one estimate per participant and then for several estimates that share random effects.
 
 ## Random effects and partial pooling
 

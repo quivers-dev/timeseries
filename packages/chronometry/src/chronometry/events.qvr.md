@@ -3,7 +3,7 @@ title: "Scores of recorded durations"
 description: "The log likelihood of an exact, censored, or missing duration under any latency law, with shortcuts for log-normal times."
 ---
 
-What is the log likelihood of a [recorded duration](../chronometry.qvr.md#recorded-durations) under a latency law? Let the law have density $f$ and cumulative distribution function $F$. The display below gives the contribution of each kind of record.
+This module gives the log likelihood of a [recorded duration](../chronometry.qvr.md#recorded-durations) under a latency law. Let the law have density $f$ and cumulative distribution function $F$. The display below gives the contribution of each kind of record.
 
 $$
 \begin{array}{ll}

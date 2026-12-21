@@ -3,7 +3,7 @@ title: "Composing latency laws"
 description: "Functors that delay any latency law, condition it on a selection window, or mix it with a lapse law."
 ---
 
-How does a model of a decision process account for the rest of a response time? Models of response times usually add to the decision process the time to perceive and to move, the experimenter's cutoffs, and trials on which the participant was not doing the task. This module gives three functors, each of which takes a [latency law](../chronometry.qvr.md#latency-laws) and returns another. The results can be scored by [`chronometry.events`](events.qvr.md) and composed further.
+A model of a decision process accounts for only part of a response time. Models of response times usually add to the decision process the time to perceive and to move, the experimenter's cutoffs, and trials on which the participant was not doing the task. This module gives three functors, each of which takes a [latency law](../chronometry.qvr.md#latency-laws) and returns another. The results can be scored by [`chronometry.events`](events.qvr.md) and composed further.
 
 Let the base law have density $f$ and cumulative distribution function $F$.
 

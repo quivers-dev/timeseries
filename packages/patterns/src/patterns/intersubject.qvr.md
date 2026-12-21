@@ -3,7 +3,7 @@ title: "Correlations of aligned measurements"
 description: "Pearson correlation between two participants' responses to the same stimulus, as used in leave-one-out intersubject correlation analysis."
 ---
 
-How much of a response is driven by the stimulus when there is no model of the stimulus from which to predict it? When people watch the same film or listen to the same story, [Hasson et al. (2004)](https://doi.org/10.1126/science.1089506) use one person's response to predict another's, an analysis known as intersubject correlation. Activity that follows the stimulus is shared between people, while activity unrelated to it is not.
+Part of a response is driven by the stimulus even when there is no model of the stimulus from which to predict it. When people watch the same film or listen to the same story, [Hasson et al. (2004)](https://doi.org/10.1126/science.1089506) use one person's response to predict another's, an analysis known as intersubject correlation. Activity that follows the stimulus is shared between people, while activity unrelated to it is not.
 
 For two series $x$ and $y$ on the same time axis, the intersubject correlation is the Pearson correlation
 

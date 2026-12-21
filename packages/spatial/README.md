@@ -1,6 +1,6 @@
 # Spatial
 
-How should a model of a map over the brain say that nearby locations have similar values? `spatial` gives [QVR](https://quivers.dev/reference/qvr/) programs a representation of locations and their weighted neighbor edges, matrices that average values over regions, and the precision matrices of three Gaussian Markov random field priors ([Rue & Held, 2005](https://doi.org/10.1201/9780203492024)) under which the values at neighboring locations are similar.
+A model of a map over the brain should be able to say that nearby locations have similar values. `spatial` gives [QVR](https://quivers.dev/reference/qvr/) programs a representation of locations and their weighted neighbor edges, matrices that average values over regions, and the precision matrices of three Gaussian Markov random field priors ([Rue & Held, 2005](https://doi.org/10.1201/9780203492024)) under which the values at neighboring locations are similar.
 
 Each module is a [literate program](https://quivers.dev/reference/qvr/literate-modules/), and `qvr test` runs the tests and properties it contains.
 

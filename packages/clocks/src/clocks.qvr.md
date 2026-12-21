@@ -3,7 +3,7 @@ title: "Clock domains and runs"
 description: "Typed metric and ordinal clocks, each tied to one run, so that readings from different time bases cannot be mixed."
 ---
 
-When may two timestamps be compared? An experiment usually involves several clocks: the display computer records when each word appeared, the amplifier counts samples, and the scanner counts volumes. A reading taken on one of these clocks says nothing about a reading on another until the two clocks have been related, and the same holds for two sessions of one device, whose origins differ.
+Two timestamps may be compared only when their clocks have been related. An experiment usually involves several clocks: the display computer records when each word appeared, the amplifier counts samples, and the scanner counts volumes. A reading taken on one of these clocks says nothing about a reading on another until the two clocks have been related, and the same holds for two sessions of one device, whose origins differ.
 
 This module gives each clock a type and a run, so that a program cannot combine such readings by accident. A clock domain is the type of a time base, such as the presentation computer or the amplifier. A run is one use of that base, with its own origin. An amplifier can thus have the same domain in every session, though its zero falls at a different moment in each.
 

@@ -3,7 +3,7 @@ title: "Independent latency races"
 description: "Joint scores of the winning response and its time, or of a deadline, for a race of independent clocks."
 ---
 
-What is the joint likelihood of a choice and its latency when each possible response has its own clock? In a race model, the first clock to finish determines both the response and its latency, so the model gives a joint law of choice and time. This module scores that law for independent clocks with any latency laws.
+When each possible response has its own clock, a choice and its latency have a joint likelihood. In a race model, the first clock to finish determines both the response and its latency, so the model gives a joint law of choice and time. This module scores that law for independent clocks with any latency laws.
 
 Let clock $j$ have density $f_j$ and survival function $S_j(t) = P(T_j > t)$. If clock $i$ finishes first at time $t$, then every other clock is still running at $t$, and the joint density is
 

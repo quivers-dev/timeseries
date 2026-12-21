@@ -3,7 +3,7 @@ title: "Functional magnetic resonance imaging"
 description: "Hemodynamic, acquisition, and noise models that turn neural activity into a BOLD series, plus the usual regression tools."
 ---
 
-How does a hypothesis about neural activity become a prediction about recorded volumes? Functional magnetic resonance imaging (fMRI) measures the blood oxygenation level dependent (BOLD) signal, a change in blood oxygenation that follows neural activity by several seconds. A model of the measurements thus has two parts: a model of what the neurons do, and a model of how blood flow, the scanner, and noise turn that activity into a recorded series. This package provides the second part, along with the regressions commonly used in place of an explicit neural model.
+An analysis of fMRI data must turn a hypothesis about neural activity into a prediction about recorded volumes. Functional magnetic resonance imaging (fMRI) measures the blood oxygenation level dependent (BOLD) signal, a change in blood oxygenation that follows neural activity by several seconds. A model of the measurements thus has two parts: a model of what the neurons do, and a model of how blood flow, the scanner, and noise turn that activity into a recorded series. This package provides the second part, along with the regressions commonly used in place of an explicit neural model.
 
 ## Modules
 

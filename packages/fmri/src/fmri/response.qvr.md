@@ -3,7 +3,7 @@ title: "Hemodynamic responses"
 description: "Double-gamma, perturbation, and linearized vascular response bases whose closed-form integrals allow exact convolution at scan times."
 ---
 
-What signal does a sequence of events predict at the times the scanner measured? The blood oxygenation signal rises for several seconds after a brief event, falls, and undershoots its baseline. If the responses to successive events add, then the predicted signal is the convolution of the events with a hemodynamic response function (HRF). This module defines HRFs together with their integrals, which is what an exact convolution requires.
+A model of fMRI data must predict, from a sequence of events, the signal at the times the scanner measured. The blood oxygenation signal rises for several seconds after a brief event, falls, and undershoots its baseline. If the responses to successive events add, then the predicted signal is the convolution of the events with a hemodynamic response function (HRF). This module defines HRFs together with their integrals, which is what an exact convolution requires.
 
 ## Responses and their integrals
 

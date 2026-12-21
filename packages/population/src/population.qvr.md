@@ -3,7 +3,7 @@ title: "Population models"
 description: "Second-level models of how participants vary: precision-weighted summaries, model frequencies, and control of the false discovery rate."
 ---
 
-What does a set of participant-level results support about the population? An analysis of each participant yields an estimate, or a comparison of models, for that participant alone, and a claim about the population requires a further model of how participants vary. The three modules below each address one form of this second-level question.
+An analysis of each participant yields an estimate, or a comparison of models, for that participant alone, and a claim about the population requires a further model of how participants vary. The three modules below each address one form of this second-level question.
 
 - [`population.summary`](population/summary.qvr.md) combines estimates that differ in precision under a Gaussian random-effects model.
 - [`population.frequencies`](population/frequencies.qvr.md) scores the population frequencies of several models when participants may differ in which model describes them.

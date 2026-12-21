@@ -3,7 +3,7 @@ title: "Locations and regions"
 description: "Locations with coordinates and weighted neighbor edges for volumes, surfaces, or parcels, and matrices that average values over regions."
 ---
 
-On what set of locations is a map defined, and which of those locations count as neighbors? The locations at which a quantity is measured or estimated may be voxels in a volume, vertices on the cortical surface, or parcels that each combine many of these. This module represents all three as a weighted graph with coordinates, so that the [priors](priors.qvr.md) are defined once for every kind of location.
+A map is defined on a set of locations, some of which count as neighbors. The locations at which a quantity is measured or estimated may be voxels in a volume, vertices on the cortical surface, or parcels that each combine many of these. This module represents all three as a weighted graph with coordinates, so that the [priors](priors.qvr.md) are defined once for every kind of location.
 
 ## Locations and neighbors
 

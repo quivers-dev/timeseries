@@ -3,7 +3,7 @@ title: "Intervals and windows"
 description: "Allen's thirteen interval relations, interval intersection, and two ways to restrict a stream to a time window."
 ---
 
-How are two intervals related in time, and which entries of a stream fall inside a window? This module answers the first question with the thirteen relations of Allen, which are mutually exclusive and which together cover every pair of intervals of positive length. [Allen, J. F. (1983), "Maintaining knowledge about temporal intervals", *Communications of the ACM* 26(11), 832–843](https://doi.org/10.1145/182.358434). It answers the second with the intersection of two intervals and with two restrictions of a stream to a window.
+An analysis of timed data needs to know how two intervals are related in time and which entries of a stream fall inside a window. For the first, this module gives the thirteen relations of Allen, which are mutually exclusive and which together cover every pair of intervals of positive length. [Allen, J. F. (1983), "Maintaining knowledge about temporal intervals", *Communications of the ACM* 26(11), 832–843](https://doi.org/10.1145/182.358434). It answers the second with the intersection of two intervals and with two restrictions of a stream to a window.
 
 ## Relations between intervals
 

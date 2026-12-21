@@ -3,7 +3,7 @@ title: "Latency laws"
 description: "Log-normal, ex-Gaussian, Wald, gamma, and Weibull distributions of response times, each packaged as an instance of the latency-law interface."
 ---
 
-Which distribution should a model assign to a response time? Distributions of response times are skewed to the right, and several families are in common use for them. This module gives five as instances of the [`LatencyLaw` interface](../chronometry.qvr.md#latency-laws).
+A model of response times must choose a family of distributions. Distributions of response times are skewed to the right, and several families are in common use for them. This module gives five as instances of the [`LatencyLaw` interface](../chronometry.qvr.md#latency-laws).
 
 The table gives the parameters of each module, the law that they define and its mean.
 

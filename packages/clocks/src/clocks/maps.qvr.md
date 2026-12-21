@@ -3,7 +3,7 @@ title: "Clock maps"
 description: "Checked affine and piecewise affine maps between metric clocks in one run, which can be evaluated, inverted, and composed."
 ---
 
-Given a reading on one metric clock, what does another clock in the same run read at that moment? A clock map answers this for every reading of its source clock. All of the maps in this module are strictly increasing, so they preserve the order of events and have inverses of the same kind.
+A clock map gives, for every reading of its source clock, what another metric clock in the same run reads at that moment. All of the maps in this module are strictly increasing, so they preserve the order of events and have inverses of the same kind.
 
 ## Affine and piecewise affine maps
 

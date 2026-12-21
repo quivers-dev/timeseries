@@ -3,7 +3,7 @@ title: "Composing and comparing clock maps"
 description: "Composes affine and piecewise affine clock maps through a shared intermediate clock, and checks whether two maps agree at given readings."
 ---
 
-How is a reading carried between two devices that were never calibrated against each other? A study often relates more than two clocks: a presentation computer, an amplifier, and an eye tracker may each be calibrated against a session clock, and a reading on one device's clock then reaches another's through the session. This module composes [clock maps](maps.qvr.md) along such a chain and compares two maps at chosen readings.
+A reading must sometimes be carried between two devices that were never calibrated against each other. A study often relates more than two clocks: a presentation computer, an amplifier, and an eye tracker may each be calibrated against a session clock, and a reading on one device's clock then reaches another's through the session. This module composes [clock maps](maps.qvr.md) along such a chain and compares two maps at chosen readings.
 
 ## Composition
 

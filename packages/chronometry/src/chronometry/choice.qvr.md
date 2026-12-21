@@ -3,7 +3,7 @@ title: "Choice scores"
 description: "Log probabilities of a choice among a varying number of logit-weighted alternatives, with numerically stable Bernoulli-logit scores for binary outcomes."
 ---
 
-What is the probability of the response that a participant chose among the alternatives offered on a trial? If the alternatives have logits $\eta_1, \ldots, \eta_K$, then under the softmax rule the log probability of choosing $k$ is
+A model of choice must assign a probability to the response that a participant chose among the alternatives offered on a trial. If the alternatives have logits $\eta_1, \ldots, \eta_K$, then under the softmax rule the log probability of choosing $k$ is
 
 $$\log P(k) = \eta_k - \log \sum_{j=1}^{K} e^{\eta_j}.$$
 

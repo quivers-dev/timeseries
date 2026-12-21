@@ -3,7 +3,7 @@ title: "Fourier bases"
 description: "Harmonic lag bases on a window, with and without a Hann taper, and their integrals in closed form."
 ---
 
-Which basis describes a response on a window of fixed duration without an assumption about where the response peaks? Harmonic kernels make no such assumption, and this module gives a Fourier [lag basis](../convolution.qvr.md) and a version tapered by the Hann window, whose integrals are again sums of harmonics.
+A response on a window of fixed duration can be described without an assumption about where it peaks. Harmonic kernels make no such assumption, and this module gives a Fourier [lag basis](../convolution.qvr.md) and a version tapered by the Hann window, whose integrals are again sums of harmonics.
 
 ## Fourier bases
 

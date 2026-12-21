@@ -3,7 +3,7 @@ title: "Sampling grids and ordinal placements"
 description: "Constant-rate sampling grids with exact rational rates, nearest-sample lookup, and subgrid tests, plus tables placing ordinal ticks at metric times."
 ---
 
-At what time was sample 3 taken, and at what time did word 3 begin? Both questions assign a time to an integer, and this module gives one construction for each. A grid assigns times at a constant rate, as an amplifier or a scanner does. A placement assigns them from a table, as when each word of a sentence has its own onset.
+The time at which sample 3 was taken and the time at which word 3 began are both times assigned to an integer, and this module gives one construction for each. A grid assigns times at a constant rate, as an amplifier or a scanner does. A placement assigns them from a table, as when each word of a sentence has its own onset.
 
 A grid with origin $t_0$, rate $p/q$ in samples per clock unit, and $n$ positions has the times
 

@@ -3,7 +3,7 @@ title: "Spatial priors"
 description: "Precision matrices for intrinsic and proper conditional autoregressions, and an SPDE-derived Gaussian field prior on a weighted graph."
 ---
 
-Which Gaussian priors on a map make the value at each location depend directly only on the values at its neighbors? A Gaussian prior on a map $x$ can be specified by its precision matrix $Q$, the inverse of the covariance, and for $i \neq j$ the entry $Q_{ij}$ is zero exactly when $x_i$ and $x_j$ are independent given all the other values ([Rue & Held, 2005](https://doi.org/10.1201/9780203492024)). A prior with this local dependence, which Rue and Held term a Gaussian Markov random field, thus has a precision whose nonzero off-diagonal entries lie on the edges of a graph.
+Some Gaussian priors on a map make the value at each location depend directly only on the values at its neighbors. A Gaussian prior on a map $x$ can be specified by its precision matrix $Q$, the inverse of the covariance, and for $i \neq j$ the entry $Q_{ij}$ is zero exactly when $x_i$ and $x_j$ are independent given all the other values ([Rue & Held, 2005](https://doi.org/10.1201/9780203492024)). A prior with this local dependence, which Rue and Held term a Gaussian Markov random field, thus has a precision whose nonzero off-diagonal entries lie on the edges of a graph.
 
 This module constructs three such precisions from the edges of a [support](support.qvr.md): the intrinsic conditional autoregression, the proper conditional autoregression, and a precision that [Lindgren et al. (2011)](https://doi.org/10.1111/j.1467-9868.2011.00777.x) derive from a stochastic partial differential equation. Each is returned as a dense matrix, with the neighbor structure visible only in its pattern of zeros.
 

@@ -3,7 +3,7 @@ title: "Conditioning predictions"
 description: "Applies the segment-aware FIR filters recorded for a series to a model prediction, so that it matches the filtered data."
 ---
 
-What should a model's prediction be compared with when the recording has been filtered? Recordings are usually filtered before they are analyzed, and the filter changes the response that a model has to explain. If a recording has been high-pass filtered, for instance, then a slow predicted response will not match it unless the prediction is filtered as well. This module applies to a prediction the operations that a [series](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse/series.qvr.md) records for its data.
+A model's prediction must be compared with the recording as it was filtered. Recordings are usually filtered before they are analyzed, and the filter changes the response that a model has to explain. If a recording has been high-pass filtered, for instance, then a slow predicted response will not match it unless the prediction is filtered as well. This module applies to a prediction the operations that a [series](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse/series.qvr.md) records for its data.
 
 ## Filters within segments
 
