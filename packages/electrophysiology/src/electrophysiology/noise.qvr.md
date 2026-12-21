@@ -80,9 +80,9 @@ define refused(result : D.Result[P.Problem, Real]) : Bool !{} =
 
 define invalid_arguments() : Bool !{} =
     let inverse_root = 1.0 / sqrt(2.0)
-    let unit = [[inverse_root], [0.0 - inverse_root]]
-    let zero_scale <- referenced_gaussian[1, 2, 1]([[1.0, -1.0]], [[0.0, 0.0]], unit, 0.0)
-    let negative_scale <- referenced_gaussian[1, 2, 1]([[1.0, -1.0]], [[0.0, 0.0]], unit, -1.0)
+    let retained = [[inverse_root], [0.0 - inverse_root]]
+    let zero_scale <- referenced_gaussian[1, 2, 1]([[1.0, -1.0]], [[0.0, 0.0]], retained, 0.0)
+    let negative_scale <- referenced_gaussian[1, 2, 1]([[1.0, -1.0]], [[0.0, 0.0]], retained, -1.0)
     let long_basis <- referenced_gaussian[1, 2, 1]([[1.0, -1.0]], [[0.0, 0.0]], [[1.0], [-1.0]], 1.0)
     let skew_basis <- referenced_gaussian[1, 3, 2]([[1.0, -1.0, 0.0]], [[0.0, 0.0, 0.0]], [[inverse_root, inverse_root], [0.0 - inverse_root, 0.0], [0.0, 0.0 - inverse_root]], 1.0)
     let r1 <- refused(zero_scale)
