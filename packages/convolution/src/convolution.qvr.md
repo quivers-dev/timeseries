@@ -59,8 +59,19 @@ define check_derivative[K : Nat](candidate : Basis[K], lag : Real, tolerance : R
 
 # Whether every entry is a finite number.
 export define finite_array[m : Nat](values : Real[Fin m]) : Bool !{} =
-    let bound <- Math.inf()
-    fold(values, true, valid -> value -> valid && value < bound && value > -bound)
+    return sum(values - values) == 0.0
+
+define vanishes_outside[K : Nat](candidate : Basis[K], tolerance : Real) : Bool !{} =
+    let step = 0.00001
+    let below <- candidate.values(candidate.low - step)
+    let below_ok <- within_error[K](below, tolerance)
+    let bounded <- Math.finite(candidate.high)
+    if bounded then
+        let above <- candidate.values(candidate.high + step)
+        let above_ok <- within_error[K](above, tolerance)
+        return below_ok && above_ok
+    else
+        return below_ok
 
 export define basis[K : Nat, m : Nat](
     values : Real -> Real[Fin K] !{}, integrals : Real -> Real[Fin K] !{}, low : Real, high : Real,
@@ -72,8 +83,9 @@ export define basis[K : Nat, m : Nat](
         let candidate : Basis[K] = {values = values, integrals = integrals, low = low, high = high}
         let at_low <- integrals(low)
         let anchored <- within_error[K](at_low, tolerance)
+        let outside <- vanishes_outside[K](candidate, tolerance)
         let checked <- traverse(checkpoints, lag -> check_derivative(candidate, lag, tolerance))
-        let good <- fold(checked, anchored, valid -> one -> valid && one)
+        let good <- fold(checked, anchored && outside, valid -> one -> valid && one)
         if good then
             return D.Ok(candidate)
         else
@@ -352,6 +364,25 @@ define composed_example() : Bool !{} =
         _ =>
             return false
 
+define refuses_support_beyond_bounds() : Bool !{} =
+    let constant <- basis[1, 2](constant_value, constant_integral, 0.0, 1.0, [0.25, 0.75], 1e-6)
+    let truncated <- basis[1, 2](box_values, box_integrals, 0.0, 1.0, [0.25, 0.75], 1e-6)
+    case (constant, truncated)
+        (D.Err(InvalidParameters), D.Ok(_)) =>
+            return true
+        _ =>
+            return false
+where
+    define constant_value(lag : Real) : Real[Fin 1] !{} =
+        return [1.0]
+    define constant_integral(lag : Real) : Real[Fin 1] !{} =
+        return [lag]
+    define box_values(lag : Real) : Real[Fin 1] !{} =
+        let at <- box_value(0.0, 1.0, lag)
+        return [at]
+    define box_integrals(lag : Real) : Real[Fin 1] !{} =
+        return [min(1.0, max(0.0, lag))]
+
 define finite_arrays() : Bool !{} =
     let infinity <- Math.inf()
     let nan <- Math.nan()
@@ -379,6 +410,9 @@ test "stacking retains scaled and delayed kernel components in order" [numbers=f
 
 test "finite arrays exclude infinite and undefined entries" [numbers=float64] =
     expect finite_arrays()
+
+test "a kernel that is nonzero beyond its bounds is refused" [numbers=float64] =
+    expect refuses_support_beyond_bounds()
 ```
 
 ## Package references

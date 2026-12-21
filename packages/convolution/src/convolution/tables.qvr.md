@@ -92,11 +92,8 @@ define table_extent_issue[e : Nat](extent : T.Extent, starts : Real[Fin e], stop
             else
                 return D.Some(T.InvalidInterval)
 
-define finite_table_values[n : Nat](values : Real[Fin n]) : Bool !{} =
-    return sum(values - values) == 0.0
-
 define checked_table_rows[n : Nat, K : Nat](rows : Real[Fin n, Fin K]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
-    let good <- finite_table_values[nat_mul(n, K)](flatten(rows))
+    let good <- Cv.finite_array[nat_mul(n, K)](flatten(rows))
     if good then
         return D.Ok(rows)
     else
@@ -114,8 +111,8 @@ define table_rows[C0 : Type, e : Nat, n : Nat, K : Nat](basis : Cv.Basis[K], clo
                 return D.Err(Cv.TimeProblem(reason))
             (D.None, G.Times(target, queries)) =>
                 let same <- C.same_metric[C0](clock, target)
-                let times_ok <- finite_table_values[n](queries)
-                let values_ok <- finite_table_values[e](amplitudes)
+                let times_ok <- Cv.finite_array[n](queries)
+                let values_ok <- Cv.finite_array[e](amplitudes)
                 if not same then
                     let mismatch <- E.clock_mismatch[C0](clock, target)
                     return D.Err(mismatch)
@@ -238,11 +235,11 @@ define finite_event_columns() : Bool !{} =
     let infinity <- Math.inf()
     let nan <- Math.nan()
     let empty = for j : Fin 0. 0.0
-    let empty_ok <- finite_table_values[0](empty)
-    let large_ok <- finite_table_values[4]([1e308, 1e308, -1e308, -0.0])
-    let infinite <- finite_table_values[2]([0.0, infinity])
-    let minus_infinite <- finite_table_values[2]([-infinity, 0.0])
-    let undefined <- finite_table_values[2]([nan, 0.0])
+    let empty_ok <- Cv.finite_array[0](empty)
+    let large_ok <- Cv.finite_array[4]([1e308, 1e308, -1e308, -0.0])
+    let infinite <- Cv.finite_array[2]([0.0, infinity])
+    let minus_infinite <- Cv.finite_array[2]([-infinity, 0.0])
+    let undefined <- Cv.finite_array[2]([nan, 0.0])
     return empty_ok && large_ok && not infinite && not minus_infinite && not undefined
 
 test "event table validation accepts finite columns and rejects nonfinite entries" [numbers=float64] =

@@ -111,7 +111,7 @@ export define history_points[P : Type, C0 : Type, n : Nat, K : Nat](x : T.Stream
             return D.Err(Cv.TimeProblem(issue))
         (D.Ok(T.Stream(clock, _, entries)), G.Times(target, times)) =>
             let same <- C.same_metric[C0](clock, target)
-            let times_ok <- E.finite_values[n](times)
+            let times_ok <- Cv.finite_array[n](times)
             if not same then
                 let mismatch <- E.clock_mismatch[C0](clock, target)
                 return D.Err(mismatch)
@@ -176,8 +176,41 @@ where
     define constant(past : History[Real]) : Real[Fin 1] !{} =
         return [1.0]
 
+define wrong_run[n : Nat, K : Nat](result : D.Result[Cv.Problem, Real[Fin n, Fin K]]) : Bool !{} =
+    case result
+        D.Err(Cv.TimeProblem(T.TimeProblem(C.WrongRun))) =>
+            return true
+        _ =>
+            return false
+
+define refuses_other_runs() : Bool !{} =
+    let base <- clock("first", 1.0)
+    let elsewhere <- clock("second", 1.0)
+    let points : T.Stream[Real, Acquisition, T.Point] = T.Stream(base, T.Undeclared, D.Cons(T.Event(0.0, 1.0), D.Nil))
+    let spans : T.Stream[Real, Acquisition, T.Interval] = T.Stream(base, T.Undeclared, D.Cons(T.Held(0.0, 1.0, 1.0), D.Nil))
+    let rows : Tb.EventTable[Acquisition, 1] = Tb.PointRows(base, T.Undeclared, [0.0], [1.0])
+    let at : G.Times[Acquisition, 1] = G.Times(elsewhere, [0.5])
+    let basis <- Cv.box(0.0, 1.0)
+    case basis
+        D.Ok(b) =>
+            let a <- E.encode_points[Acquisition, 1, 1](b, points, at)
+            let c <- E.encode_intervals[Acquisition, 1, 1](b, spans, at)
+            let d <- Tb.encode_table[Acquisition, 1, 1, 1](b, rows, at)
+            let e <- history_points[Real, Acquisition, 1, 1](points, at, constant)
+            let first <- wrong_run[1, 1](a)
+            let second <- wrong_run[1, 1](c)
+            let third <- wrong_run[1, 1](d)
+            let fourth <- wrong_run[1, 1](e)
+            return first && second && third && fourth
+        D.Err(_) =>
+            return false
+where
+    define constant(past : History[Real]) : Real[Fin 1] !{} =
+        return [1.0]
+
 test "each encoder distinguishes a mismatch of units from another run" [numbers=float64] =
     expect refuses_other_units()
+    expect refuses_other_runs()
 
 define stationary_reduction(basis : Cv.Basis[1], stream : T.Stream[Real, Acquisition, T.Point], at : G.Times[Acquisition, 3]) : Bool !{} =
     let stationary <- E.encode_points[Acquisition, 3, 1](basis, stream, at)
@@ -233,4 +266,27 @@ define history_examples() : Bool !{} =
 
 test "a fixed history kernel reduces exactly and marked history ignores coincident and future events" [numbers=float64] =
     expect history_examples()
+
+define latest_earlier(h : History[Real]) : Real[Fin 1] !{} =
+    case h.earlier
+        D.Nil =>
+            return [0.0]
+        D.Cons(T.Event(_, value), _) =>
+            return [select(h.lag == 0.0, value, 0.0)]
+
+define history_order() : Bool !{} =
+    let base <- clock("first", 0.001)
+    let ordered : T.Stream[Real, Acquisition, T.Point] = T.Stream(base, T.Undeclared, D.Cons(T.Event(0.0, 2.0), D.Cons(T.Event(1000.0, 3.0), D.Cons(T.Event(2000.0, 5.0), D.Nil))))
+    let shuffled : T.Stream[Real, Acquisition, T.Point] = T.Stream(base, T.Undeclared, D.Cons(T.Event(1000.0, 3.0), D.Cons(T.Event(2000.0, 5.0), D.Cons(T.Event(0.0, 2.0), D.Nil))))
+    let at : G.Times[Acquisition, 3] = G.Times(base, [0.0, 1000.0, 2000.0])
+    let in_order <- history_points[Real, Acquisition, 3, 1](ordered, at, latest_earlier)
+    let out_of_order <- history_points[Real, Acquisition, 3, 1](shuffled, at, latest_earlier)
+    case (in_order, out_of_order)
+        (D.Ok(a), D.Ok(b)) =>
+            return a[0, 0] == 0.0 && a[1, 0] == 2.0 && a[2, 0] == 3.0 && b[0, 0] == 0.0 && b[1, 0] == 2.0 && b[2, 0] == 2.0
+        _ =>
+            return false
+
+test "a history lists the most recent event first for an ordered stream and reverses stream order otherwise" [numbers=float64] =
+    expect history_order()
 ```

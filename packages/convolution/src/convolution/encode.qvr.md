@@ -58,10 +58,6 @@ export define sample_points[n : Nat](entries : D.List[T.Timed[Real](T.Point)], t
     let values <- traverse(times, at -> sample_at(entries, kernel, at))
     return values
 
-export define finite_values[n : Nat](values : Real[Fin n]) : Bool !{} =
-    let bound <- Math.inf()
-    fold(values, true, valid -> value -> valid && -bound < value && value < bound)
-
 define finite_entries[s : T.Support](entries : D.List[T.Timed[Real](s)]) : Bool !{} =
     D.all[T.Timed[Real](s)](finite_value, entries)
 where
@@ -70,7 +66,7 @@ where
         Math.finite(bounds.value)
 
 define finite_row[K : Nat](ok : Bool, row : Real[Fin K]) : Bool !{} =
-    let finite <- finite_values[K](row)
+    let finite <- Cv.finite_array[K](row)
     return ok && finite
 
 export define checked_rows[n : Nat, K : Nat](rows : Real[Fin n, Fin K]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
@@ -147,7 +143,7 @@ export define encode_points[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x 
             return D.Err(Cv.TimeProblem(issue))
         (D.Ok(T.Stream(clock, _, entries)), G.Times(target, times)) =>
             let same <- C.same_metric[C0](clock, target)
-            let times_ok <- finite_values[n](times)
+            let times_ok <- Cv.finite_array[n](times)
             let values_ok <- finite_entries[T.Point](entries)
             if not same then
                 let mismatch <- clock_mismatch[C0](clock, target)
@@ -193,7 +189,7 @@ export define encode_intervals[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K],
             return D.Err(Cv.TimeProblem(issue))
         (D.Ok(T.Stream(clock, _, entries)), G.Times(target, times)) =>
             let same <- C.same_metric[C0](clock, target)
-            let times_ok <- finite_values[n](times)
+            let times_ok <- Cv.finite_array[n](times)
             let values_ok <- finite_entries[T.Interval](entries)
             if not same then
                 let mismatch <- clock_mismatch[C0](clock, target)
@@ -358,6 +354,58 @@ define design_refusals() : Bool !{} =
 
 test "a design reports the first refused input and a wrong number of inputs" [numbers=float64] =
     expect design_refusals()
+
+define encode_problem[n : Nat, K : Nat](result : D.Result[Cv.Problem, Real[Fin n, Fin K]]) : Int !{} =
+    case result
+        D.Ok(_) =>
+            return 0
+        D.Err(Cv.TimeProblem(T.InvalidTime)) =>
+            return 1
+        D.Err(Cv.NonFinite) =>
+            return 2
+        D.Err(_) =>
+            return 3
+
+define nonfinite_refusals() : Bool !{} =
+    let base <- clock("first", 1.0)
+    let nan <- Math.nan()
+    let infinity <- Math.inf()
+    let late_nan : T.Stream[Real, Acquisition, T.Point] = T.Stream(base, T.Undeclared, D.Cons(T.Event(0.0, 1.0), D.Cons(T.Event(10.0, nan), D.Nil)))
+    let late_held_nan : T.Stream[Real, Acquisition, T.Interval] = T.Stream(base, T.Undeclared, D.Cons(T.Held(0.0, 1.0, 1.0), D.Cons(T.Held(10.0, 11.0, nan), D.Nil)))
+    let point : T.Stream[Real, Acquisition, T.Point] = T.Stream(base, T.Undeclared, D.Cons(T.Event(0.0, 1.0), D.Nil))
+    let held : T.Stream[Real, Acquisition, T.Interval] = T.Stream(base, T.Undeclared, D.Cons(T.Held(0.0, 1.0, 1.0), D.Nil))
+    let normal : G.Times[Acquisition, 1] = G.Times(base, [0.5])
+    let unbounded : G.Times[Acquisition, 2] = G.Times(base, [0.5, infinity])
+    let explosive : Cv.Basis[1] = {values = overflow, integrals = overflow, low = 0.0, high = 1.0}
+    let made <- Cv.box(0.0, 1.0)
+    case made
+        D.Ok(b) =>
+            let amplitude_point <- encode_points[Acquisition, 1, 1](b, late_nan, normal)
+            let amplitude_held <- encode_intervals[Acquisition, 1, 1](b, late_held_nan, normal)
+            let time_point <- encode_points[Acquisition, 2, 1](b, point, unbounded)
+            let time_held <- encode_intervals[Acquisition, 2, 1](b, held, unbounded)
+            let both_point <- encode_points[Acquisition, 2, 1](b, late_nan, unbounded)
+            let both_held <- encode_intervals[Acquisition, 2, 1](b, late_held_nan, unbounded)
+            let sum_point <- encode_points[Acquisition, 1, 1](explosive, point, normal)
+            let sum_held <- encode_intervals[Acquisition, 1, 1](explosive, held, normal)
+            let a <- encode_problem[1, 1](amplitude_point)
+            let c <- encode_problem[1, 1](amplitude_held)
+            let d <- encode_problem[2, 1](time_point)
+            let e <- encode_problem[2, 1](time_held)
+            let f <- encode_problem[2, 1](both_point)
+            let g <- encode_problem[2, 1](both_held)
+            let h <- encode_problem[1, 1](sum_point)
+            let i <- encode_problem[1, 1](sum_held)
+            return a == 2 && c == 2 && d == 1 && e == 1 && f == 1 && g == 1 && h == 2 && i == 2
+        D.Err(_) =>
+            return false
+where
+    define overflow(lag : Real) : Real[Fin 1] !{} =
+        let infinity <- Math.inf()
+        return [infinity]
+
+test "a nonfinite time precedes a nonfinite amplitude, and a nonfinite predictor is refused" [numbers=float64] =
+    expect nonfinite_refusals()
 ```
 
 ## References
