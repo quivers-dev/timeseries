@@ -43,6 +43,7 @@ The block below defines the filter, the stationarity check and the two models.
 
 ```qvr
 import observation.series as S
+import observation.series.interface as I
 import std.data as D
 import std.math as Math
 
@@ -121,7 +122,7 @@ export module Ar
 
     export define parameters[p : Nat](innovation_sd : Real, coefficients : Real[Fin p]) : Parameters !{} =
         let order = length(coefficients)
-        let scale_ok <- S.positive_sd(innovation_sd)
+        let scale_ok <- I.positive_sd(innovation_sd)
         let stationary <- stable_ar[p](coefficients)
         if scale_ok && innovation_sd * innovation_sd > 0.0 && stationary && order > 0 then
             let filter <- ar_filter[p](coefficients, innovation_sd)
@@ -140,7 +141,7 @@ export module Ar
         score_innovations[n](p, residual, observed, first, S.gaussian_innovation)
 
     export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        S.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
+        I.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
     where
         define marginal(values : Real[Fin n], mask : Bool[Fin n]) : Real !{} =
             log_density[n](p, values, mask, first)
@@ -157,11 +158,11 @@ export module Arma11
     export family Parameters : Type = {innovation_sd : Real, ar : Real, ma : Real}
 
     export define valid(p : Parameters) : Bool !{} =
-        let scale_ok <- S.positive_sd(p.innovation_sd)
+        let scale_ok <- I.positive_sd(p.innovation_sd)
         let ma_ok <- Math.finite(p.ma)
         let variance = p.innovation_sd * p.innovation_sd
         if scale_ok && variance > 0.0 && abs(p.ar) < 1.0 && ma_ok then
-            S.positive_sd(variance * (1.0 + 2.0 * p.ar * p.ma + p.ma * p.ma) / (1.0 - p.ar * p.ar))
+            I.positive_sd(variance * (1.0 + 2.0 * p.ar * p.ma + p.ma * p.ma) / (1.0 - p.ar * p.ar))
         else
             return false
 
@@ -169,7 +170,7 @@ export module Arma11
         score_innovations[n](p, residual, observed, first, S.gaussian_innovation)
 
     export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        S.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
+        I.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
     where
         define marginal(values : Real[Fin n], mask : Bool[Fin n]) : Real !{} =
             log_density[n](p, values, mask, first)
@@ -191,7 +192,7 @@ With one coefficient, the companion filter reproduces the AR(1) scores of [`obse
 The three tests below make these comparisons to within $10^{-12}$. The first uses a series with a missing sample and a second segment. The others use fully observed starts, and the conditional test leaves the middle sample out of both masks.
 
 ```qvr
-define score[n : Nat](module E : S.SeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+define score[n : Nat](module E : I.SeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
     E.log_density[n](p, residual, observed, first)
 
 define first_order_reductions() : Bool !{} =
@@ -225,7 +226,7 @@ define stationary_examples() : Bool !{} =
 test "AR two and ARMA one-one start from their stationary autocovariances" [numbers=float64] =
     expect stationary_examples()
 
-define conditional_score(module E : S.ConditionalSeriesNoise, p : E.Parameters) : Real !{} =
+define conditional_score(module E : I.ConditionalSeriesNoise, p : E.Parameters) : Real !{} =
     E.conditional_log_density[3](p, [2.0, 5.0, 0.5], [false, false, true], [true, false, false], [true, false, false])
 
 define backward_prediction() : Bool !{} =

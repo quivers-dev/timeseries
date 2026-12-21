@@ -79,10 +79,12 @@ define series_mixture(first : Real, second : Real) : D.Result[Problem, Real] !{}
 define complete_and_per_sample() : Bool !{} =
     let disagreeing <- series_mixture(log(0.9) + log(0.1), log(0.1) + log(0.9))
     let agreeing <- series_mixture(log(0.9) + log(0.9), log(0.1) + log(0.1))
-    let per_sample = (0.5 * 0.9 + 0.5 * 0.1) * (0.5 * 0.1 + 0.5 * 0.9)
-    case (disagreeing, agreeing)
-        (D.Ok(a), D.Ok(b)) =>
-            return abs(exp(a) - 0.09) < 1e-12 && abs(exp(b) - 0.41) < 1e-12 && abs(per_sample - 0.25) < 1e-12
+    let first_sample <- series_mixture(log(0.9), log(0.1))
+    let second_sample <- series_mixture(log(0.1), log(0.9))
+    case (disagreeing, agreeing, first_sample, second_sample)
+        (D.Ok(a), D.Ok(b), D.Ok(c), D.Ok(d)) =>
+            let per_sample = c + d
+            return abs(exp(a) - 0.09) < 1e-12 && abs(exp(b) - 0.41) < 1e-12 && abs(exp(per_sample) - 0.25) < 1e-12 && abs(per_sample - a - (log(0.25) - log(0.09))) < 1e-12
         _ =>
             return false
 

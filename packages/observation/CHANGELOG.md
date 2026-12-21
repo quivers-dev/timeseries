@@ -1,6 +1,10 @@
 # Changelog
 
-## 0.1.0
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.0] - Unreleased
+
+### Added
 
 - `observation`: `mixture` scores a whole response from vectors of log weights and log likelihoods, and its derivatives divide equally between tied alternatives. `Problem` is the error type of the checked likelihoods.
 - `observation.series`: `gaussian_ar1` and `gaussian_iid` score Gaussian AR(1) and independent residuals from response, mean and mask vectors.

@@ -10,6 +10,15 @@ The package requires Quivers 0.91 or later with its `layers` extra and has no si
 
 A module then imports the mixture with `import observation as O` and the series likelihoods with `import observation.series as S`. The [first worked example](src/observation/examples/residual_scale.qvr.md) is a runnable test of the check that a Gaussian scale is positive and finite.
 
+### Add to a QVR project
+
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`. The block below gives the two commands.
+
+```sh
+python -m pip install 'quivers[layers]>=0.91'
+qvr add observation
+```
+
 ## Interface
 
 The package has two kinds of likelihood. `mixture` takes vectors of log weights and log likelihoods over discrete alternatives and returns the log likelihood of the response with the alternative summed out. The series likelihoods take a vector of residuals, a mask `observed` that marks the recorded samples and a mask `first` that marks the start of each segment, and they return the log density of the observed residuals with the missing ones integrated out.
@@ -24,16 +33,9 @@ The table lists the public modules with their exports and the quantity that each
 |---|---|---|
 | [`observation`](src/observation.qvr.md) | `mixture`, `Problem` | normalized mixtures of whole responses, $\log p(y) = \log \sum_a e^{\omega_a + \ell_a} - \log \sum_a e^{\omega_a}$ |
 | [`observation.series`](src/observation/series.qvr.md) | `gaussian_ar1`, `gaussian_iid`, `gaussian_ar1_log_scores`, `normal`, `positive_sd`, `gaussian_innovation`, `conditional_from_marginals`, `Iid`, `Ar1`, `Student`, `SeriesNoise`, `ConditionalSeriesNoise`, `Innovations` | Gaussian marginal and conditional densities with missing samples and segment restarts, and masked densities with Student innovations |
+| [`observation.series.interface`](src/observation/series/interface.qvr.md) | `SeriesNoise`, `ConditionalSeriesNoise`, `Innovations`, `conditional_from_marginals`, `Iid`, `positive_sd` | |
+| [`observation.series.student`](src/observation/series/student.qvr.md) | `Student` | |
 | [`observation.series.arma`](src/observation/series/arma.qvr.md) | `Ar`, `Arma11` | stationary AR(p) and ARMA(1,1) noise scored by a Kalman filter over a companion state |
-
-### Add to a QVR project
-
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`. The block below gives the two commands.
-
-```sh
-python -m pip install 'quivers[layers]>=0.90'
-qvr add observation
-```
 
 ### Related packages
 

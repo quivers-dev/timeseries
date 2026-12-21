@@ -27,16 +27,16 @@ The same block defines two helpers that the rest of the module uses. `normal(val
 
 ```qvr
 import observation as O
+export import observation.series.interface
+export import observation.series.student
 import std.data as D
 import std.math as Math
+open observation.series.interface
+open observation.series.student
 
 export define normal(value : Real, mean : Real, sd : Real) : Real !{} =
     let z = (value - mean) / sd
     return -0.9189385332046727 - log(sd) - 0.5 * z * z
-
-export define positive_sd(sd : Real) : Bool !{} =
-    let valid <- Math.finite(sd)
-    return valid && sd > 0.0
 
 # Vector form for observed samples. The predecessor of a segment's first
 # element can name that element itself. Supply a positive innovation scale
@@ -127,56 +127,7 @@ export define gaussian_iid[n : Nat](
 
 ## The series noise interface
 
-A regression model can be fit with any of these noise models, so it is useful to state what they have in common. A `SeriesNoise` module has a type of parameters, a check that the parameters are valid, and a log density for residuals given two masks. The mask `observed[i]` says whether sample $i$ was recorded, and `first[i]` says whether it starts a segment. `log_density` returns a real and performs no check of its own, so a caller should confirm `valid` before computing a density.
-
-A density for each mask could describe an unrelated law for each pattern of missing values. Conditional prediction requires a stronger contract. `ConditionalSeriesNoise` extends `SeriesNoise` with the joint conditional log density of the held-out residuals given the conditioning residuals, for disjoint masks and valid parameters. If the masked densities are marginals of one joint law, then the log density under the union of the two masks minus the log density under the conditioning mask is that conditional score. `conditional_from_marginals` computes this difference for models with the property, and it is the caller of that function who asserts the property.
-
-`Iid` takes the standard deviation as its parameter and ignores `first`, and its conditional density is the density of the held-out samples alone. `Ar1` takes `innovation_sd` and `rho` and scores through the fold of the previous section. Both also implement `Innovations`, as do the companion filters of [`observation.series.arma`](series/arma.qvr.md). This interface passes each prediction error $r_i - m_i$ and its standard deviation $\sqrt{V_i}$ to a density that the caller provides. The Student model uses this operation to replace the Gaussian innovations.
-
 ```qvr
-export signature SeriesNoise
-    family Parameters : Type
-    define valid(p : Parameters) : Bool !{}
-    define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{}
-
-export signature ConditionalSeriesNoise
-    include SeriesNoise
-    define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{}
-
-#! The log-density ratio for two masks that select marginals of one joint law.
-export define conditional_from_marginals[n : Nat](
-    residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n],
-    marginal_log_density : Real[Fin n] * Bool[Fin n] -> Real !{},
-) : Real !{} =
-    let together = for i : Fin n. conditioning[i] || held_out[i]
-    let joint <- marginal_log_density(select(together, residual, 0.0), together)
-    let given <- marginal_log_density(select(conditioning, residual, 0.0), conditioning)
-    return joint - given
-
-export signature Innovations
-    family Parameters : Type
-    define valid(p : Parameters) : Bool !{}
-    define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{}
-
-export module Iid
-    export family Parameters : Type = Real
-
-    export define valid(p : Parameters) : Bool !{} =
-        positive_sd(p)
-
-    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        let present = select(observed, residual, 0.0)
-        let z = present / p
-        return sum(select(observed, -0.9189385332046727 - log(p) - 0.5 * z * z, 0.0))
-
-    export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        log_density[n](p, residual, held_out, first)
-
-    export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
-        let present = select(observed, residual, 0.0)
-        let values <- traverse(present, r -> density(r, p))
-        return sum(select(observed, values, 0.0))
-
 export module Ar1
     export family Parameters : Type = {innovation_sd : Real, rho : Real}
 
@@ -194,44 +145,6 @@ export module Ar1
 
     export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
         ar1_score[n](residual, observed, first, p.innovation_sd, p.rho, density)
-```
-
-## Student innovations
-
-Artifacts give recordings more extreme values than a normal law allows. `Student(E)` takes the prediction errors $e_i = r_i - m_i$ and scales $s_i = \sqrt{V_i}$ of a base model `E` and gives each standardized error a Student law with $\nu$ degrees of freedom,
-
-$$\log p(r) = \sum_{i\ \text{observed}} \big[\log t_\nu(e_i / s_i) - \log s_i\big].$$
-
-Its parameters are valid when those of the base model are and $\nu$ is positive and finite. As $\nu$ grows, the score approaches that of the base model. For any fixed pattern of missing samples, the prediction errors are a triangular transformation of the observed residuals, so the score is a normalized density. For a fully observed AR(1) series, it is the density of the process with Student innovations, started from a Student law with the stationary scale.
-
-With missing samples, the predictions are still those of the Gaussian base model. For a Student AR(1) process, the law obtained by propagating across a gap is not the one that this recursion assumes, and so the masked densities are not marginals of one joint law. Thus `Student` implements the masked scoring interface `SeriesNoise` alone, and conditional scoring would require a separate computation.
-
-The quantity $s_i$ is the scale of the Student law. The standard deviation of the error is $s_i \sqrt{\nu/(\nu - 2)}$ for $\nu > 2$ and is infinite or undefined otherwise.
-
-The block below defines the normalizing constant and the functor. Above $\nu = 10^5$ the constant is evaluated by the expansion $-\tfrac12\log 2\pi - 1/(4\nu)$ in place of a difference of two large log-gamma values.
-
-```qvr
-define student_constant(df : Real) : Real !{} =
-    if df > 100000.0 then
-        return -0.9189385332046727 - 0.25 / df
-    else
-        return lgamma((df + 1.0) / 2.0) - lgamma(df / 2.0) - 0.5 * log(3.141592653589793 * df)
-
-export module Student(E : Innovations)
-    export family Parameters : Type = {base : E.Parameters, df : Real}
-
-    export define valid(p : Parameters) : Bool !{} =
-        let base_ok <- E.valid(p.base)
-        let df_ok <- positive_sd(p.df)
-        return base_ok && df_ok
-
-    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        E.score_innovations[n](p.base, residual, observed, first, student_score)
-    where
-        define student_score(error : Real, sd : Real) : Real !{} =
-            let constant <- student_constant(p.df)
-            let z = error / sd
-            return constant - log(sd) - 0.5 * (p.df + 1.0) * log1p(z * z / p.df)
 ```
 
 ## Tests
