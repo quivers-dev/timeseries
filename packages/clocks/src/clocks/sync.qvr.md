@@ -13,9 +13,9 @@ The first block defines `Fit` and the two private functions that the fits share.
 import clocks as C
 import clocks.grids as G
 import clocks.maps as M
-import observation as O
 import std.data as D
 import std.math as Math
+import std.weights as weights
 
 export record Fit {scale : Real, offset : Real, residual_sd : Real, worst : Real}
 
@@ -148,10 +148,10 @@ export jitter
 
 export define jitter_log_likelihood[n : Nat](source : Real[Fin n], target : Real[Fin n], fit : Fit) : Real !{} =
     let run <- jitter_run[n](source, target, fit)
-    return run[1]
+    return weight_value(run[1])
 
-define jitter_run[n : Nat](source : Real[Fin n], target : Real[Fin n], fit : Fit) : Real[Fin n] * Real !{} =
-    handle score with O.weigh[Real[Fin n]](0.0) in
+define jitter_run[n : Nat](source : Real[Fin n], target : Real[Fin n], fit : Fit) : Real[Fin n] * LogWeight !{} =
+    handle score with weights.weigh in
         jitter[n](source, target, fit.scale, fit.offset, fit.residual_sd)
 ```
 
