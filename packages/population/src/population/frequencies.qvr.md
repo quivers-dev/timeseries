@@ -17,9 +17,12 @@ The argument `log_frequency` gives the logarithms of the frequencies up to an ad
 
 The block below defines both functions and the private fold step `add_participant`.
 
+`cohort` states the model as a program. It traverses the participants' rows, and for each row it runs `mixture_law` of `observation`, which marginalizes the participant's model under the frequencies and scores the chosen row entry, so that the weight of the program is $\log p(y \mid r)$. `score` checks the frequencies and every row first, in the order given above, and then returns the weight of `cohort`.
+
 ```qvr
 import std.data as D
 import std.math as Math
+import std.weights as weights
 import observation as O
 
 export define marginal[Models : Nat](
@@ -27,30 +30,41 @@ export define marginal[Models : Nat](
 ) : D.Result[O.Problem, Real] !{} =
     O.mixture[Models](log_frequency, log_evidence)
 
-define add_participant[Models : Nat](
-    log_frequency : Real[Fin Models], total : D.Result[O.Problem, Real], log_evidence : Real[Fin Models],
-) : D.Result[O.Problem, Real] !{} =
-    case total
-        D.Err(problem) =>
-            return D.Err(problem)
-        D.Ok(running) =>
-            let term <- O.mixture(log_frequency, log_evidence)
-            case term
-                D.Err(problem) =>
-                    return D.Err(problem)
-                D.Ok(value) =>
-                    return D.Ok(running + value)
+program cohort[Participants : Nat, Models : Nat](
+    log_frequency : Real[Fin Models], log_evidence : Real[Fin Participants, Fin Models],
+) : Unit -> Unit
+    let terms <- traverse(log_evidence, row -> O.mixture_law(log_frequency, row))
+    return log_frequency
+
+export cohort
+
+define cohort_run[Participants : Nat, Models : Nat](
+    log_frequency : Real[Fin Models], log_evidence : Real[Fin Participants, Fin Models],
+) : Real[Fin Models] * LogWeight !{} =
+    handle score with weights.weigh in
+        cohort[Participants, Models](log_frequency, log_evidence)
 
 export define score[Participants : Nat, Models : Nat](
     log_frequency : Real[Fin Models], log_evidence : Real[Fin Participants, Fin Models],
 ) : D.Result[O.Problem, Real] !{} =
-    if length(log_evidence) == 0 then
-        let empty = for m : Fin Models. 0.0
-        O.mixture[Models](log_frequency, empty)
+    let bound <- Math.inf()
+    let frequency_invalid = sum(select(log_frequency < bound, 0, 1)) > 0
+    let row_invalid = for s : Fin Participants. sum(select(log_evidence[s] < bound, 0, 1)) > 0
+    let first_flags = for s : Fin Participants. select(int(s) == 0 && row_invalid[s], 1, 0)
+    let first_invalid = sum(first_flags) > 0
+    let any_invalid = sum(select(row_invalid, 1, 0)) > 0
+    let excluded = not (logsumexp(log_frequency) > -bound)
+    if frequency_invalid || (excluded && first_invalid) then
+        return D.Err(O.InvalidParameters)
     else
-        let start : D.Result[O.Problem, Real] = D.Ok(0.0)
-        let total <- fold(log_evidence, start, running -> evidence -> add_participant(log_frequency, running, evidence))
-        return total
+        if excluded then
+            return D.Err(O.NoAlternatives)
+        else
+            if any_invalid then
+                return D.Err(O.InvalidParameters)
+            else
+                let run <- cohort_run[Participants, Models](log_frequency, log_evidence)
+                return D.Ok(weight_value(run[1]))
 ```
 
 ## Examples
