@@ -95,9 +95,13 @@ export define lognormal(duration : C.Duration, log_mean : Real, log_sd : Real) :
 export define observed_lognormal[n : Nat](
     y : Real[Fin n], center : Real[Fin n], scale : Real,
 ) : Real[Fin n] !{} =
-    let log_time = log(y)
-    let z = (log_time - center) / scale
-    return -0.9189385332046727 - log(scale) - 0.5 * z * z - log_time
+    return for i : Fin n. weight_value(log_prob(LogNormal(loc=center[i], scale=scale), y[i]))
+
+program lognormal_times[Row : Nat](y : Real[Fin Row], center : Real[Fin Row], scale : Real) : Row -> Row
+    observe y : Row <- LogNormal(loc=center, scale=scale)
+    return y
+
+export lognormal_times
 ```
 
 ## Example
@@ -122,6 +126,10 @@ test "censoring uses tail probabilities and exact times use measure densities" [
 ```
 
 ## The censored observation and the distribution function
+
+`score` reads every record through the program `recorded`, whose censored observation the compiler measures with the distribution function of the law. The first property below checks that this measure is the one in the display above for the log-normal law, whose distribution function is $F(t) = \Phi\big((\log t - \mu)/\sigma\big)$: at four times, three locations and three scales, the left, right and interval records must score $\log F(t)$, $\log[1 - F(t)]$ and $\log[F(2t) - F(t)]$, each computed from `erfc`, to within $10^{-10}$ relative to the value. The interval is computed as a difference of upper tails when $t$ lies above the median and of lower tails otherwise, so that it does not lose its digits to cancellation.
+
+The test after it draws a latency from the log-normal law inside a program and checks that the draw is positive and that `lognormal` scores it with the density in closed form, including the term $-\log t$. The last property checks that `observed_lognormal` scores each time with the declared `LogNormal` family, that its sum is the weight of `lognormal_times`, the plate that observes every time, and that both equal the density of the normal law of $\log t$ with the change of variables, $\log \varphi\big((\log t - \mu)/\sigma\big) - \log \sigma - \log t$.
 
 ```qvr
 define tails(time : Real, log_mean : Real, log_sd : Real) : Bool !{} =
@@ -164,4 +172,21 @@ program drawn_latency(log_mean : Real, log_sd : Real) : Trial -> Trial
 
 test "a drawn latency is positive and scores its log-normal density" [numbers=float64, seed=5] =
     expect drawn_latency(0.5, 0.75) == 0.0 within 1e-10
+
+define lognormal_times_run[Row : Nat](y : Real[Fin Row], center : Real[Fin Row], scale : Real) : Real[Fin Row] * LogWeight !{} =
+    handle score with weights.weigh in
+        lognormal_times[Row](y, center, scale)
+
+define plate_agrees(t : Real, mu : Real, sigma : Real) : Bool !{} =
+    let y = [t, 2.0 * t, 0.5]
+    let center = [mu, mu - 1.0, 0.25]
+    let scores <- observed_lognormal[3](y, center, sigma)
+    let run <- lognormal_times_run[3](y, center, sigma)
+    let z = (log(y) - center) / sigma
+    let closed = sum(-0.9189385332046727 - 0.5 * z * z - log(sigma) - log(y))
+    let size = 1.0 + abs(closed)
+    return abs(sum(scores) - closed) <= 1e-10 * size && abs(weight_value(run[1]) - closed) <= 1e-10 * size
+
+property "observed log-normal times are the plate of the declared family" [numbers=float64] forall (t : Real in [1/4, 1, 7], mu : Real in [-1, 0, 3/2], sigma : Real in [1/2, 1, 2]) =
+    expect plate_agrees(t, mu, sigma)
 ```

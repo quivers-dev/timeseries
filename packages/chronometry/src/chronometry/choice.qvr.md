@@ -21,13 +21,30 @@ The right side never exponentiates a positive number, so a confident but wrong p
 import observation as O
 import std.data as D
 import std.math as M
+import std.weights as weights
+
+object Trial : FinSet 1
+
+program chosen[Alternative : Nat](logits : Real[Fin Alternative], selected : Int) : Trial -> Trial
+    observe selected <- Categorical(logits=logits)
+    return selected
+
+export chosen
+
+define chosen_run[Alternative : Nat](logits : Real[Fin Alternative], selected : Int) : Int * LogWeight !{} =
+    handle score with weights.weigh in
+        chosen[Alternative](logits, selected)
+
+program binary_outcomes[Row : Nat](y : Bool[Fin Row], center : Real[Fin Row]) : Row -> Row
+    observe y : Row <- Bernoulli(logits=center)
+    return y
+
+export binary_outcomes
 
 export define bernoulli_logit[n : Nat](
     y : Bool[Fin n], center : Real[Fin n],
 ) : Real[Fin n] !{} =
-    let signed = select(y, 0.0 - center, center)
-    let positive = select(signed > 0.0, signed, 0.0)
-    return 0.0 - positive - log1p(exp(0.0 - abs(signed)))
+    return for i : Fin n. weight_value(log_prob(Bernoulli(logits=center[i]), y[i]))
 
 export define choice[k : Nat](logits : Real[Fin k], selected : Int) : D.Result[O.Problem, Real] !{} =
     if selected < 0 || selected >= length(logits) then
@@ -40,7 +57,8 @@ export define choice[k : Nat](logits : Real[Fin k], selected : Int) : D.Result[O
         else
             let total = logsumexp(logits)
             if total > -infinity then
-                return D.Ok(weight_value(log_prob(Categorical(logits=logits), selected)))
+                let run <- chosen_run[k](logits, selected)
+                return D.Ok(weight_value(run[1]))
             else
                 return D.Err(O.NoAlternatives)
 ```
@@ -86,14 +104,20 @@ test "positions are checked before logits, and excluded alternatives carry no ma
 
 ## The declared families and the stable closed forms
 
-```qvr
-define binary_agrees(first : Real, second : Real) : Bool !{} =
-    let closed <- bernoulli_logit[2]([true, false], [first, second])
-    let positive = weight_value(log_prob(Bernoulli(logits=first), true))
-    let negative = weight_value(log_prob(Bernoulli(logits=second), false))
-    return abs(closed[0] - positive) <= 1e-12 * (1.0 + abs(positive)) && abs(closed[1] - negative) <= 1e-12 * (1.0 + abs(negative))
+`choice` is the weight of the program `chosen`, which observes the selected position under the declared `Categorical` family with the trial's logits, and `bernoulli_logit` scores each outcome with the declared `Bernoulli` family. `binary_outcomes` is the plate that observes every outcome of an array at once. The first property below checks that each score of `bernoulli_logit` equals the stable form $-\max(m, 0) - \log(1 + e^{-|m|})$ of the opening section, computed independently, at logits up to $\pm 30$, and the second that a choice equals the softmax closed form $\eta_k - \operatorname{logsumexp}(\eta)$. The third checks that the weight of `binary_outcomes` is the sum of the scores, including logits of $\pm 800$, at which the left side of the stable form would overflow.
 
-property "the stable closed form is the log probability of the declared Bernoulli family" [numbers=float64] forall (first : Real in [-30, -1, 0, 6/5, 30], second : Real in [-30, 0, 1/2, 30]) =
+```qvr
+define stable(outcome : Bool, logit : Real) : Real !{} =
+    let signed = select(outcome, 0.0 - logit, logit)
+    return 0.0 - max(signed, 0.0) - log1p(exp(0.0 - abs(signed)))
+
+define binary_agrees(first : Real, second : Real) : Bool !{} =
+    let declared <- bernoulli_logit[2]([true, false], [first, second])
+    let positive <- stable(true, first)
+    let negative <- stable(false, second)
+    return abs(declared[0] - positive) <= 1e-12 * (1.0 + abs(positive)) && abs(declared[1] - negative) <= 1e-12 * (1.0 + abs(negative))
+
+property "the declared Bernoulli family has the stable closed form" [numbers=float64] forall (first : Real in [-30, -1, 0, 6/5, 30], second : Real in [-30, 0, 1/2, 30]) =
     expect binary_agrees(first, second)
 
 define categorical_agrees(first : Real, second : Real, selected : Int) : Bool !{} =
@@ -108,4 +132,18 @@ define categorical_agrees(first : Real, second : Real, selected : Int) : Bool !{
 
 property "a choice of the declared Categorical family has the softmax closed form" [numbers=float64] forall (first : Real in [-30, 0, 6/5, 30], second : Real in [-2, 1/2], selected : Int in [0, 1, 2]) =
     expect categorical_agrees(first, second, selected)
+
+define binary_run[Row : Nat](y : Bool[Fin Row], center : Real[Fin Row]) : Bool[Fin Row] * LogWeight !{} =
+    handle score with weights.weigh in
+        binary_outcomes[Row](y, center)
+
+define plate_sum() : Bool !{} =
+    let y = [true, false, false, true]
+    let center = [1.2, 800.0, -800.0, -3.0]
+    let scores <- bernoulli_logit[4](y, center)
+    let run <- binary_run[4](y, center)
+    return abs(weight_value(run[1]) - sum(scores)) <= 1e-12 * (1.0 + abs(sum(scores))) && scores[1] == -800.0
+
+test "the binary plate weighs the sum of the outcome scores" [numbers=float64] =
+    expect plate_sum()
 ```
