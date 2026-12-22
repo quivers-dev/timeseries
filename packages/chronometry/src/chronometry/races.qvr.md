@@ -17,6 +17,7 @@ Since the laws may differ in family, `score` takes them as a list of distributio
 
 ```qvr
 import chronometry as C
+import chronometry.events as E
 import observation as O
 import std.data as D
 import std.math as M
@@ -33,13 +34,9 @@ define score_clocks(laws : D.List[Sampleable[Real]], time : Real, winner : Int) 
     D.fold_left[Sampleable[Real], Race](add_clock, start, laws)
 where
     define add_clock(race : Race, law : Sampleable[Real]) : Race !{} =
-        if race.position == winner then
-            let density = log_prob(law, time)
-            return {position = race.position + 1, total = race.total + weight_value(density)}
-        else
-            let upper <- M.inf()
-            let survival = log_mass(Restrict(base=law, low=time, high=upper))
-            return {position = race.position + 1, total = race.total + weight_value(survival)}
+        let code = select(race.position == winner, 0, 1)
+        let run <- E.recorded_run(law, time, 0.0, code)
+        return {position = race.position + 1, total = race.total + weight_value(run[1])}
 
 export define score(
     laws : D.List[Sampleable[Real]], observation : Record,

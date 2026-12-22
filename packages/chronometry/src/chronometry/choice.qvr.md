@@ -40,7 +40,7 @@ export define choice[k : Nat](logits : Real[Fin k], selected : Int) : D.Result[O
         else
             let total = logsumexp(logits)
             if total > -infinity then
-                return D.Ok(logits[selected] - total)
+                return D.Ok(weight_value(log_prob(Categorical(logits=logits), selected)))
             else
                 return D.Err(O.NoAlternatives)
 ```
@@ -99,13 +99,13 @@ property "the stable closed form is the log probability of the declared Bernoull
 define categorical_agrees(first : Real, second : Real, selected : Int) : Bool !{} =
     let logits = [first, second, -1.0]
     let result <- choice[3](logits, selected)
-    let declared = weight_value(log_prob(Categorical(logits=logits), selected))
+    let declared = logits[selected] - logsumexp(logits)
     case result
         D.Ok(value) =>
             return abs(value - declared) <= 1e-12 * (1.0 + abs(declared))
         D.Err(_) =>
             return false
 
-property "a choice scores the log probability of the declared Categorical family" [numbers=float64] forall (first : Real in [-30, 0, 6/5, 30], second : Real in [-2, 1/2], selected : Int in [0, 1, 2]) =
+property "a choice of the declared Categorical family has the softmax closed form" [numbers=float64] forall (first : Real in [-30, 0, 6/5, 30], second : Real in [-2, 1/2], selected : Int in [0, 1, 2]) =
     expect categorical_agrees(first, second, selected)
 ```

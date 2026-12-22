@@ -29,9 +29,25 @@ import chronometry.laws as L
 import observation as O
 import std.data as D
 import std.math as M
+import std.weights as weights
 
-define interval(law : Sampleable[Real], low : Real, high : Real) : Real !{} =
-    return weight_value(log_mass(Restrict(base=law, low=low, high=high)))
+object Trial : FinSet 1
+
+# code is the censoring status of chronometry's status: 0 exact, 1 right,
+# -1 left and 2 interval, with upper read on interval records only.
+program recorded(law : Sampleable[Real], time : Real, upper : Real, code : Int) : Trial -> Trial
+    observe time <- law [cens=code, cens_upper=upper]
+    return time
+
+export recorded
+
+export define recorded_run(law : Sampleable[Real], time : Real, upper : Real, code : Int) : Real * LogWeight !{} =
+    handle score with weights.weigh in
+        recorded(law, time, upper, code)
+
+define censored_weight(law : Sampleable[Real], time : Real, upper : Real, code : Int) : Real !{} =
+    let run <- recorded_run(law, time, upper, code)
+    return weight_value(run[1])
 
 export define score(module L : C.LatencyLaw, p : L.Params, duration : C.Duration) : D.Result[O.Problem, Real] !{} =
     let valid <- L.valid(p)
@@ -44,20 +60,21 @@ export define score(module L : C.LatencyLaw, p : L.Params, duration : C.Duration
             C.Time(time) =>
                 let admissible <- C.positive(time)
                 if admissible then
-                    return D.Ok(weight_value(log_prob(law, time)))
+                    let exact <- censored_weight(law, time, 0.0, 0)
+                    return D.Ok(exact)
                 else
                     return D.Err(O.InvalidObservation)
             C.AtLeast(time) =>
                 let admissible <- C.positive(time)
                 if admissible then
-                    let mass <- interval(law, time, infinity)
+                    let mass <- censored_weight(law, time, 0.0, 1)
                     return D.Ok(mass)
                 else
                     return D.Err(O.InvalidObservation)
             C.AtMost(time) =>
                 let admissible <- C.positive(time)
                 if admissible then
-                    let mass <- interval(law, -infinity, time)
+                    let mass <- censored_weight(law, time, 0.0, -1)
                     return D.Ok(mass)
                 else
                     return D.Err(O.InvalidObservation)
@@ -65,7 +82,7 @@ export define score(module L : C.LatencyLaw, p : L.Params, duration : C.Duration
                 let positive_low <- C.positive(low)
                 let positive_high <- C.positive(high)
                 if positive_low && positive_high && high > low then
-                    let mass <- interval(law, low, high)
+                    let mass <- censored_weight(law, low, high, 2)
                     return D.Ok(mass)
                 else
                     return D.Err(O.InvalidObservation)
@@ -102,4 +119,49 @@ define score_example() : Bool !{} =
 
 test "censoring uses tail probabilities and exact times use measure densities" [numbers=float64] =
     expect score_example()
+```
+
+## The censored observation and the distribution function
+
+```qvr
+define tails(time : Real, log_mean : Real, log_sd : Real) : Bool !{} =
+    let z = (log(time) - log_mean) / log_sd
+    let below = 0.5 * erfc(0.0 - z / sqrt(2.0))
+    let above = 0.5 * erfc(z / sqrt(2.0))
+    let left <- lognormal(C.AtMost(time), log_mean, log_sd)
+    let right <- lognormal(C.AtLeast(time), log_mean, log_sd)
+    let inside <- lognormal(C.Between(time, 2.0 * time), log_mean, log_sd)
+    let z_high = (log(2.0 * time) - log_mean) / log_sd
+    let upper_tail_gap = above - 0.5 * erfc(z_high / sqrt(2.0))
+    let lower_tail_gap = 0.5 * erfc(0.0 - z_high / sqrt(2.0)) - below
+    let between = select(z > 0.0, upper_tail_gap, lower_tail_gap)
+    case (left, right, inside)
+        (D.Ok(a), D.Ok(b), D.Ok(c)) =>
+            return abs(a - log(below)) <= 1e-10 * (1.0 + abs(log(below))) && abs(b - log(above)) <= 1e-10 * (1.0 + abs(log(above))) && abs(c - log(between)) <= 1e-10 * (1.0 + abs(log(between)))
+        _ =>
+            return false
+
+property "left, right and interval records score the normal distribution function of the log time" [numbers=float64] forall (time : Real in [1/4, 1, 2, 7], log_mean : Real in [-1, 0, 3/2], log_sd : Real in [1/2, 1, 2]) =
+    expect tails(time, log_mean, log_sd)
+
+instance random : Random
+
+define density_gap(time : Real, log_mean : Real, log_sd : Real) : Real !{} =
+    let scored <- lognormal(C.Time(time), log_mean, log_sd)
+    let z = (log(time) - log_mean) / log_sd
+    let expected = -0.9189385332046727 - log(log_sd) - 0.5 * z * z - log(time)
+    case scored
+        D.Ok(value) =>
+            return select(time > 0.0, abs(value - expected) / (1.0 + abs(expected)), 1.0)
+        D.Err(_) =>
+            return 1.0
+
+program drawn_latency(log_mean : Real, log_sd : Real) : Trial -> Trial
+    let law = LogNormal(loc=log_mean, scale=log_sd)
+    let time <- sample law
+    let gap <- density_gap(time, log_mean, log_sd)
+    return gap
+
+test "a drawn latency is positive and scores its log-normal density" [numbers=float64, seed=5] =
+    expect drawn_latency(0.5, 0.75) == 0.0 within 1e-10
 ```
