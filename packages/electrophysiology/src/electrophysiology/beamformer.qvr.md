@@ -24,22 +24,34 @@ The two filters are one construction over two fields of scalars: they differ onl
 ```qvr
 export signature Scalars
     family Scalar : Type
-    define unit_gain[C : Nat](lead : Scalar[Fin C], covariance : Scalar[Fin C, Fin C]) : Scalar[Fin C] !{}
+    define linear_solve[C : Nat](covariance : Scalar[Fin C, Fin C], lead : Scalar[Fin C]) : Scalar[Fin C] !{}
+    define gain[C : Nat](lead : Scalar[Fin C], weighted : Scalar[Fin C]) : Scalar !{}
+    define scale[C : Nat](weighted : Scalar[Fin C], g : Scalar) : Scalar[Fin C] !{}
 
 export module RealScalars : Scalars
     export family Scalar : Type = Real
-    export define unit_gain[C : Nat](lead : Real[Fin C], covariance : Real[Fin C, Fin C]) : Real[Fin C] !{} =
-        let weighted = solve(covariance, lead)
-        return weighted / sum(lead * weighted)
+    export define linear_solve[C : Nat](covariance : Real[Fin C, Fin C], lead : Real[Fin C]) : Real[Fin C] !{} =
+        return solve(covariance, lead)
+    export define gain[C : Nat](lead : Real[Fin C], weighted : Real[Fin C]) : Real !{} =
+        return sum(lead * weighted)
+    export define scale[C : Nat](weighted : Real[Fin C], g : Real) : Real[Fin C] !{} =
+        return weighted / g
 
+# The gain of a complex filter conjugates the lead field.
 export module ComplexScalars : Scalars
     export family Scalar : Type = Complex
-    export define unit_gain[C : Nat](lead : Complex[Fin C], covariance : Complex[Fin C, Fin C]) : Complex[Fin C] !{} =
-        let weighted = solve(covariance, lead)
-        return weighted / sum(conj(lead) * weighted)
+    export define linear_solve[C : Nat](covariance : Complex[Fin C, Fin C], lead : Complex[Fin C]) : Complex[Fin C] !{} =
+        return solve(covariance, lead)
+    export define gain[C : Nat](lead : Complex[Fin C], weighted : Complex[Fin C]) : Complex !{} =
+        return sum(conj(lead) * weighted)
+    export define scale[C : Nat](weighted : Complex[Fin C], g : Complex) : Complex[Fin C] !{} =
+        return weighted / g
 
+# The unit-gain filter: one solve against the covariance, divided by its gain.
 export define beam[C : Nat](module F : Scalars, lead : F.Scalar[Fin C], covariance : F.Scalar[Fin C, Fin C]) : F.Scalar[Fin C] !{} =
-    F.unit_gain[C](lead, covariance)
+    let weighted <- F.linear_solve[C](covariance, lead)
+    let g <- F.gain[C](lead, weighted)
+    F.scale[C](weighted, g)
 
 export define lcmv[Channel : Nat](
     lead : Real[Fin Channel], covariance : Real[Fin Channel, Fin Channel],
