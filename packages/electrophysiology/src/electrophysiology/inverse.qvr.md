@@ -26,7 +26,7 @@ When $Q$ is a multiple of the identity, the penalty is a multiple of the squared
 Neither function checks that $V$ is invertible either. A singular $V$ can arise when a reference or a projection has made $R$ singular, and the linear solve then fails. In that case, reduce the channels to the retained coordinates with [`preprocess`](preprocess.qvr.md) before estimating.
 
 ```qvr
-import observation as O
+import std.weights as weights
 
 export define posterior_mean[Source : Nat, Channel : Nat](
     field : Real[Fin Source, Fin Channel], source_prior : Real[Fin Source, Fin Source],
@@ -107,8 +107,8 @@ program source_joint[Source : Nat, Channel : Nat](sources : Real[Fin Source], ob
 
 export source_joint
 
-define joint_run[Source : Nat, Channel : Nat](sources : Real[Fin Source], observed : Real[Fin Channel], field : Real[Fin Source, Fin Channel], source_prior : Real[Fin Source, Fin Source], noise : Real[Fin Channel, Fin Channel]) : Real[Fin Source] * Real !{} =
-    handle score with O.weigh[Real[Fin Source]](0.0) in
+define joint_run[Source : Nat, Channel : Nat](sources : Real[Fin Source], observed : Real[Fin Channel], field : Real[Fin Source, Fin Channel], source_prior : Real[Fin Source, Fin Source], noise : Real[Fin Channel, Fin Channel]) : Real[Fin Source] * LogWeight !{} =
+    handle score with weights.weigh in
         source_joint[Source, Channel](sources, observed, field, source_prior, noise)
 
 define evidence_through(sources : Real[Fin 2], observed : Real[Fin 2], field : Real[Fin 2, Fin 2], prior : Real[Fin 2, Fin 2], noise : Real[Fin 2, Fin 2]) : Real !{} =
@@ -116,7 +116,7 @@ define evidence_through(sources : Real[Fin 2], observed : Real[Fin 2], field : R
     let covariance <- posterior_covariance[2, 2](field, prior, noise)
     let symmetric = 0.5 * (covariance + transpose(covariance))
     let joint <- joint_run[2, 2](sources, observed, field, prior, noise)
-    return joint[1] - weight_value(log_prob(MultivariateNormal(loc=mean, covariance_matrix=symmetric), sources))
+    return weight_value(joint[1]) - weight_value(log_prob(MultivariateNormal(loc=mean, covariance_matrix=symmetric), sources))
 
 define bayes_rule(a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 2], field : Real[Fin 2, Fin 2], observed : Real[Fin 2], first : Real[Fin 2], second : Real[Fin 2]) : Bool !{} =
     let identity = [[1.0, 0.0], [0.0, 1.0]]

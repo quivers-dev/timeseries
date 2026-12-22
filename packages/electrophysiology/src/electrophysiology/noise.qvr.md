@@ -21,6 +21,18 @@ Another orthonormal basis for the same directions gives the same density, since 
 import std.data as D
 import std.math as Math
 import electrophysiology.preprocess as P
+import std.weights as weights
+
+program coordinate_law[Time : Nat, Rank : Nat](coordinates : Real[Fin Time, Fin Rank], scale : Real) : Time -> Time
+    let spread = scale
+    observe coordinates : Time <- Normal(loc=0.0, scale=spread) [over=Rank]
+    return coordinates
+
+export coordinate_law
+
+define coordinate_run[Time : Nat, Rank : Nat](coordinates : Real[Fin Time, Fin Rank], scale : Real) : Real[Fin Time, Fin Rank] * LogWeight !{} =
+    handle score with weights.weigh in
+        coordinate_law[Time, Rank](coordinates, scale)
 
 export define coordinates[Time : Nat, Channel : Nat, Rank : Nat](
     values : Real[Fin Time, Fin Channel],
@@ -39,9 +51,8 @@ export define referenced_gaussian[Time : Nat, Channel : Nat, Rank : Nat](
     let bounded <- Math.finite(scale)
     if scale > 0.0 && bounded && deviation <= 1e-9 then
         let residual <- coordinates[Time, Channel, Rank](observed - predicted, basis)
-        let standardized = residual / scale
-        let per_time = sum(0.0 - 0.5 * standardized * standardized - log(scale) - 0.9189385332046727)
-        return D.Ok(sum(per_time))
+        let run <- coordinate_run[Time, Rank](residual, scale)
+        return D.Ok(weight_value(run[1]))
     else
         return D.Err(P.InvalidParameters)
 ```
