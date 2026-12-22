@@ -26,6 +26,7 @@ import observation as O
 import observation.series as S
 import std.data as D
 import std.math as Math
+import std.weights as weights
 
 export define linear[n : Nat, k : Nat](
     design : Real[Fin n, Fin k], coefficients : Real[Fin k],
@@ -170,4 +171,38 @@ define student_mask() : Bool !{} =
 
 test "Student regression retains its likelihood for a fixed observation mask" [numbers=float64] =
     expect student_mask()
+```
+
+## The regression as a program
+
+With independent Gaussian noise of standard deviation $\sigma$, the model behind `Series(S.Iid)` is the plate $y_t \sim \mathcal{N}(\mu_t, \sigma^2)$ over the recorded volumes, with $\mu = X\beta$. `regression` states it as a program that observes the response with weight one at a recorded volume and zero elsewhere. The property below checks that its weight is the score that `Series(S.Iid)` returns for the mean `linear` gives.
+
+```qvr
+program regression[Row : Nat, Effect : Nat](response : Real[Fin Row], design : Real[Fin Row, Fin Effect], coefficients : Real[Fin Effect], sd : Real, weight : Real[Fin Row]) : Row -> Row
+    let mean = matmul(design, coefficients)
+    observe response : Row <- Normal(loc=mean, scale=sd) [weights=weight]
+    return response
+
+export regression
+
+define regression_run[Row : Nat, Effect : Nat](response : Real[Fin Row], design : Real[Fin Row, Fin Effect], coefficients : Real[Fin Effect], sd : Real, weight : Real[Fin Row]) : Real[Fin Row] * LogWeight !{} =
+    handle score with weights.weigh in
+        regression[Row, Effect](response, design, coefficients, sd, weight)
+
+module IndependentRegression = Series(S.Iid)
+
+define regression_agrees(response : Real[Fin 4], design : Real[Fin 4, Fin 2], coefficients : Real[Fin 2], observed : Bool[Fin 4], sd : Real) : Bool !{} =
+    let first = [true, false, false, false]
+    let mean <- linear[4, 2](design, coefficients)
+    let series <- IndependentRegression.log_density[4](sd, response, mean, observed, first)
+    let run <- regression_run[4, 2](response, design, coefficients, sd, select(observed, 1.0, 0.0))
+    let program_score = weight_value(run[1])
+    case series
+        D.Ok(value) =>
+            return abs(value - program_score) <= 1e-10 * (1.0 + abs(value))
+        D.Err(_) =>
+            return false
+
+property "the regression program has the independent series score" [numbers=float64, cases=30, seed=53] forall (response : Real[Fin 4], design : Real[Fin 4, Fin 2], coefficients : Real[Fin 2], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, false]], sd : Real in [1/2, 1, 3]) =
+    expect regression_agrees(response, design, coefficients, observed, sd)
 ```

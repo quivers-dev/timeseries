@@ -21,6 +21,7 @@ If a [separate response](design.qvr.md#orthogonalization-single-trials-and-inter
 import convolution.transfer as T
 import std.data as D
 import std.math as Math
+import std.weights as weights
 
 export define sem_covariance[Region : Nat](
     edges : Real[Fin Region, Fin Region], innovations : Real[Fin Region, Fin Region],
@@ -116,6 +117,43 @@ define phase_example() : Bool !{} =
 
 test "a quarter-cycle difference in vascular gain appears as a phase of minus pi over two between two regions with identical neural input" [numbers=float64] =
     expect phase_example()
+```
+
+## Structural equations as a program
+
+`structural_law` observes the regional activity $y$ under $\mathcal{N}\big(0, (I - B)^{-1}\Psi(I - B)^{-\mathsf T}\big)$, the law that `sem_covariance` describes. Because $y = (I - B)^{-1}\epsilon$, the density of $y$ is also the density of the innovations $\epsilon = (I - B)y$ under $\mathcal{N}(0, \Psi)$ times $|\det(I - B)|$. The property below checks that the weight of the program equals this structural density for drawn $y$, $B$ and $\Psi$, with $B$ scaled so that $I - B$ is invertible and $\Psi = AA^{\mathsf T} + I$.
+
+```qvr
+object Scan : FinSet 1
+
+program structural_law[Region : Nat](signal : Real[Fin Region], edges : Real[Fin Region, Fin Region], innovations : Real[Fin Region, Fin Region]) : Scan -> Scan
+    let identity = diag(0.0 * signal + 1.0)
+    let directed = inverse(identity - edges)
+    let covariance = matmul(matmul(directed, innovations), transpose(directed))
+    let origin = 0.0 * signal
+    observe signal <- MultivariateNormal(loc=origin, covariance_matrix=covariance)
+    return signal
+
+export structural_law
+
+define structural_run[Region : Nat](signal : Real[Fin Region], edges : Real[Fin Region, Fin Region], innovations : Real[Fin Region, Fin Region]) : Real[Fin Region] * LogWeight !{} =
+    handle score with weights.weigh in
+        structural_law[Region](signal, edges, innovations)
+
+define structural_density(signal : Real[Fin 3], raw : Real[Fin 3, Fin 3], a : Real[Fin 3, Fin 3]) : Bool !{} =
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let edges = 0.2 * tanh(raw)
+    let innovations = matmul(a, transpose(a)) + identity
+    let covariance <- sem_covariance[3](edges, innovations)
+    let run <- structural_run[3](signal, edges, innovations)
+    let reduced = weight_value(run[1])
+    let shocks = matmul(identity - edges, signal)
+    let structural = weight_value(log_prob(MultivariateNormal(loc=[0.0, 0.0, 0.0], covariance_matrix=innovations), shocks)) + log(abs(det(identity - edges)))
+    let solved = 0.0 - 1.5 * log(2.0 * 3.141592653589793) - 0.5 * (log(det(covariance)) + sum(signal * solve(covariance, signal)))
+    return abs(reduced - structural) <= 1e-9 * (1.0 + abs(structural)) && abs(reduced - solved) <= 1e-9 * (1.0 + abs(solved))
+
+property "the structural program has the density of its innovations" [numbers=float64, cases=30, seed=59, size=3] forall (signal : Real[Fin 3], raw : Real[Fin 3, Fin 3], a : Real[Fin 3, Fin 3]) =
+    expect structural_density(signal, raw, a)
 ```
 
 ## References
