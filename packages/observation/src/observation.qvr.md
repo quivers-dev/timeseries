@@ -173,6 +173,12 @@ property "a common shift of the log weights leaves the mixture unchanged" [numbe
 
 ## The marginalized program and its closed form
 
+`mixture` is the weight of `mixture_law`, which marginalizes the alternative under the categorical law of its weights and scores the chosen log likelihood. Summing out the alternative gives the closed form
+
+$$\log \sum_a \frac{e^{w_a}}{\sum_b e^{w_b}}\, e^{\ell_a} = \operatorname{logsumexp}(w + \ell) - \operatorname{logsumexp}(w),$$
+
+which the property below computes independently of the program and compares with `mixture` to within $10^{-12}$ relative to its size. The cases take log weights between $-3$ and $2$ and log likelihoods between $-40$ and $0$.
+
 ```qvr
 define closed_form(log_weight : Real[Fin 3], log_likelihood : Real[Fin 3]) : Bool !{} =
     let result <- mixture[3](log_weight, log_likelihood)
