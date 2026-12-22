@@ -112,20 +112,25 @@ export module HomogeneousSphere : Conductor
     export define potential(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], electrode : Real[Fin 3]) : Real !{} =
         sphere_dipole(origin - params.center, moment, electrode - params.center, params.radius, params.conductivity)
 
-export module LeadField(Medium : Conductor)
-    define sensor_row[Sensor : Nat](
-        medium : Medium.Params, origin : Real[Fin 3], moment : Real[Fin 3], electrodes : Real[Fin Sensor, Fin 3],
-    ) : Real[Fin Sensor] !{} =
-        let row <- traverse(electrodes, position -> Medium.potential(medium, origin, moment, position))
+export module Electrodes(Medium : Conductor) : F.SensorArray
+    export family Params : Type = Medium.Params
+    export family Sensors[Count : Nat, Point : Nat] : Type = Real[Fin Count, Fin 3]
+
+    export define respond[Count : Nat, Point : Nat](
+        params : Params, origin : Real[Fin 3], moment : Real[Fin 3], sensors : Sensors[Count, Point],
+    ) : Real[Fin Count] !{} =
+        let row <- traverse(sensors, position -> Medium.potential(params, origin, moment, position))
         return row
+
+export module LeadField(Medium : Conductor)
+    module Array = Electrodes(Medium)
+    module Shared = F.LeadField(Array)
 
     export define values[Source : Nat, Sensor : Nat](
         medium : Medium.Params, origins : Real[Fin Source, Fin 3], moments : Real[Fin Source, Fin 3],
         electrodes : Real[Fin Sensor, Fin 3],
     ) : Real[Fin Source, Fin Sensor] !{} =
-        let indices = for i : Fin Source. int(i)
-        let field <- traverse(indices, i -> sensor_row(medium, origins[i], moments[i], electrodes))
-        return field
+        Shared.values[Source, Sensor, 1](medium, origins, moments, electrodes)
 ```
 
 All positions and moments must be expressed in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames.
@@ -166,25 +171,21 @@ test "a tangential dipole gets the boundary correction perpendicular to its posi
 
 ## Linearity of the lead field
 
-A lead field is linear in the dipole moment, since the potential of a current dipole is a linear function of its moment for a fixed source position and conductor. The property below checks this law for both conductors through the functor, on generated moments and coefficients: the field of $a m_1 + b m_2$ is $a$ times the field of $m_1$ plus $b$ times the field of $m_2$.
+A lead field is linear in the dipole moment, since the potential of a current dipole is a linear function of its moment for a fixed source position and conductor. The property below checks this law for both conductors through `superposition_gap`, written once against `SensorArray`, on generated moments and coefficients: the field of $a m_1 + b m_2$ is $a$ times the field of $m_1$ plus $b$ times the field of $m_2$.
 
 ```qvr
-module UnboundedField = LeadField(InfiniteMedium)
+module SphereElectrodes = Electrodes(HomogeneousSphere)
+module UnboundedElectrodes = Electrodes(InfiniteMedium)
 
 define linear_in_moment(first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) : Bool !{} =
-    let origins = [[0.1, 0.2, 0.3]]
+    let origin = [0.1, 0.2, 0.3]
     let electrodes = [[1.0, 0.0, 2.0], [0.0, -2.0, 1.0], [0.5, 1.5, -2.0]]
     let sphere : HomogeneousSphere.Params = {center = [0.0, 0.0, 0.0], radius = 3.0, conductivity = 0.33}
     let unbounded : InfiniteMedium.Params = {conductivity = 0.33}
-    let combined = a * first + b * second
-    let s1 <- SphericalField.values[1, 3](sphere, origins, [first], electrodes)
-    let s2 <- SphericalField.values[1, 3](sphere, origins, [second], electrodes)
-    let s3 <- SphericalField.values[1, 3](sphere, origins, [combined], electrodes)
-    let u1 <- UnboundedField.values[1, 3](unbounded, origins, [first], electrodes)
-    let u2 <- UnboundedField.values[1, 3](unbounded, origins, [second], electrodes)
-    let u3 <- UnboundedField.values[1, 3](unbounded, origins, [combined], electrodes)
+    let spherical <- F.superposition_gap[3, 1](SphereElectrodes, sphere, origin, first, second, a, b, electrodes)
+    let infinite <- F.superposition_gap[3, 1](UnboundedElectrodes, unbounded, origin, first, second, a, b, electrodes)
     let size = (1.0 + abs(a) + abs(b)) * (1.0 + sum(abs(first)) + sum(abs(second)))
-    return sum(sum(abs(s3 - a * s1 - b * s2))) <= 1e-10 * size && sum(sum(abs(u3 - a * u1 - b * u2))) <= 1e-10 * size
+    return spherical <= 1e-10 * size && infinite <= 1e-10 * size
 
 property "the lead field of a combination of moments is the combination of their lead fields" [numbers=float64, cases=40, seed=61] forall (first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) =
     expect linear_in_moment(first, second, a, b)
