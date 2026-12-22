@@ -16,6 +16,8 @@ With both functions available in closed form, the prediction can be evaluated at
 A `ResponseBasis` provides the two functions for one or more components at once, so that a response can be modeled as a weighted sum of the components. An implementation gives the set `Component`, a parameter type with a validity predicate, and `values` and `integrals`, each of which returns one number per component at a lag. The signature fixes these types and nothing more: that `integrals` is the integral of `values` is a property of each implementation, which the tests below and in the [SPM12 example](examples/spm_response.qvr.md) check at particular lags.
 
 ```qvr
+import convolution as Cv
+import std.data as D
 import convolution.linear as L
 import std.math as Math
 import fmri.vascular as Vascular
@@ -255,6 +257,43 @@ define both_bases(lag : Real, onset : Real) : Bool !{} =
 
 property "each gamma basis is causal and integrates to its values" [numbers=float64] forall (lag : Real in [1/2, 3, 6, 15, 30], onset : Real in [0, 1/2, 2]) =
     expect both_bases(lag, onset)
+```
+
+## The canonical response as a convolution kernel
+
+The double-gamma response is also a single kernel in the sense of [`convolution`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution.qvr.md): its parameters have a validity condition, it has a value and an integral at each lag, and it vanishes before its onset. `Canonical` is that instance of `KernelFamily`, so `Cv.single(Canonical, p)` is a basis that every consumer of a convolution basis accepts. The property checks that `Cv.basis` accepts it at five checkpoints past the onset, which tests the anchoring of the integral at the onset, the vanishing of the response before it, and the antiderivative law with a tolerance of $10^{-6}$.
+
+```qvr
+export module Canonical : Cv.KernelFamily
+    export family Parameters : Type = GammaDifference.Parameters
+    export define valid(p : Parameters) : Bool !{} =
+        GammaDifference.valid(p)
+    export define value(p : Parameters, lag : Real) : Real !{} =
+        double_gamma(p, lag)
+    export define integral(p : Parameters, lag : Real) : Real !{} =
+        double_gamma_integral(p, lag)
+    export define low(p : Parameters) : Real !{} =
+        return p.onset
+    export define high(p : Parameters) : Real !{} =
+        Math.inf()
+
+define canonical_kernel(onset : Real, ratio : Real) : Bool !{} =
+    let p : GammaDifference.Parameters = {peak_delay = 6.0, undershoot_delay = 16.0, peak_dispersion = 1.0, undershoot_dispersion = 1.0, ratio = ratio, onset = onset}
+    let made <- Cv.single(Canonical, p)
+    case made
+        D.Ok(b) =>
+            let checkpoints = [onset + 0.75, onset + 3.0, onset + 5.5, onset + 11.0, onset + 24.0]
+            let checked <- Cv.basis[1, 5](b.values, b.integrals, b.low, b.high, checkpoints, 1e-6)
+            case checked
+                D.Ok(_) =>
+                    return b.low == onset
+                D.Err(_) =>
+                    return false
+        D.Err(_) =>
+            return false
+
+property "the canonical response is a convolution kernel that the basis check accepts" [numbers=float64] forall (onset : Real in [0, 1/2, 2], ratio : Real in [3, 6]) =
+    expect canonical_kernel(onset, ratio)
 ```
 
 ## References
