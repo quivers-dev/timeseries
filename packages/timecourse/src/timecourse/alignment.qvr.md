@@ -218,6 +218,8 @@ test "allocation refuses an anchor whose time or share is not finite" [numbers=f
 
 ## Laws
 
+The property below checks the conservation of mass, the bound in (4), at every combination of the listed values and shares. One mark is placed through three anchors whose shares are `first`, `second` and the remainder $1 - \text{first} - \text{second}$, so that the shares sum to one by construction, and the amplitudes of the three impulses, summed with `total_mass`, must equal the value of the mark to within $10^{-9}$ relative to it. The cases include a zero share, which places an impulse of amplitude zero, and values of both signs and of different magnitudes.
+
 ```qvr
 define total_mass(entries : D.List[T.Timed[T.Mark[Real, Evidence]](T.Point)]) : Real !{} =
     D.fold_left[T.Timed[T.Mark[Real, Evidence]](T.Point), Real](add_mass, 0.0, entries)
