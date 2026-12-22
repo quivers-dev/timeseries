@@ -141,8 +141,25 @@ define both_metrics(a : Real[Fin 3], b : Real[Fin 3], c : Real[Fin 3], root : Re
     let covariance = matmul(root, transpose(root)) + [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
     let plain <- inner_laws[3](Euclidean, unit, a, b, c)
     let whitened <- inner_laws[3](Whitened, covariance, a, b, c)
-    return plain && whitened
+    let pinned <- whitening_agrees(a, b, covariance)
+    return plain && whitened && pinned
 
-property "each channel metric is a symmetric bilinear form with nonnegative squared distances" [numbers=float64, cases=40, seed=43, size=3] forall (a : Real[Fin 3], b : Real[Fin 3], c : Real[Fin 3], root : Real[Fin 3, Fin 3]) =
+# The law that pins the whitened metric to the inverse covariance: with
+# C = L L^T, the whitened inner product of a and b is the Euclidean inner
+# product of L^-1 a and L^-1 b, and at the identity the two metrics agree.
+define whitening_agrees(a : Real[Fin 3], b : Real[Fin 3], covariance : Real[Fin 3, Fin 3]) : Bool !{} =
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let lower = cholesky(covariance)
+    let unwhiten = triangular_solve(lower, identity, lower=true)
+    let white_a = matmul(unwhiten, a)
+    let white_b = matmul(unwhiten, b)
+    let whitened <- Whitened.inner[3](covariance, a, b)
+    let euclidean <- Euclidean.inner[3](unit, white_a, white_b)
+    let at_identity <- Whitened.inner[3](identity, a, b)
+    let plain <- Euclidean.inner[3](unit, a, b)
+    let size = 1.0 + sum(abs(a)) * sum(abs(b))
+    return abs(whitened - euclidean) <= 1e-10 * size && abs(at_identity - plain) <= 1e-10 * size
+
+property "each channel metric is a symmetric bilinear form with nonnegative squared distances, and the whitened one whitens" [numbers=float64, cases=40, seed=43, size=3] forall (a : Real[Fin 3], b : Real[Fin 3], c : Real[Fin 3], root : Real[Fin 3, Fin 3]) =
     expect both_metrics(a, b, c, root)
 ```
