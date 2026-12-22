@@ -32,8 +32,25 @@ export family Problem : Type deriving (Eq)
     constructor InvalidObservation : Problem
     constructor NoAlternatives : Problem
 
+export handler weigh[A : Type] for Score : A -> A * Real with (total : Real) [coverage=total, forwards=none, implementation=authored]
+    return x =>
+        return (x, total)
+    add(w : LogWeight) resumes 1 =>
+        resume() with (total + weight_value(w))
+
 # Entry a of each vector describes alternative a: its log weight, and the log
 # likelihood of the complete response under it.
+program mixture_law[Alternative : Nat](log_weight : Real[Fin Alternative], log_likelihood : Real[Fin Alternative]) : Unit -> Unit
+    marginalize alternative <- Categorical(logits=log_weight)
+        score evidence = log_likelihood[alternative]
+    return log_weight
+
+export mixture_law
+
+define mixture_run[m : Nat](log_weight : Real[Fin m], log_likelihood : Real[Fin m]) : Real[Fin m] * Real !{} =
+    handle score with weigh[Real[Fin m]](0.0) in
+        mixture_law[m](log_weight, log_likelihood)
+
 export define mixture[m : Nat](
     log_weight : Real[Fin m], log_likelihood : Real[Fin m],
 ) : D.Result[Problem, Real] !{} =
@@ -155,6 +172,23 @@ define shifted(shift : Real) : Real !{} =
 
 property "a common shift of the log weights leaves the mixture unchanged" [numbers=float64] forall (shift : Real in [-700, -3, 0, 1/2, 700]) =
     expect shifted(shift) < 1e-12
+```
+
+
+## The marginalized program and its closed form
+
+```qvr
+define closed_form(log_weight : Real[Fin 3], log_likelihood : Real[Fin 3]) : Bool !{} =
+    let result <- mixture[3](log_weight, log_likelihood)
+    let run <- mixture_run[3](log_weight, log_likelihood)
+    case result
+        D.Ok(value) =>
+            return abs(run[1] - value) <= 1e-12 * (1.0 + abs(value))
+        D.Err(_) =>
+            return false
+
+property "the marginalized program has the log-sum-exp mixture as its weight" [numbers=float64] forall (w0 : Real in [-3, 0, 1/2], w1 : Real in [0, 2], l0 : Real in [-40, -1, 0], l1 : Real in [-2, -1/4]) =
+    expect closed_form([w0, w1, -1.0], [l0, l1, -3.0])
 ```
 
 ## Package references
