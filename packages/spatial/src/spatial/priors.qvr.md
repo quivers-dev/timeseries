@@ -34,6 +34,7 @@ In the code below, $\tau$ is `scale` and $\rho$ is `correlation`. `icar_precisio
 ```qvr
 import std.data as D
 import std.math as Math
+import observation as O
 import spatial.support as S
 
 export define graph_laplacian[n : Nat, m : Nat](edges : S.Edges[m]) : D.Result[S.Problem, Real[Fin n, Fin n]] !{} =
@@ -242,6 +243,112 @@ define incidence_form(first : Int[Fin 4], second : Int[Fin 4], weight : Real[Fin
 
 property "degrees minus adjacency equal the weighted incidence form" [numbers=float64, cases=60, seed=31] forall (first : Int[Fin 4] in [[0, 1, 2, 0], [0, 0, 3, 1], [3, 2, 1, 1]], second : Int[Fin 4] in [[1, 2, 3, 3], [1, 1, 2, 2], [0, 1, 0, 3]], weight : Real[Fin 4]) =
     expect incidence_form(first, second, weight)
+```
+
+
+## The family of field priors
+
+The three constructions are instances of one family: each takes the edges of a support and its own parameters to a precision on the locations. The signature `FieldPrior` states that family, with parameters indexed by the number of locations, since the masses of the SPDE prior have one entry per location. `field_log_density` is written once against the signature. It runs `field_law`, the program that observes a field under the Gaussian law with the prior's precision, and so it needs a positive definite precision: the proper and SPDE priors give one, while the intrinsic prior's precision is singular.
+
+```qvr
+object Map : FinSet 1
+
+export signature FieldPrior
+    family Params[Location : Nat] : Type
+    define precision[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{}
+
+export module Intrinsic : FieldPrior
+    export family Params[Location : Nat] : Type = {scale : Real}
+    export define precision[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{} =
+        icar_precision[Location, Edge](edges, p.scale)
+
+export module ProperCar : FieldPrior
+    export family Params[Location : Nat] : Type = {scale : Real, correlation : Real}
+    export define precision[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{} =
+        proper_car_precision[Location, Edge](edges, p.scale, p.correlation)
+
+export module Spde : FieldPrior
+    export family Params[Location : Nat] : Type = {mass : Real[Fin Location], kappa : Real, scale : Real}
+    export define precision[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{} =
+        spde_precision[Location, Edge](edges, p.mass, p.kappa, p.scale)
+
+program field_law[Location : Nat](field : Real[Fin Location], precision : Real[Fin Location, Fin Location]) : Map -> Map
+    let origin = 0.0 * field
+    observe field <- MultivariateNormal(loc=origin, precision_matrix=precision)
+    return field
+
+export field_law
+
+define field_run[Location : Nat](field : Real[Fin Location], precision : Real[Fin Location, Fin Location]) : Real[Fin Location] * Real !{} =
+    handle score with O.weigh[Real[Fin Location]](0.0) in
+        field_law[Location](field, precision)
+
+export define field_log_density[Location : Nat, Edge : Nat](module P : FieldPrior, edges : S.Edges[Edge], p : P.Params[Location], field : Real[Fin Location]) : D.Result[S.Problem, Real] !{} =
+    let built <- P.precision[Location, Edge](edges, p)
+    case built
+        D.Ok(precision) =>
+            let run <- field_run[Location](field, precision)
+            return D.Ok(run[1])
+        D.Err(problem) =>
+            return D.Err(problem)
+```
+
+The properties below check the laws that the prose above states for each instance, each against a value derived without the precision's Gaussian density. The intrinsic quadratic form is unchanged by a common shift of a connected field. Under the proper prior, changing one value changes the log density by the change in its normal full conditional. Under the SPDE prior, the components of $(\kappa^2 C + L)x$ are independent normals with variances $C_{ii}/\tau^2$, so the field's log density is theirs plus $\log\lvert\det(\kappa^2 C + L)\rvert$.
+
+```qvr
+define intrinsic_level(field : Real[Fin 3], shift : Real, scale : Real) : Bool !{} =
+    let path : S.Edges[2] = {first = [0, 1], second = [1, 2], weight = [1.0, 2.0]}
+    let built <- Intrinsic.precision[3, 2](path, {scale = scale})
+    let moved = field + shift
+    case built
+        D.Ok(q) =>
+            let before = sum(field * matmul(q, field))
+            let after = sum(moved * matmul(q, moved))
+            return abs(before - after) <= 1e-9 * (1.0 + abs(before) + shift * shift)
+        D.Err(_) =>
+            return false
+
+property "the intrinsic prior does not see the level of a connected field" [numbers=float64, cases=40, seed=43] forall (field : Real[Fin 3], shift : Real in [-5, 0, 1/2, 30], scale : Real in [1/2, 1, 4]) =
+    expect intrinsic_level(field, shift, scale)
+
+define full_conditional(field : Real[Fin 3], replacement : Real, scale : Real, correlation : Real) : Bool !{} =
+    let path : S.Edges[2] = {first = [0, 1], second = [1, 2], weight = [1.0, 2.0]}
+    let p : ProperCar.Params[3] = {scale = scale, correlation = correlation}
+    let changed = for i : Fin 3. select(int(i) == 1, replacement, field[i])
+    let before <- field_log_density[3, 2](ProperCar, path, p, field)
+    let after <- field_log_density[3, 2](ProperCar, path, p, changed)
+    let degree = 3.0
+    let center = correlation * (1.0 * field[0] + 2.0 * field[2]) / degree
+    let spread = 1.0 / sqrt(scale * degree)
+    let expected = weight_value(log_prob(Normal(loc=center, scale=spread), replacement)) - weight_value(log_prob(Normal(loc=center, scale=spread), field[1]))
+    case (before, after)
+        (D.Ok(a), D.Ok(b)) =>
+            return abs((b - a) - expected) <= 1e-9 * (1.0 + abs(a) + abs(b))
+        _ =>
+            return false
+
+property "a proper prior changes with one value as that value's full conditional does" [numbers=float64, cases=40, seed=47] forall (field : Real[Fin 3], replacement : Real in [-2, 0, 1/3, 4], scale : Real in [1/2, 2], correlation : Real in [-9/10, 0, 1/2, 99/100]) =
+    expect full_conditional(field, replacement, scale, correlation)
+
+define spde_innovations(field : Real[Fin 2], kappa : Real, scale : Real) : Bool !{} =
+    let edge : S.Edges[1] = {first = [0], second = [1], weight = [1.0]}
+    let mass = [2.0, 3.0]
+    let p : Spde.Params[2] = {mass = mass, kappa = kappa, scale = scale}
+    let density <- field_log_density[2, 1](Spde, edge, p, field)
+    let operator = [[kappa * kappa * 2.0 + 1.0, -1.0], [-1.0, kappa * kappa * 3.0 + 1.0]]
+    let innovation = matmul(operator, field)
+    let first = weight_value(log_prob(Normal(loc=0.0, scale=sqrt(2.0) / scale), innovation[0]))
+    let second = weight_value(log_prob(Normal(loc=0.0, scale=sqrt(3.0) / scale), innovation[1]))
+    let jacobian = log(abs(operator[0, 0] * operator[1, 1] - operator[0, 1] * operator[1, 0]))
+    let expected = first + second + jacobian
+    case density
+        D.Ok(value) =>
+            return abs(value - expected) <= 1e-9 * (1.0 + abs(expected))
+        D.Err(_) =>
+            return false
+
+property "the SPDE field is a linear image of independent innovations" [numbers=float64, cases=40, seed=53] forall (field : Real[Fin 2], kappa : Real in [1/2, 1, 2, 5], scale : Real in [1/4, 1, 3]) =
+    expect spde_innovations(field, kappa, scale)
 ```
 
 ## References
