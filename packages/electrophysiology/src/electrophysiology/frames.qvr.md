@@ -63,3 +63,32 @@ define inverse_fixture() : Bool !{} =
 test "composition with the inverse recovers the source coordinate" [numbers=float64] =
     expect inverse_fixture()
 ```
+
+## Laws
+
+Rigid transformations between frames form a groupoid acting on points: applying a composite is applying its parts in turn, and the inverse undoes a transformation. The property checks both laws for rotations about two axes and listed offsets, at one point.
+
+```qvr
+define about_z(angle : Real) : Real[Fin 3, Fin 3] !{} =
+    return [[cos(angle), 0.0 - sin(angle), 0.0], [sin(angle), cos(angle), 0.0], [0.0, 0.0, 1.0]]
+
+define about_x(angle : Real) : Real[Fin 3, Fin 3] !{} =
+    return [[1.0, 0.0, 0.0], [0.0, cos(angle), 0.0 - sin(angle)], [0.0, sin(angle), cos(angle)]]
+
+define action_laws(first_angle : Real, second_angle : Real, shift : Real) : Bool !{} =
+    let r1 <- about_z(first_angle)
+    let r2 <- about_x(second_angle)
+    let first : Rigid(Device, Head) = Rigid(r1, [shift, 1.0, -2.0])
+    let second : Rigid(Head, MRI) = Rigid(r2, [0.5, 0.0 - shift, 3.0])
+    let point = [3.0, -2.0, 4.0]
+    let composite <- compose[Device, Head, MRI](first, second)
+    let direct <- apply[Device, MRI](composite, point)
+    let middle <- apply[Device, Head](first, point)
+    let staged <- apply[Head, MRI](second, middle)
+    let reverse <- invert[Device, Head](first)
+    let back <- apply[Head, Device](reverse, middle)
+    return sum(abs(direct - staged)) <= 1e-12 && sum(abs(back - point)) <= 1e-12
+
+property "a composite acts as its parts in turn, and the inverse undoes a transformation" [numbers=float64] forall (first_angle : Real in [0, 1/2, 2, -3], second_angle : Real in [0, 1, -5/4], shift : Real in [-7, 0, 5/2]) =
+    expect action_laws(first_angle, second_angle, shift)
+```
