@@ -80,3 +80,36 @@ define composed_projection(
 property "projection through composed sensor maps is projection in stages" [cases=50, seed=5] forall (currents : Real[Fin 1, Fin 2], field : Real[Fin 2, Fin 2], first : Real[Fin 2, Fin 3], second : Real[Fin 3, Fin 1]) =
     expect composed_projection(currents, field, first, second)
 ```
+
+## Sensor arrays and the shared lead field
+
+EEG and MEG compute a lead field the same way: for each source, the array reads the field of a dipole with the source's position and moment at every sensor. They differ only in what a sensor reads, a potential at an electrode or a weighted flux through the points of a coil. `SensorArray` is the signature of an array: a type of conductor parameters, a type of sensor geometry indexed by the number of sensors and of points per sensor, and `respond`, which gives one reading per sensor for one dipole. `LeadField` takes any array and stacks its responses into $F$, with a row for each source. Every array owes the law that its response is linear in the moment, and `superposition_gap` measures the departure from it, $\lvert r(a m_1 + b m_2) - a\, r(m_1) - b\, r(m_2) \rvert$ summed over sensors, so that each instance can check the law at its own geometry.
+
+```qvr
+export signature SensorArray
+    family Params : Type
+    family Sensors[Count : Nat, Point : Nat] : Type
+    define respond[Count : Nat, Point : Nat](params : Params, origin : Real[Fin 3], moment : Real[Fin 3], sensors : Sensors[Count, Point]) : Real[Fin Count] !{}
+
+export module LeadField(Array : SensorArray)
+    export define values[Source : Nat, Count : Nat, Point : Nat](
+        params : Array.Params, origins : Real[Fin Source, Fin 3], moments : Real[Fin Source, Fin 3],
+        sensors : Array.Sensors[Count, Point],
+    ) : Real[Fin Source, Fin Count] !{} =
+        let indices = for s : Fin Source. int(s)
+        let field <- traverse(indices, s -> source_row(s))
+        return field
+    where
+        define source_row(s : Int) : Real[Fin Count] !{} =
+            Array.respond[Count, Point](params, origins[s], moments[s], sensors)
+
+export define superposition_gap[Count : Nat, Point : Nat](
+    module Array : SensorArray, params : Array.Params, origin : Real[Fin 3],
+    first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real, sensors : Array.Sensors[Count, Point],
+) : Real !{} =
+    let combined = a * first + b * second
+    let one <- Array.respond[Count, Point](params, origin, first, sensors)
+    let two <- Array.respond[Count, Point](params, origin, second, sensors)
+    let both <- Array.respond[Count, Point](params, origin, combined, sensors)
+    return sum(abs(both - a * one - b * two))
+```
