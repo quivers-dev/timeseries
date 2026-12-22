@@ -17,6 +17,8 @@ of $n$ observations that the client has already centered. If channels are indepe
 
 In the block below, `design` is $Z$, `components` is $G$, `noise` is $N$ and `centered` is $y$. The type checker establishes that the shapes conform. Neither function checks that $G$ and $N$ are symmetric or that $V$ is positive definite, which the log determinant and the solve both assume. The constant `0.9189385332046727` is $\tfrac12 \log 2\pi$, added once for each observation.
 
+`pattern_marginal` states this model as a program that observes $y$ under $\mathcal{N}(0, V)$, and `marginal_score` is its weight.
+
 ```qvr
 import std.weights as weights
 
@@ -27,15 +29,28 @@ export define marginal_covariance[Observation : Nat, Component : Nat](
 ) : Real[Fin Observation, Fin Observation] !{} =
     return matmul(matmul(design, components), transpose(design)) + noise
 
+object Channel : FinSet 1
+
+program pattern_marginal[Observation : Nat, Component : Nat](centered : Real[Fin Observation], design : Real[Fin Observation, Fin Component], components : Real[Fin Component, Fin Component], noise : Real[Fin Observation, Fin Observation]) : Channel -> Channel
+    let covariance = matmul(matmul(design, components), transpose(design)) + noise
+    let origin = 0.0 * centered
+    observe centered <- MultivariateNormal(loc=origin, covariance_matrix=covariance)
+    return centered
+
+export pattern_marginal
+
+define marginal_run[Observation : Nat, Component : Nat](centered : Real[Fin Observation], design : Real[Fin Observation, Fin Component], components : Real[Fin Component, Fin Component], noise : Real[Fin Observation, Fin Observation]) : Real[Fin Observation] * LogWeight !{} =
+    handle score with weights.weigh in
+        pattern_marginal[Observation, Component](centered, design, components, noise)
+
 export define marginal_score[Observation : Nat, Component : Nat](
     centered : Real[Fin Observation],
     design : Real[Fin Observation, Fin Component],
     components : Real[Fin Component, Fin Component],
     noise : Real[Fin Observation, Fin Observation],
 ) : Real !{} =
-    let covariance <- marginal_covariance[Observation, Component](design, components, noise)
-    let constants = 0.0 * centered + 0.9189385332046727
-    return 0.0 - sum(constants) - 0.5 * (logdet_pd(covariance) + sum(centered * solve(covariance, centered)))
+    let run <- marginal_run[Observation, Component](centered, design, components, noise)
+    return weight_value(run[1])
 ```
 
 ## Example
@@ -74,11 +89,9 @@ test "a nonzero pattern covariance adds the design term and its log determinant"
 
 ## The responses as a program
 
-`pattern_joint` states the two lines of the model with the condition responses $u$ given: $u \sim \mathcal{N}(0, G)$, and the observations $y \sim \mathcal{N}(Zu, N)$ around $Zu$. Its weight is the joint log density $\log p(u) + \log p(y \mid u)$. The property below ties `marginal_score` to it through Bayes' rule, $\log p(y) = \log p(y, u) - \log p(u \mid y)$ at any $u$, with the Gaussian posterior of $u$ computed independently: mean $GZ^{\mathsf T}V^{-1}y$ and covariance $G - GZ^{\mathsf T}V^{-1}ZG$.
+`pattern_joint` states the two lines of the model with the condition responses $u$ given: $u \sim \mathcal{N}(0, G)$, and the observations $y \sim \mathcal{N}(Zu, N)$ around $Zu$. Its weight is the joint log density $\log p(u) + \log p(y \mid u)$. The first property below ties `marginal_score` to it through Bayes' rule, $\log p(y) = \log p(y, u) - \log p(u \mid y)$ at any $u$, with the Gaussian posterior of $u$ computed independently: mean $GZ^{\mathsf T}V^{-1}y$ and covariance $G - GZ^{\mathsf T}V^{-1}ZG$. The second compares it with the formula for $\log p(y)$ above, computed with an explicit inverse and determinant.
 
 ```qvr
-object Channel : FinSet 1
-
 program pattern_joint[Observation : Nat, Component : Nat](centered : Real[Fin Observation], response : Real[Fin Component], design : Real[Fin Observation, Fin Component], components : Real[Fin Component, Fin Component], noise : Real[Fin Observation, Fin Observation]) : Channel -> Channel
     let origin = 0.0 * response
     observe response <- MultivariateNormal(loc=origin, covariance_matrix=components)
@@ -108,5 +121,17 @@ define bayes_rule(centered : Real[Fin 3], response : Real[Fin 2], design : Real[
 
 property "the marginal score is the joint density over the posterior density of the responses" [numbers=float64, cases=40, seed=31, size=3] forall (centered : Real[Fin 3], response : Real[Fin 2], design : Real[Fin 3, Fin 2], a : Real[Fin 2, Fin 2], b : Real[Fin 3, Fin 3]) =
     expect bayes_rule(centered, response, design, a, b)
+
+define dense_score(centered : Real[Fin 3], design : Real[Fin 3, Fin 2], a : Real[Fin 2, Fin 2], b : Real[Fin 3, Fin 3]) : Bool !{} =
+    let components = matmul(a, transpose(a)) + [[1.0, 0.0], [0.0, 1.0]]
+    let noise = matmul(b, transpose(b)) + [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let marginal <- marginal_score[3, 2](centered, design, components, noise)
+    let covariance = matmul(matmul(design, components), transpose(design)) + noise
+    let quadratic = sum(centered * matmul(inverse(covariance), centered))
+    let dense = 0.0 - 1.5 * log(2.0 * 3.141592653589793) - 0.5 * (log(det(covariance)) + quadratic)
+    return abs(marginal - dense) <= 1e-8 * (1.0 + abs(dense))
+
+property "the marginal score is the dense Gaussian log density" [numbers=float64, cases=40, seed=37, size=3] forall (centered : Real[Fin 3], design : Real[Fin 3, Fin 2], a : Real[Fin 2, Fin 2], b : Real[Fin 3, Fin 3]) =
+    expect dense_score(centered, design, a, b)
 ```
 
