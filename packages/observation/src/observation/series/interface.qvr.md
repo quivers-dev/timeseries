@@ -49,7 +49,7 @@ export iid_law
 
 define iid_run[n : Nat](residual : Real[Fin n], weight : Real[Fin n], sd : Real) : Real[Fin n] * LogWeight !{} =
     handle score with weights.weigh in
-        iid_law[n](residual, weight, 2.0 * sd)
+        iid_law[n](residual, weight, sd)
 
 export module Iid
     export family Parameters : Type = Real
