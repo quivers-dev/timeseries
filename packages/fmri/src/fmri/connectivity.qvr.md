@@ -127,9 +127,7 @@ test "a quarter-cycle difference in vascular gain appears as a phase of minus pi
 object Scan : FinSet 1
 
 program structural_law[Region : Nat](signal : Real[Fin Region], edges : Real[Fin Region, Fin Region], innovations : Real[Fin Region, Fin Region]) : Scan -> Scan
-    let identity = diag(0.0 * signal + 1.0)
-    let directed = inverse(identity - edges)
-    let covariance = matmul(matmul(directed, innovations), transpose(directed))
+    let covariance <- sem_covariance(edges, innovations)
     let origin = 0.0 * signal
     observe signal <- MultivariateNormal(loc=origin, covariance_matrix=covariance)
     return signal
@@ -140,13 +138,18 @@ define structural_run[Region : Nat](signal : Real[Fin Region], edges : Real[Fin 
     handle score with weights.weigh in
         structural_law[Region](signal, edges, innovations)
 
+# The log density of one scan of regional activity under the structural
+# equation model: the weight of `structural_law`.
+export define sem_log_density[Region : Nat](signal : Real[Fin Region], edges : Real[Fin Region, Fin Region], innovations : Real[Fin Region, Fin Region]) : Real !{} =
+    let run <- structural_run[Region](signal, edges, innovations)
+    return weight_value(run[1])
+
 define structural_density(signal : Real[Fin 3], raw : Real[Fin 3, Fin 3], a : Real[Fin 3, Fin 3]) : Bool !{} =
     let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
     let edges = 0.2 * tanh(raw)
     let innovations = matmul(a, transpose(a)) + identity
     let covariance <- sem_covariance[3](edges, innovations)
-    let run <- structural_run[3](signal, edges, innovations)
-    let reduced = weight_value(run[1])
+    let reduced <- sem_log_density[3](signal, edges, innovations)
     let shocks = matmul(identity - edges, signal)
     let structural = weight_value(log_prob(MultivariateNormal(loc=[0.0, 0.0, 0.0], covariance_matrix=innovations), shocks)) + log(abs(det(identity - edges)))
     let solved = 0.0 - 1.5 * log(2.0 * 3.141592653589793) - 0.5 * (log(det(covariance)) + sum(signal * solve(covariance, signal)))

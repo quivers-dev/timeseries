@@ -17,12 +17,6 @@ Each convention is a choice of divisor. `Scaling` is the signature of that choic
 import std.data as D
 import std.math as Math
 
-export family Normalization : Type deriving (Eq)
-    constructor UnitSum : Normalization
-    constructor UnitPeak : Normalization
-    constructor UnitArea : Normalization
-    constructor Unscaled : Normalization
-
 export family DesignProblem : Type deriving (Eq)
     constructor InvalidNormalization : DesignProblem
     constructor InvalidDesign : DesignProblem
@@ -30,29 +24,35 @@ export family DesignProblem : Type deriving (Eq)
 
 # The divisor of a column under one convention, or None when it has none.
 export signature Scaling
-    define divisor[n : Nat](values : Real[Fin n], area : Real) : D.Option[Real] !{}
+    family Parameters : Type
+    define divisor[n : Nat](p : Parameters, values : Real[Fin n]) : D.Option[Real] !{}
 
 export module SumScaling : Scaling
-    export define divisor[n : Nat](values : Real[Fin n], area : Real) : D.Option[Real] !{} =
+    export family Parameters : Type = Unit
+    export define divisor[n : Nat](p : Parameters, values : Real[Fin n]) : D.Option[Real] !{} =
         return D.Some(sum(values))
 
 export module PeakScaling : Scaling
-    export define divisor[n : Nat](values : Real[Fin n], area : Real) : D.Option[Real] !{} =
+    export family Parameters : Type = Unit
+    export define divisor[n : Nat](p : Parameters, values : Real[Fin n]) : D.Option[Real] !{} =
         if length(values) > 0 then
             return D.Some(max(abs(values)))
         else
             return D.None
 
+# The area is the parameter of this convention: the caller states it.
 export module AreaScaling : Scaling
-    export define divisor[n : Nat](values : Real[Fin n], area : Real) : D.Option[Real] !{} =
-        return D.Some(area)
+    export family Parameters : Type = Real
+    export define divisor[n : Nat](p : Parameters, values : Real[Fin n]) : D.Option[Real] !{} =
+        return D.Some(p)
 
 export module NoScaling : Scaling
-    export define divisor[n : Nat](values : Real[Fin n], area : Real) : D.Option[Real] !{} =
+    export family Parameters : Type = Unit
+    export define divisor[n : Nat](p : Parameters, values : Real[Fin n]) : D.Option[Real] !{} =
         return D.Some(1.0)
 
-export define scaled[n : Nat](module S : Scaling, values : Real[Fin n], area : Real) : D.Result[DesignProblem, Real[Fin n]] !{} =
-    let found <- S.divisor[n](values, area)
+export define normalize[n : Nat](module S : Scaling, p : S.Parameters, values : Real[Fin n]) : D.Result[DesignProblem, Real[Fin n]] !{} =
+    let found <- S.divisor[n](p, values)
     case found
         D.Some(scale) =>
             let finite <- Math.finite(scale)
@@ -62,17 +62,6 @@ export define scaled[n : Nat](module S : Scaling, values : Real[Fin n], area : R
                 return D.Err(InvalidNormalization)
         D.None =>
             return D.Err(InvalidNormalization)
-
-export define normalize[n : Nat](values : Real[Fin n], area : Real, convention : Normalization) : D.Result[DesignProblem, Real[Fin n]] !{} =
-    case convention
-        UnitSum =>
-            scaled[n](SumScaling, values, area)
-        UnitPeak =>
-            scaled[n](PeakScaling, values, area)
-        UnitArea =>
-            scaled[n](AreaScaling, values, area)
-        Unscaled =>
-            scaled[n](NoScaling, values, area)
 
 export define modulated[n : Nat, k : Nat](values : Real[Fin n]) : Real[Fin n, Fin k] !{} =
     return for i : Fin n, j : Fin k. pow(values[i], real(j))
@@ -175,14 +164,14 @@ define refused_as[A : Type](result : D.Result[DesignProblem, A], expected : Desi
 
 define normalization_example() : Bool !{} =
     let infinity <- Math.inf()
-    let by_sum <- normalize[3]([1.0, 2.0, 1.0], 0.0, UnitSum)
-    let by_peak <- normalize[3]([1.0, -4.0, 2.0], 0.0, UnitPeak)
-    let by_area <- normalize[3]([1.0, 2.0, 1.0], 2.0, UnitArea)
-    let unscaled <- normalize[3]([1.0, -4.0, 2.0], 0.0, Unscaled)
-    let balanced <- normalize[2]([1.0, -1.0], 0.0, UnitSum)
-    let empty <- normalize[0](for i : Fin 0. 0.0, 1.0, UnitPeak)
-    let no_area <- normalize[3]([1.0, 2.0, 1.0], 0.0, UnitArea)
-    let unbounded_area <- normalize[3]([1.0, 2.0, 1.0], infinity, UnitArea)
+    let by_sum <- normalize[3](SumScaling, unit, [1.0, 2.0, 1.0])
+    let by_peak <- normalize[3](PeakScaling, unit, [1.0, -4.0, 2.0])
+    let by_area <- normalize[3](AreaScaling, 2.0, [1.0, 2.0, 1.0])
+    let unscaled <- normalize[3](NoScaling, unit, [1.0, -4.0, 2.0])
+    let balanced <- normalize[2](SumScaling, unit, [1.0, -1.0])
+    let empty <- normalize[0](PeakScaling, unit, for i : Fin 0. 0.0)
+    let no_area <- normalize[3](AreaScaling, 0.0, [1.0, 2.0, 1.0])
+    let unbounded_area <- normalize[3](AreaScaling, infinity, [1.0, 2.0, 1.0])
     let a <- scaled_to[3](by_sum, [0.25, 0.5, 0.25])
     let b <- scaled_to[3](by_peak, [0.25, -1.0, 0.5])
     let c <- scaled_to[3](by_area, [0.5, 1.0, 0.5])
@@ -237,20 +226,20 @@ test "orthogonalization keeps the first column and removes its projection from t
 Every instance of `Scaling` divides the column by one number, so a scaled column is proportional to the column it came from, with the divisor as the constant: multiplying the result by the divisor recovers the column. The sum and peak conventions also normalize: scaling a column that they have already scaled leaves it unchanged, since its sum, or its largest absolute value, is then one. The property below states the first law once against the signature and checks it for the four instances, and checks the second for `SumScaling` and `PeakScaling`, on drawn columns of three entries shifted away from a zero sum.
 
 ```qvr
-define proportional[n : Nat](module S : Scaling, values : Real[Fin n], area : Real) : Bool !{} =
-    let result <- scaled[n](S, values, area)
-    let found <- S.divisor[n](values, area)
+define proportional[n : Nat](module S : Scaling, p : S.Parameters, values : Real[Fin n]) : Bool !{} =
+    let result <- normalize[n](S, p, values)
+    let found <- S.divisor[n](p, values)
     case (result, found)
         (D.Ok(column), D.Some(scale)) =>
             return sum(abs(column * scale - values)) <= 1e-12 * (1.0 + sum(abs(values)))
         _ =>
             return false
 
-define idempotent[n : Nat](module S : Scaling, values : Real[Fin n]) : Bool !{} =
-    let once <- scaled[n](S, values, 1.0)
+define idempotent[n : Nat](module S : Scaling, p : S.Parameters, values : Real[Fin n]) : Bool !{} =
+    let once <- normalize[n](S, p, values)
     case once
         D.Ok(column) =>
-            let twice <- scaled[n](S, column, 1.0)
+            let twice <- normalize[n](S, p, column)
             case twice
                 D.Ok(again) =>
                     return sum(abs(again - column)) <= 1e-12 * (1.0 + sum(abs(column)))
@@ -259,17 +248,37 @@ define idempotent[n : Nat](module S : Scaling, values : Real[Fin n]) : Bool !{} 
         D.Err(_) =>
             return false
 
+# The laws that pin each instance: a sum-scaled column sums to one, a
+# peak-scaled column has largest absolute value one, an area-scaled column
+# times the area is the column, and no scaling leaves the column as it is.
+# The drawn column has a positive sum and its largest absolute value at a
+# negative entry, so a sum of absolute values or a largest signed value
+# would fail.
+define pinned[n : Nat](values : Real[Fin n], area : Real) : Bool !{} =
+    let by_sum <- normalize[n](SumScaling, unit, values)
+    let by_peak <- normalize[n](PeakScaling, unit, values)
+    let by_area <- normalize[n](AreaScaling, area, values)
+    let none <- normalize[n](NoScaling, unit, values)
+    let size = 1.0 + sum(abs(values))
+    case (by_sum, by_peak, by_area, none)
+        (D.Ok(a), D.Ok(b), D.Ok(c), D.Ok(d)) =>
+            return abs(sum(a) - 1.0) <= 1e-12 && abs(max(abs(b)) - 1.0) <= 1e-12 && sum(abs(area * c - values)) <= 1e-12 * size && sum(abs(d - values)) == 0.0
+        _ =>
+            return false
+
 define scaling_laws(raw : Real[Fin 3], area : Real) : Bool !{} =
     let values = raw + 10.0
-    let by_sum <- proportional[3](SumScaling, values, area)
-    let by_peak <- proportional[3](PeakScaling, values, area)
-    let by_area <- proportional[3](AreaScaling, values, area)
-    let none <- proportional[3](NoScaling, values, area)
-    let sum_again <- idempotent[3](SumScaling, values)
-    let peak_again <- idempotent[3](PeakScaling, values)
-    return by_sum && by_peak && by_area && none && sum_again && peak_again
+    let by_sum <- proportional[3](SumScaling, unit, values)
+    let by_peak <- proportional[3](PeakScaling, unit, values)
+    let by_area <- proportional[3](AreaScaling, area, values)
+    let none <- proportional[3](NoScaling, unit, values)
+    let sum_again <- idempotent[3](SumScaling, unit, values)
+    let peak_again <- idempotent[3](PeakScaling, unit, values)
+    let mixed = [raw[0] + 100.0, raw[1] - 150.0, raw[2] + 100.0]
+    let instances <- pinned[3](mixed, area)
+    return by_sum && by_peak && by_area && none && sum_again && peak_again && instances
 
-property "every scaling divides by its divisor, and the sum and peak scalings are idempotent" [numbers=float64, cases=40, seed=71, size=3] forall (raw : Real[Fin 3], area : Real in [1/2, 3, -2]) =
+property "every scaling divides by its divisor, the sum and peak scalings are idempotent, and each instance scales to its own unit" [numbers=float64, cases=40, seed=71, size=3] forall (raw : Real[Fin 3], area : Real in [1/2, 3, -2]) =
     expect scaling_laws(raw, area)
 ```
 

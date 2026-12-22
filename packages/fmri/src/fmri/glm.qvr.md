@@ -70,6 +70,17 @@ define observed_residuals[n : Nat](residual : Real[Fin n], observed : Bool[Fin n
         return D.Err(O.InvalidObservation)
 
 export module Series(Noise : S.SeriesNoise)
+    # The response is the mean plus noise of the series law: the program
+    # observes the residuals around the mean under the noise model's program.
+    export program response_law[Row : Nat](p : Noise.Parameters, response : Real[Fin Row], mean : Real[Fin Row], observed : Bool[Fin Row], first : Bool[Fin Row]) : Row -> Row
+        let residual = select(observed, response - mean, 0.0)
+        let noise <- Noise.law(p, residual, observed, first)
+        return response
+
+    define weighed[n : Nat](p : Noise.Parameters, response : Real[Fin n], mean : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] * LogWeight !{} =
+        handle score with weights.weigh in
+            response_law[n](p, response, mean, observed, first)
+
     export define log_density[n : Nat](
         p : Noise.Parameters, response : Real[Fin n], mean : Real[Fin n],
         observed : Bool[Fin n], first : Bool[Fin n],
@@ -78,15 +89,15 @@ export module Series(Noise : S.SeriesNoise)
         if valid then
             let residual <- observed_residuals[n](response - mean, observed)
             case residual
-                D.Ok(present) =>
-                    let score <- Noise.log_density[n](p, present, observed, first)
-                    return D.Ok(score)
+                D.Ok(_) =>
+                    let run <- weighed[n](p, response, mean, observed, first)
+                    return D.Ok(weight_value(run[1]))
                 D.Err(problem) =>
                     return D.Err(problem)
         else
             return D.Err(O.InvalidParameters)
 
-export module ConditionalSeries(Noise : S.ConditionalSeriesNoise)
+export module ConditionalSeries(Noise : S.GaussianSeriesNoise)
     export define held_out_score[n : Nat](
         p : Noise.Parameters, response : Real[Fin n], mean : Real[Fin n],
         conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n],
@@ -104,7 +115,7 @@ export module ConditionalSeries(Noise : S.ConditionalSeriesNoise)
                 let residual <- observed_residuals[n](response - mean, together)
                 case residual
                     D.Ok(present) =>
-                        let joint <- Noise.conditional_log_density[n](p, present, conditioning, held_out, first)
+                        let joint <- S.conditional_log_density[n](Noise, p, present, conditioning, held_out, first)
                         let score = joint / count
                         if score == score then
                             return D.Ok(score)
@@ -178,31 +189,22 @@ test "Student regression retains its likelihood for a fixed observation mask" [n
 With independent Gaussian noise of standard deviation $\sigma$, the model behind `Series(S.Iid)` is the plate $y_t \sim \mathcal{N}(\mu_t, \sigma^2)$ over the recorded volumes, with $\mu = X\beta$. `regression` states it as a program that observes the response with weight one at a recorded volume and zero elsewhere. The property below checks that its weight is the score that `Series(S.Iid)` returns for the mean `linear` gives.
 
 ```qvr
-program regression[Row : Nat, Effect : Nat](response : Real[Fin Row], design : Real[Fin Row, Fin Effect], coefficients : Real[Fin Effect], sd : Real, weight : Real[Fin Row]) : Row -> Row
-    let mean = matmul(design, coefficients)
-    observe response : Row <- Normal(loc=mean, scale=sd) [weights=weight]
-    return response
-
-export regression
-
-define regression_run[Row : Nat, Effect : Nat](response : Real[Fin Row], design : Real[Fin Row, Fin Effect], coefficients : Real[Fin Effect], sd : Real, weight : Real[Fin Row]) : Real[Fin Row] * LogWeight !{} =
-    handle score with weights.weigh in
-        regression[Row, Effect](response, design, coefficients, sd, weight)
-
 module IndependentRegression = Series(S.Iid)
 
+# The program's weight under independent noise against the sum of the normal
+# log densities of the recorded volumes.
 define regression_agrees(response : Real[Fin 4], design : Real[Fin 4, Fin 2], coefficients : Real[Fin 2], observed : Bool[Fin 4], sd : Real) : Bool !{} =
     let first = [true, false, false, false]
     let mean <- linear[4, 2](design, coefficients)
     let series <- IndependentRegression.log_density[4](sd, response, mean, observed, first)
-    let run <- regression_run[4, 2](response, design, coefficients, sd, select(observed, 1.0, 0.0))
-    let program_score = weight_value(run[1])
+    let z = (response - mean) / sd
+    let independent = sum(select(observed, -0.9189385332046727 - log(sd) - 0.5 * z * z, 0.0))
     case series
         D.Ok(value) =>
-            return abs(value - program_score) <= 1e-10 * (1.0 + abs(value))
+            return abs(value - independent) <= 1e-10 * (1.0 + abs(independent))
         D.Err(_) =>
             return false
 
-property "the regression program has the independent series score" [numbers=float64, cases=30, seed=53] forall (response : Real[Fin 4], design : Real[Fin 4, Fin 2], coefficients : Real[Fin 2], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, false]], sd : Real in [1/2, 1, 3]) =
+property "the regression program under independent noise has the plate score" [numbers=float64, cases=30, seed=53] forall (response : Real[Fin 4], design : Real[Fin 4, Fin 2], coefficients : Real[Fin 2], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, false]], sd : Real in [1/2, 1, 3]) =
     expect regression_agrees(response, design, coefficients, observed, sd)
 ```

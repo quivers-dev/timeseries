@@ -32,7 +32,6 @@ Since the two representations have the same joint Gaussian law, the masked log d
 ```qvr
 import observation.series as S
 import observation.series.arma as Arma
-import std.weights as weights
 
 object NoiseEntry : Real 3
 object Slow : Real 1
@@ -55,16 +54,6 @@ program ar_plus_white(start : Real, white : Real) : NoiseEntry -> Slow
 
 export ar_plus_white
 
-define chain_run[n : Nat](entries : Real[Fin n, Fin 3], white : Real, residual : Real[Fin n, Fin 1]) : Real * LogWeight !{} =
-    handle score with weights.weigh in
-        ar_plus_white(entries, 0.0, white, residual)
-
-define chain_log_density[n : Nat](innovation_sd : Real, white_sd : Real, rho : Real, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-    let entries <- S.ar1_entries[n](observed, first, innovation_sd, rho)
-    let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
-    let run <- chain_run[n](entries, white_sd, present)
-    return weight_value(run[1])
-
 define arma_equivalent(innovation_sd : Real, white_sd : Real, rho : Real) : Arma.Arma11.Parameters !{} =
     let state = innovation_sd * innovation_sd
     let white = white_sd * white_sd
@@ -75,7 +64,7 @@ define arma_equivalent(innovation_sd : Real, white_sd : Real, rho : Real) : Arma
     let variance = 0.25 * small + 0.25 * large + 0.5 * sqrt(small) * sqrt(large)
     return {innovation_sd = sqrt(variance), ar = rho, ma = -rho * white / variance}
 
-export module ArPlusWhite : S.ConditionalSeriesNoise
+export module ArPlusWhite : S.GaussianSeriesNoise
     export family Parameters : Type = {innovation_sd : Real, white_sd : Real, rho : Real}
 
     define equivalent(p : Parameters) : Arma.Arma11.Parameters !{} =
@@ -94,14 +83,24 @@ export module ArPlusWhite : S.ConditionalSeriesNoise
                     let arma <- equivalent(p)
                     Arma.Arma11.valid(arma)
 
-    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        chain_log_density[n](p.innovation_sd, p.white_sd, p.rho, residual, observed, first)
+    export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
+        let entries <- S.ar1_entries[n](observed, first, p.innovation_sd, p.rho)
+        let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
+        let slow <- ar_plus_white(entries, 0.0, p.white_sd, present)
+        return residual
 
-    export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        S.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
-    where
-        define marginal(values : Real[Fin n], mask : Bool[Fin n]) : Real !{} =
-            log_density[n](p, values, mask, first)
+    # The prediction recursion of the same entries, with the white noise as
+    # measurement noise of the slow process.
+    export define predictions[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n, Fin 2] !{} =
+        let entries <- S.ar1_entries[n](observed, first, p.innovation_sd, p.rho)
+        let transitions = for t : Fin n, i : Fin 1, j : Fin 1. entries[t, 0]
+        let noises = for t : Fin n, i : Fin 1, j : Fin 1. entries[t, 1] * entries[t, 1]
+        S.kalman_predictions[1, n](transitions, noises, p.white_sd * p.white_sd, select(observed, residual, 0.0), observed)
+
+define chain_log_density[n : Nat](innovation_sd : Real, white_sd : Real, rho : Real, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+    let p : ArPlusWhite.Parameters = {innovation_sd = innovation_sd, white_sd = white_sd, rho = rho}
+    S.log_density[n](ArPlusWhite, p, residual, observed, first)
+
 ```
 
 ## Whitening
@@ -126,7 +125,7 @@ define dense_example() : Bool !{} =
     let p : ArPlusWhite.Parameters = {innovation_sd = 1.0, white_sd = 0.5, rho = 0.5}
     let covariance : Real[Fin 3, Fin 3] = [[19.0 / 12.0, 2.0 / 3.0, 1.0 / 3.0], [2.0 / 3.0, 19.0 / 12.0, 2.0 / 3.0], [1.0 / 3.0, 2.0 / 3.0, 19.0 / 12.0]]
     let residual : Real[Fin 3] = [2.0, -0.25, 0.5]
-    let score <- ArPlusWhite.log_density[3](p, residual, [true, true, true], [true, false, false])
+    let score <- S.log_density[3](ArPlusWhite, p, residual, [true, true, true], [true, false, false])
     let lower_factor = cholesky(covariance)
     let transform <- whitening[3](covariance)
     let standardized = matmul(transform, residual)
@@ -140,8 +139,8 @@ define missing_example() : Bool !{} =
     let residual : Real[Fin 3] = [2.0, 0.0, 0.5]
     let observed : Bool[Fin 3] = [true, false, true]
     let first : Bool[Fin 3] = [true, false, false]
-    let score <- ArPlusWhite.log_density[3](p, residual, observed, first)
-    let expected <- S.Ar1.log_density[3]({innovation_sd = 1.0, rho = 0.5}, residual, observed, first)
+    let score <- S.log_density[3](ArPlusWhite, p, residual, observed, first)
+    let expected <- S.log_density[3](S.Ar1, {innovation_sd = 1.0, rho = 0.5}, residual, observed, first)
     return abs(score - expected) < 1e-12
 
 test "AR plus white noise matches a dense covariance and its zero-white limit" [numbers=float64] =
@@ -150,7 +149,7 @@ test "AR plus white noise matches a dense covariance and its zero-white limit" [
 
 define conditional_example() : Bool !{} =
     let p : ArPlusWhite.Parameters = {innovation_sd = 1.0, white_sd = 0.5, rho = 0.5}
-    let score <- ArPlusWhite.conditional_log_density[3](p, [2.0, -0.25, 0.5], [false, false, true], [true, false, false], [true, false, false])
+    let score <- S.conditional_log_density[3](ArPlusWhite, p, [2.0, -0.25, 0.5], [false, false, true], [true, false, false], [true, false, false])
     let variance = 19.0 / 12.0
     let covariance = 1.0 / 3.0
     let expected <- S.normal(2.0, covariance * 0.5 / variance, sqrt(variance - covariance * covariance / variance))
@@ -173,15 +172,15 @@ define arma_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[
     let chain <- chain_log_density[4](innovation_sd, white_sd, rho, residual, observed, first)
     let size = 1.0 + abs(chain)
     if innovation_sd == 0.0 then
-        let iid <- S.Iid.log_density[4](white_sd, residual, observed, first)
+        let iid <- S.log_density[4](S.Iid, white_sd, residual, observed, first)
         return abs(chain - iid) <= 1e-10 * size
     else
         if white_sd == 0.0 then
-            let ar <- S.Ar1.log_density[4]({innovation_sd = innovation_sd, rho = rho}, residual, observed, first)
+            let ar <- S.log_density[4](S.Ar1, {innovation_sd = innovation_sd, rho = rho}, residual, observed, first)
             return abs(chain - ar) <= 1e-10 * size
         else
             let arma <- arma_equivalent(innovation_sd, white_sd, rho)
-            let recursion <- Arma.Arma11.log_density[4](arma, residual, observed, first)
+            let recursion <- S.log_density[4](Arma.Arma11, arma, residual, observed, first)
             return abs(chain - recursion) <= 1e-10 * size
 
 property "the chain scores what the equivalent ARMA recursion scores" [numbers=float64, cases=60, seed=43] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, true, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], innovation_sd : Real in [0, 1/2, 1], white_sd : Real in [1/4, 2], rho : Real in [-4/5, 0, 1/2]) =
@@ -189,5 +188,20 @@ property "the chain scores what the equivalent ARMA recursion scores" [numbers=f
 
 property "without white noise the chain scores the first-order autoregression" [numbers=float64, cases=30, seed=47] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, true, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], innovation_sd : Real in [1/2, 1], rho : Real in [-4/5, 0, 1/2]) =
     expect arma_agrees(residual, observed, first, innovation_sd, 0.0, rho)
+
+# The chain is Gaussian, so its weight is the sum of the normal densities of its
+# one-step predictions, whose variance adds the white variance to the slow one.
+define factorizes(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], innovation_sd : Real, white_sd : Real, rho : Real) : Bool !{} =
+    let p : ArPlusWhite.Parameters = {innovation_sd = innovation_sd, white_sd = white_sd, rho = rho}
+    let present = select(observed, residual, 0.0)
+    let weight <- S.log_density[4](ArPlusWhite, p, present, observed, first)
+    let moments <- ArPlusWhite.predictions[4](p, present, observed, first)
+    let z = for i : Fin 4. (present[i] - moments[i, 0]) / moments[i, 1]
+    let terms = for i : Fin 4. select(observed[i], -0.9189385332046727 - log(moments[i, 1]) - 0.5 * z[i] * z[i], 0.0)
+    let product = sum(terms)
+    return abs(weight - product) <= 1e-10 * (1.0 + abs(product))
+
+property "the chain is the product of its one-step predictions" [numbers=float64, cases=30, seed=53] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, true, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], innovation_sd : Real in [1/2, 1], white_sd : Real in [1/4, 2], rho : Real in [-4/5, 0, 1/2]) =
+    expect factorizes(residual, observed, first, innovation_sd, white_sd, rho)
 ```
 
