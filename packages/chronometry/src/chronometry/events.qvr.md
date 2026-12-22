@@ -28,53 +28,43 @@ import chronometry as C
 import chronometry.laws as L
 import observation as O
 import std.data as D
-import std.math as M
 import std.weights as weights
 
 object Trial : FinSet 1
 
-# code is the censoring status of chronometry's status: 0 exact, 1 right,
-# -1 left and 2 interval, with upper read on interval records only.
-program recorded(law : Sampleable[Real], time : Real, upper : Real, code : Int) : Trial -> Trial
-    observe time <- law [cens=code, cens_upper=upper]
-    return time
-
-export recorded
-
-export define recorded_run(law : Sampleable[Real], time : Real, upper : Real, code : Int) : Real * LogWeight !{} =
+define recorded_run(module R : C.RecordedLatency, p : R.Params, time : Real, upper : Real, code : Int) : Real * LogWeight !{} =
     handle score with weights.weigh in
-        recorded(law, time, upper, code)
+        R.record(p, time, upper, code)
 
-define censored_weight(law : Sampleable[Real], time : Real, upper : Real, code : Int) : Real !{} =
-    let run <- recorded_run(law, time, upper, code)
+# The weight of the program that records the time under the latency law R.
+define censored_weight(module R : C.RecordedLatency, p : R.Params, time : Real, upper : Real, code : Int) : Real !{} =
+    let run <- recorded_run(R, p, time, upper, code)
     return weight_value(run[1])
 
-export define score(module L : C.LatencyLaw, p : L.Params, duration : C.Duration) : D.Result[O.Problem, Real] !{} =
-    let valid <- L.valid(p)
+export define score(module R : C.RecordedLatency, p : R.Params, duration : C.Duration) : D.Result[O.Problem, Real] !{} =
+    let valid <- R.valid(p)
     if valid then
-        let law <- L.law(p)
-        let infinity <- M.inf()
         case duration
             C.Missing =>
                 return D.Ok(0.0)
             C.Time(time) =>
                 let admissible <- C.positive(time)
                 if admissible then
-                    let exact <- censored_weight(law, time, 0.0, 0)
+                    let exact <- censored_weight(R, p, time, 0.0, 0)
                     return D.Ok(exact)
                 else
                     return D.Err(O.InvalidObservation)
             C.AtLeast(time) =>
                 let admissible <- C.positive(time)
                 if admissible then
-                    let mass <- censored_weight(law, time, 0.0, 1)
+                    let mass <- censored_weight(R, p, time, 0.0, 1)
                     return D.Ok(mass)
                 else
                     return D.Err(O.InvalidObservation)
             C.AtMost(time) =>
                 let admissible <- C.positive(time)
                 if admissible then
-                    let mass <- censored_weight(law, time, 0.0, -1)
+                    let mass <- censored_weight(R, p, time, 0.0, -1)
                     return D.Ok(mass)
                 else
                     return D.Err(O.InvalidObservation)
@@ -82,7 +72,7 @@ export define score(module L : C.LatencyLaw, p : L.Params, duration : C.Duration
                 let positive_low <- C.positive(low)
                 let positive_high <- C.positive(high)
                 if positive_low && positive_high && high > low then
-                    let mass <- censored_weight(law, low, high, 2)
+                    let mass <- censored_weight(R, p, low, high, 2)
                     return D.Ok(mass)
                 else
                     return D.Err(O.InvalidObservation)
@@ -102,6 +92,16 @@ program lognormal_times[Row : Nat](y : Real[Fin Row], center : Real[Fin Row], sc
     return y
 
 export lognormal_times
+
+define lognormal_times_run[Row : Nat](y : Real[Fin Row], center : Real[Fin Row], scale : Real) : Real[Fin Row] * LogWeight !{} =
+    handle score with weights.weigh in
+        lognormal_times[Row](y, center, scale)
+
+# The joint log density of observed log-normal times: the weight of
+# `lognormal_times`.
+export define observed_lognormal_joint[n : Nat](y : Real[Fin n], center : Real[Fin n], scale : Real) : Real !{} =
+    let run <- lognormal_times_run[n](y, center, scale)
+    return weight_value(run[1])
 ```
 
 ## Example
@@ -173,19 +173,15 @@ program drawn_latency(log_mean : Real, log_sd : Real) : Trial -> Trial
 test "a drawn latency is positive and scores its log-normal density" [numbers=float64, seed=5] =
     expect drawn_latency(0.5, 0.75) == 0.0 within 1e-10
 
-define lognormal_times_run[Row : Nat](y : Real[Fin Row], center : Real[Fin Row], scale : Real) : Real[Fin Row] * LogWeight !{} =
-    handle score with weights.weigh in
-        lognormal_times[Row](y, center, scale)
-
 define plate_agrees(t : Real, mu : Real, sigma : Real) : Bool !{} =
     let y = [t, 2.0 * t, 0.5]
     let center = [mu, mu - 1.0, 0.25]
     let scores <- observed_lognormal[3](y, center, sigma)
-    let run <- lognormal_times_run[3](y, center, sigma)
+    let joint <- observed_lognormal_joint[3](y, center, sigma)
     let z = (log(y) - center) / sigma
     let closed = sum(-0.9189385332046727 - 0.5 * z * z - log(sigma) - log(y))
     let size = 1.0 + abs(closed)
-    return abs(sum(scores) - closed) <= 1e-10 * size && abs(weight_value(run[1]) - closed) <= 1e-10 * size
+    return abs(sum(scores) - closed) <= 1e-10 * size && abs(joint - closed) <= 1e-10 * size
 
 property "observed log-normal times are the plate of the declared family" [numbers=float64] forall (t : Real in [1/4, 1, 7], mu : Real in [-1, 0, 3/2], sigma : Real in [1/2, 1, 2]) =
     expect plate_agrees(t, mu, sigma)

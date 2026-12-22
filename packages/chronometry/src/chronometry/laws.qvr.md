@@ -27,7 +27,7 @@ The block below defines the five modules. The type checker establishes that each
 import chronometry as C
 import std.math as M
 
-module LogNormalLaw : C.LatencyLaw
+module LogNormalFamily : C.LatencyLaw
     record Parameters {mu : Real, sigma : Real}
     export family Params : Type = Parameters
     export define law(p : Params) : Sampleable[Real] !{} =
@@ -37,7 +37,7 @@ module LogNormalLaw : C.LatencyLaw
         let spread <- C.positive(p.sigma)
         return location && spread
 
-module ExGaussianLaw : C.LatencyLaw
+module ExGaussianFamily : C.LatencyLaw
     record Parameters {mu : Real, sigma : Real, tau : Real}
     export family Params : Type = Parameters
     export define law(p : Params) : Sampleable[Real] !{} =
@@ -48,7 +48,7 @@ module ExGaussianLaw : C.LatencyLaw
         let tail <- C.positive(p.tau)
         return location && spread && tail
 
-module Wald : C.LatencyLaw
+module WaldFamily : C.LatencyLaw
     record Parameters {drift : Real, threshold : Real}
     export family Params : Type = Parameters
     export define law(p : Params) : Sampleable[Real] !{} =
@@ -58,7 +58,7 @@ module Wald : C.LatencyLaw
         let threshold <- C.positive(p.threshold)
         return drift && threshold
 
-module GammaLaw : C.LatencyLaw
+module GammaFamily : C.LatencyLaw
     record Parameters {shape : Real, rate : Real}
     export family Params : Type = Parameters
     export define law(p : Params) : Sampleable[Real] !{} =
@@ -68,7 +68,7 @@ module GammaLaw : C.LatencyLaw
         let rate <- C.positive(p.rate)
         return shape && rate
 
-module WeibullLaw : C.LatencyLaw
+module WeibullFamily : C.LatencyLaw
     record Parameters {shape : Real, scale : Real}
     export family Params : Type = Parameters
     export define law(p : Params) : Sampleable[Real] !{} =
@@ -78,11 +78,18 @@ module WeibullLaw : C.LatencyLaw
         let scale <- C.positive(p.scale)
         return shape && scale
 
-export LogNormalLaw
-export ExGaussianLaw
-export Wald
-export GammaLaw
-export WeibullLaw
+export LogNormalFamily
+export ExGaussianFamily
+export WaldFamily
+export GammaFamily
+export WeibullFamily
+
+# Each family with the program that records a time from its law.
+export module LogNormalLaw = C.Recorded(LogNormalFamily)
+export module ExGaussianLaw = C.Recorded(ExGaussianFamily)
+export module Wald = C.Recorded(WaldFamily)
+export module GammaLaw = C.Recorded(GammaFamily)
+export module WeibullLaw = C.Recorded(WeibullFamily)
 ```
 
 ```qvr

@@ -41,6 +41,15 @@ program binary_outcomes[Row : Nat](y : Bool[Fin Row], center : Real[Fin Row]) : 
 
 export binary_outcomes
 
+define binary_run[Row : Nat](y : Bool[Fin Row], center : Real[Fin Row]) : Bool[Fin Row] * LogWeight !{} =
+    handle score with weights.weigh in
+        binary_outcomes[Row](y, center)
+
+# The joint log likelihood of binary outcomes: the weight of `binary_outcomes`.
+export define bernoulli_logit_joint[n : Nat](y : Bool[Fin n], center : Real[Fin n]) : Real !{} =
+    let run <- binary_run[n](y, center)
+    return weight_value(run[1])
+
 export define bernoulli_logit[n : Nat](
     y : Bool[Fin n], center : Real[Fin n],
 ) : Real[Fin n] !{} =
@@ -133,16 +142,12 @@ define categorical_agrees(first : Real, second : Real, selected : Int) : Bool !{
 property "a choice of the declared Categorical family has the softmax closed form" [numbers=float64] forall (first : Real in [-30, 0, 6/5, 30], second : Real in [-2, 1/2], selected : Int in [0, 1, 2]) =
     expect categorical_agrees(first, second, selected)
 
-define binary_run[Row : Nat](y : Bool[Fin Row], center : Real[Fin Row]) : Bool[Fin Row] * LogWeight !{} =
-    handle score with weights.weigh in
-        binary_outcomes[Row](y, center)
-
 define plate_sum() : Bool !{} =
     let y = [true, false, false, true]
     let center = [1.2, 800.0, -800.0, -3.0]
     let scores <- bernoulli_logit[4](y, center)
-    let run <- binary_run[4](y, center)
-    return abs(weight_value(run[1]) - sum(scores)) <= 1e-12 * (1.0 + abs(sum(scores))) && scores[1] == -800.0
+    let joint <- bernoulli_logit_joint[4](y, center)
+    return abs(joint - sum(scores)) <= 1e-12 * (1.0 + abs(sum(scores))) && scores[1] == -800.0
 
 test "the binary plate weighs the sum of the outcome scores" [numbers=float64] =
     expect plate_sum()

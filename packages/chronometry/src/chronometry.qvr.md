@@ -43,6 +43,31 @@ signature LatencyLaw
 
 export LatencyLaw
 
+# A latency law with the program that records a time from it: the recorded
+# time under the censoring its code names (0 exact, 1 right, -1 left, 2 an
+# interval up to `upper`, which is read on interval records only).
+signature RecordedLatency
+    include LatencyLaw
+    define record(p : Params, time : Real, upper : Real, code : Int) : Real !{score}
+
+export RecordedLatency
+
+object Trial : FinSet 1
+
+# Every latency law, recorded by one program over its law.
+export module Recorded(L : LatencyLaw) : RecordedLatency
+    export family Params : Type = L.Params
+    export define law(p : Params) : Sampleable[Real] !{} =
+        L.law(p)
+    export define valid(p : Params) : Bool !{} =
+        L.valid(p)
+    program clock(p : L.Params, time : Real, upper : Real, code : Int) : Trial -> Trial
+        let law <- L.law(p)
+        observe time <- law [cens=code, cens_upper=upper]
+        return time
+    export define record(p : Params, time : Real, upper : Real, code : Int) : Real !{score} =
+        clock(p, time, upper, code)
+
 export define positive(value : Real) : Bool !{} =
     let valid <- M.finite(value)
     return valid && value > 0.0

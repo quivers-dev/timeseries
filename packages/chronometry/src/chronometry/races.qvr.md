@@ -31,6 +31,8 @@ record RaceState {position : Int, time : Real, winner : Int}
 
 instance score : Score
 
+object Trial : FinSet 1
+
 # A clock adds its log density if it won and its log survival otherwise.
 define add_clock(race : RaceState, law : Sampleable[Real]) : RaceState !{score} =
     let upper <- M.inf()
@@ -45,7 +47,7 @@ define opening(time : Real, winner : Int) : RaceState !{} =
     return {position = 0, time = time, winner = winner}
 
 # winner is the position of the winning clock, or -1 when the deadline passed.
-program clocks(laws : D.List[Sampleable[Real]], time : Real, winner : Int) : Unit -> Unit
+program clocks(laws : D.List[Sampleable[Real]], time : Real, winner : Int) : Trial -> Trial
     let start <- opening(time, winner)
     let finished <- D.fold_left[Sampleable[Real], RaceState](add_clock, start, laws)
     return time

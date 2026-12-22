@@ -76,9 +76,12 @@ export module Contaminated(Base : C.LatencyLaw, Lapse : C.LatencyLaw) : C.Latenc
 A log-normal law with $\mu = 0$ and $\sigma = 1$ has median 1. Delaying it by 0.5 moves the median to 1.5, and conditioning on latencies of at least 1 doubles the density at 2. The mixture puts weight 0.8 on this law and 0.2 on one with $\mu = \log 2$, and it is evaluated at 1. The test below scores each composed law through `chronometry.events.score` and compares with these values to within $10^{-12}$. It also checks that a window whose stop precedes its start is reported as a problem.
 
 ```qvr
-module Later = Shifted(L.LogNormalLaw)
-module Observed = Selected(L.LogNormalLaw)
-module WithLapses = Contaminated(L.LogNormalLaw, L.LogNormalLaw)
+module LaterFamily = Shifted(L.LogNormalLaw)
+module ObservedFamily = Selected(L.LogNormalLaw)
+module WithLapsesFamily = Contaminated(L.LogNormalLaw, L.LogNormalLaw)
+module Later = C.Recorded(LaterFamily)
+module Observed = C.Recorded(ObservedFamily)
+module WithLapses = C.Recorded(WithLapsesFamily)
 
 define affine_selection_checks() : Bool !{} =
     let infinity <- Math.inf()
