@@ -321,6 +321,40 @@ test "the temporal fit refuses an empty window, a limit or cutoff out of range, 
     expect refused_windows()
 ```
 
+
+## Laws of the separation
+
+The spatial fit is a pair of oblique projections. The property below checks their laws on generated bases of four sensors, one internal and two external functions. A generated basis whose three columns are dependent must be refused with the rank that an independent rank computation finds; for every other basis the internal operator is idempotent, so separating the internal field a second time returns it unchanged; it fixes every internal response and removes every external one; and the internal field, the external field and the residual add up to the data.
+
+```qvr
+define projection_laws(inside : Real[Fin 4, Fin 1], outside : Real[Fin 4, Fin 2], data : Real[Fin 2, Fin 4]) : Bool !{} =
+    let fit <- sss[4, 1, 2](inside, outside, 1e-8)
+    case fit
+        D.Err(RankDeficient(actual, required)) =>
+            let stacked = for i : Fin 4, j : Fin 3. select(j == 0, inside[i, 0], outside[i, max(0, int(j) - 1)])
+            return required == 3 && actual < 3 && actual == matrix_rank(stacked, 1e-8)
+        D.Err(_) =>
+            return false
+        D.Ok(spatial) =>
+            let operation <- internal_operator[4, 1, 2](spatial)
+            let split <- reconstruct[2, 4, 1, 2](spatial, data)
+            let size = (1.0 + sum(sum(abs(operation)))) * (1.0 + sum(sum(abs(data))) + sum(sum(abs(inside))) + sum(sum(abs(outside))))
+            let idempotent = sum(sum(abs(matmul(operation, operation) - operation)))
+            let keeps = sum(sum(abs(matmul(adjoint(inside), operation) - adjoint(inside))))
+            let removes = sum(sum(abs(matmul(adjoint(outside), operation))))
+            case split
+                Split(internal, external, residual) =>
+                    let again <- reconstruct[2, 4, 1, 2](spatial, internal)
+                    case again
+                        Split(twice, _, _) =>
+                            let parts = sum(sum(abs(internal + external + residual - data)))
+                            let stable = sum(sum(abs(twice - internal)))
+                            return idempotent <= 1e-8 * size && keeps <= 1e-8 * size && removes <= 1e-8 * size && parts <= 1e-8 * size && stable <= 1e-8 * size
+
+property "the internal operator is an idempotent projection that keeps internal and removes external responses" [numbers=float64, cases=40, seed=59, size=3] forall (inside : Real[Fin 4, Fin 1], outside : Real[Fin 4, Fin 2], data : Real[Fin 2, Fin 4]) =
+    expect projection_laws(inside, outside, data)
+```
+
 ## References
 
 - Taulu, S., & Kajola, M. (2005). Presentation of electromagnetic multichannel data: The signal space separation method. *Journal of Applied Physics*, 97(12), 124905. [doi:10.1063/1.1935742](https://doi.org/10.1063/1.1935742)

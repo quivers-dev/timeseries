@@ -200,6 +200,35 @@ test "the same conductor evaluates signed pickups and screens the radial source"
     expect sensor_geometry_example()
 ```
 
+
+## Linearity of the lead field
+
+The magnetic field of a current dipole is linear in its moment, and a coil's response is a weighted sum of the field at its points, so the lead field is linear in the moment as well. The property below checks this for both conductors through the functor, on generated moments and coefficients, with a gradiometer of two points.
+
+```qvr
+module UnboundedField = LeadField(InfiniteMedium)
+
+define linear_in_moment(first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) : Bool !{} =
+    let origins = [[0.1, 0.2, 0.3]]
+    let points = [[[0.0, 0.0, 2.0], [0.0, 0.0, 2.5]], [[1.0, 1.0, 2.0], [1.2, 1.2, 2.4]]]
+    let normals = [[[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]], [[0.0, 0.6, 0.8], [0.0, 0.6, 0.8]]]
+    let weights = [[1.0, -1.0], [1.0, -1.0]]
+    let sphere : Sphere.Params = {center = [0.0, 0.0, 0.0], scale = 1.0}
+    let unbounded : InfiniteMedium.Params = {scale = 1.0}
+    let combined = a * first + b * second
+    let s1 <- SphericalField.values[1, 2, 2](sphere, origins, [first], points, normals, weights)
+    let s2 <- SphericalField.values[1, 2, 2](sphere, origins, [second], points, normals, weights)
+    let s3 <- SphericalField.values[1, 2, 2](sphere, origins, [combined], points, normals, weights)
+    let u1 <- UnboundedField.values[1, 2, 2](unbounded, origins, [first], points, normals, weights)
+    let u2 <- UnboundedField.values[1, 2, 2](unbounded, origins, [second], points, normals, weights)
+    let u3 <- UnboundedField.values[1, 2, 2](unbounded, origins, [combined], points, normals, weights)
+    let size = (1.0 + abs(a) + abs(b)) * (1.0 + sum(abs(first)) + sum(abs(second)))
+    return sum(sum(abs(s3 - a * s1 - b * s2))) <= 1e-10 * size && sum(sum(abs(u3 - a * u1 - b * u2))) <= 1e-10 * size
+
+property "the lead field of a combination of moments is the combination of their lead fields" [numbers=float64, cases=40, seed=67] forall (first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) =
+    expect linear_in_moment(first, second, a, b)
+```
+
 ## References
 
 - Sarvas, J. (1987). Basic mathematical and electromagnetic concepts of the biomagnetic inverse problem. *Physics in Medicine and Biology*, 32(1), 11–22. [doi:10.1088/0031-9155/32/1/004](https://doi.org/10.1088/0031-9155/32/1/004)
