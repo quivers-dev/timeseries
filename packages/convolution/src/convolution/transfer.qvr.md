@@ -25,6 +25,8 @@ $$S_y(\omega) = H(\omega)\, S_u(\omega)\, H(\omega)^{*} + S_e(\omega),$$
 
 where $H^{*}$ is the conjugate transpose. The off-diagonal entries predict the coherence and phase difference between pairs of outputs. The two input spectra must use the same units and normalization, which `output_spectrum` cannot check.
 
+The two transfer functions differ only in the point at which the resolvent $(zI - A)^{-1}$ is taken, $z = i\omega$ or $z = e^{i\omega}$. `TimeDomain` is the signature of that choice, with the instances `Continuous` and `Discrete`, and `transfer` takes the domain as a module argument; `continuous` and `discrete` are `transfer` at the two instances.
+
 The following block defines `continuous` and `discrete`, which return the matrix $H(\omega)$ with one row for each output and one column for each input, and `output_spectrum`, which evaluates $S_y$ at one frequency from $H$, $S_u$ and $S_e$ at that frequency. The type checker establishes that the three matrices have compatible shapes.
 
 ```qvr
@@ -37,17 +39,35 @@ define resolvent[State : Nat, Drive : Nat, Output : Nat](
     let response = solve(system, complex(b, 0.0 * b))
     return matmul(complex(c, 0.0 * c), response)
 
+export signature TimeDomain
+    define point(omega : Real) : Complex !{}
+
+export module Continuous : TimeDomain
+    export define point(omega : Real) : Complex !{} =
+        return complex(0.0, omega)
+
+export module Discrete : TimeDomain
+    export define point(omega : Real) : Complex !{} =
+        return complex(cos(omega), sin(omega))
+
+export define transfer[State : Nat, Drive : Nat, Output : Nat](
+    module T : TimeDomain, a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
+    c : Real[Fin Output, Fin State], omega : Real,
+) : Complex[Fin Output, Fin Drive] !{} =
+    let z <- T.point(omega)
+    resolvent[State, Drive, Output](a, b, c, z)
+
 export define continuous[State : Nat, Drive : Nat, Output : Nat](
     a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
     c : Real[Fin Output, Fin State], omega : Real,
 ) : Complex[Fin Output, Fin Drive] !{} =
-    resolvent[State, Drive, Output](a, b, c, complex(0.0, omega))
+    transfer[State, Drive, Output](Continuous, a, b, c, omega)
 
 export define discrete[State : Nat, Drive : Nat, Output : Nat](
     a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
     c : Real[Fin Output, Fin State], omega : Real,
 ) : Complex[Fin Output, Fin Drive] !{} =
-    resolvent[State, Drive, Output](a, b, c, complex(cos(omega), sin(omega)))
+    transfer[State, Drive, Output](Discrete, a, b, c, omega)
 
 export define output_spectrum[Output : Nat, Drive : Nat](
     transfer : Complex[Fin Output, Fin Drive],
@@ -91,4 +111,26 @@ define phase_example() : Bool !{} =
 
 test "the transfer functions carry the phase of the response and the output cross-spectrum is Hermitian" [numbers=float64] =
     expect phase_example()
+```
+
+## Laws
+
+For a system with real matrices, both points satisfy $z(-\omega) = \overline{z(\omega)}$, so the transfer function at $-\omega$ is the complex conjugate of the transfer function at $\omega$. The property below checks this symmetry for both domains through `transfer`, for a drawn stable system with two states, one input and two outputs.
+
+```qvr
+define conjugate_symmetric(module T : TimeDomain, a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real) : Bool !{} =
+    let ahead <- transfer[2, 1, 2](T, a, b, c, omega)
+    let behind <- transfer[2, 1, 2](T, a, b, c, 0.0 - omega)
+    let size = 1.0 + sum(sum(abs(ahead)))
+    return sum(sum(abs(behind - conj(ahead)))) <= 1e-10 * size
+
+define symmetric_in_both(raw : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real) : Bool !{} =
+    let shrunk = 0.3 * tanh(raw)
+    let damped = shrunk - [[1.0, 0.0], [0.0, 1.0]]
+    let continuous_ok <- conjugate_symmetric(Continuous, damped, b, c, omega)
+    let discrete_ok <- conjugate_symmetric(Discrete, shrunk, b, c, omega)
+    return continuous_ok && discrete_ok
+
+property "a real system's transfer function is conjugate symmetric in both time domains" [numbers=float64, cases=30, seed=61, size=3] forall (raw : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real in [1/4, 1, 5/2]) =
+    expect symmetric_in_both(raw, b, c, omega)
 ```

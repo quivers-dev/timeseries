@@ -19,60 +19,6 @@ $$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right) = \begin{p
 
 The following block defines both functions, with the helpers that assemble the augmented matrix row by row. [`convolution.transfer`](transfer.qvr.md) gives the response of the same system at each frequency.
 
-```qvr
-import convolution as Cv
-import std.data as D
-import std.math as Math
-
-export define linear_system_value[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], c : Real[Fin d], lag : Real) : Real !{} =
-    if lag >= 0.0 then
-        let propagated = matmul(expm(lag * a), b)
-        return sum(c * propagated)
-    else
-        return 0.0
-
-define augmented_entry[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], i : Int, j : Int) : Real !{} =
-    let extent = length(b)
-    if i == extent then
-        return 0.0
-    else
-        if j == extent then
-            return b[i]
-        else
-            return a[i, j]
-
-define augmented_row[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], i : Int) : Real[Fin nat_add(d, 1)] !{} =
-    let indices = for j : Fin nat_add(d, 1). j
-    traverse(indices, j -> augmented_entry(a, b, i, j))
-
-define finite_row[d : Nat](valid : Bool, row : Real[Fin d]) : Bool !{} =
-    let finite <- Cv.finite_array[d](row)
-    return valid && finite
-
-export define linear_system[d : Nat](a : Real[Fin d, Fin d], b : Real[Fin d], c : Real[Fin d]) : D.Result[Cv.Problem, Cv.Basis[1]] !{} =
-    let a_ok <- fold(a, true, valid -> row -> finite_row(valid, row))
-    let b_ok <- Cv.finite_array[d](b)
-    let c_ok <- Cv.finite_array[d](c)
-    if a_ok && b_ok && c_ok && length(b) > 0 then
-        let high <- Math.inf()
-        return D.Ok({values = values, integrals = integrals, low = 0.0, high = high})
-    else
-        return D.Err(Cv.InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin 1] !{} =
-        let at <- linear_system_value[d](a, b, c, lag)
-        return [at]
-    define integrals(lag : Real) : Real[Fin 1] !{} =
-        if lag > 0.0 then
-            let indices = for i : Fin nat_add(d, 1). i
-            let augmented <- traverse(indices, i -> augmented_row(a, b, i))
-            let integral = expm(lag * augmented)
-            let extent = length(b)
-            let column = for i : Fin d. integral[i, extent]
-            return [sum(c * column)]
-        else
-            return [0.0]
-```
 
 ## Named states
 
@@ -81,6 +27,10 @@ Models of physiology tend to have states with names, such as blood flow and volu
 For dynamics $\dot x = A x + b\,u(t)$ and readout $c$, `impulse` returns $h(\ell)$, and `antiderivative` returns $H(\ell) = \int_0^\ell h(u)\,\mathrm{d}u$ from the exponential of $A$ extended by one coordinate for the input, as in the numbered case. Both return zero at negative lags, and `antiderivative` also returns zero at lag zero. The type checker establishes that the dynamics, drive and readout are indexed by the same components; neither function checks that their entries are finite.
 
 ```qvr
+import convolution as Cv
+import std.data as D
+import std.math as Math
+
 export signature StateAxis
     alphabet Component
 
@@ -123,6 +73,25 @@ export module LinearResponse(Axis : StateAxis)
             return 0.0
 ```
 
+`LinearKernel(Axis)` is the impulse response of a linear system over the components of `Axis` as an instance of the [kernel family](../convolution.qvr.md#the-kernel-family) of the root module. Its parameters are the dynamics, the drive and the readout, its value and integral are `impulse` and `antiderivative`, and its bounds are $0$ and $+\infty$. `valid` holds when every entry of the three arrays is finite. `Cv.single(LinearKernel(Axis), p)` is thus the basis with one component that the system implies.
+
+```qvr
+export module LinearKernel(Axis : StateAxis) : Cv.KernelFamily
+    module Response = LinearResponse(Axis)
+    export family Parameters : Type = {dynamics : Real[Axis.Component, Axis.Component], drive : Real[Axis.Component], readout : Real[Axis.Component]}
+    export define valid(p : Parameters) : Bool !{} =
+        let total = sum(sum(abs(p.dynamics))) + sum(abs(p.drive)) + sum(abs(p.readout))
+        Math.finite(total)
+    export define value(p : Parameters, lag : Real) : Real !{} =
+        Response.impulse(p.dynamics, p.drive, p.readout, lag)
+    export define integral(p : Parameters, lag : Real) : Real !{} =
+        Response.antiderivative(p.dynamics, p.drive, p.readout, lag)
+    export define low(p : Parameters) : Real !{} =
+        return 0.0
+    export define high(p : Parameters) : Real !{} =
+        Math.inf()
+```
+
 ## Tests
 
 The tests compare each response with a closed form at one lag, so they support the implementation at those systems and lags only. The numbered system with $A = -1$ and $b = c = 1$ has $h(1) = e^{-1}$ and $H(1) = 1 - e^{-1}$, which the test requires to within $10^{-12}$. It also passes the system through `basis` in the [root module](../convolution.qvr.md), which requires that a centered difference of the integral agree with the kernel to within $10^{-6}$ at five lags between 0.11 and 0.83.
@@ -150,8 +119,12 @@ define shapes_agree() : Bool !{} =
 
 test "named axes give the same one- and two-state integral" [numbers=float64] =
     expect shapes_agree()
+module SingletonKernel = LinearKernel(Singleton)
+module NamedKernel = LinearKernel(Named)
+
 define numbered_example() : Bool !{} =
-    let system <- linear_system[1]([[-1.0]], [1.0], [1.0])
+    let p : SingletonKernel.Parameters = {dynamics = [[-1.0]], drive = [1.0], readout = [1.0]}
+    let system <- Cv.single(SingletonKernel, p)
     case system
         D.Ok(s) =>
             let decay <- s.values(1.0)
@@ -159,21 +132,27 @@ define numbered_example() : Bool !{} =
             let checked <- Cv.basis[1, 5](s.values, s.integrals, s.low, s.high, [0.11, 0.23, 0.36, 0.61, 0.83], 1e-6)
             case checked
                 D.Ok(_) =>
-                    return abs(decay[0] - exp(-1.0)) < 1e-12 && abs(integrated[0] - (1.0 - exp(-1.0))) < 1e-12
+                    return abs(decay[0] - exp(-1.0)) < 1e-12 && abs(integrated[0] - (1.0 - exp(-1.0))) < 1e-12 && s.low == 0.0
                 D.Err(_) =>
                     return false
         D.Err(_) =>
             return false
 
-test "the numbered system matches its closed form and differentiates to its kernel" [numbers=float64] =
+test "the one-state system matches its closed form and differentiates to its kernel" [numbers=float64] =
     expect numbered_example()
 
 define singular_numbered() : Bool !{} =
-    let a = [[0.0, 0.0], [1.0, -1.0]]
-    let integrator <- linear_system[2](a, [1.0, 0.0], [1.0, 0.0])
-    let chained <- linear_system[2](a, [1.0, 0.0], [0.0, 1.0])
-    case (integrator, chained)
-        (D.Ok(s), D.Ok(r)) =>
+    let a : Real[Named.Component, Named.Component] = [[0.0, 0.0], [1.0, -1.0]]
+    let integrator : NamedKernel.Parameters = {dynamics = a, drive = [1.0, 0.0], readout = [1.0, 0.0]}
+    let chain : NamedKernel.Parameters = {dynamics = a, drive = [1.0, 0.0], readout = [0.0, 1.0]}
+    let infinity <- Math.inf()
+    let undefined = infinity - infinity
+    let broken : NamedKernel.Parameters = {dynamics = [[0.0, undefined], [1.0, -1.0]], drive = [1.0, 0.0], readout = [0.0, 1.0]}
+    let made <- Cv.single(NamedKernel, integrator)
+    let chained <- Cv.single(NamedKernel, chain)
+    let refused <- Cv.single(NamedKernel, broken)
+    case (made, chained, refused)
+        (D.Ok(s), D.Ok(r), D.Err(Cv.InvalidParameters)) =>
             let held <- s.values(2.0)
             let ramp <- s.integrals(2.0)
             let rise <- r.values(1.0)
