@@ -26,7 +26,7 @@ which moves an imprecise estimate toward the population mean more than it moves 
 The block below defines the record `Summary`, which holds $\hat\mu$ as `mean` and $\operatorname{Var}(\hat\mu)$ as `variance`, and the two functions. The argument `between_variance` is the variance $\tau^2$ itself, on the same scale as the sampling variances. Both functions are pure and check nothing: each $v_i + \tau^2$ must be positive, and `summary` needs at least one participant, since the total weight of an empty array is zero.
 
 ```qvr
-import observation as O
+import std.weights as weights
 
 export record Summary {mean : Real, variance : Real}
 
@@ -188,12 +188,12 @@ program fixed_law[Measure : Nat, FixedEffect : Nat](measurements : Real[Fin Meas
 
 export fixed_law
 
-define joint_run[Subject : Nat](estimates : Real[Fin Subject], variance : Real[Fin Subject], effect : Real[Fin Subject], population_mean : Real, between_variance : Real) : Real[Fin Subject] * Real !{} =
-    handle score with O.weigh[Real[Fin Subject]](0.0) in
+define joint_run[Subject : Nat](estimates : Real[Fin Subject], variance : Real[Fin Subject], effect : Real[Fin Subject], population_mean : Real, between_variance : Real) : Real[Fin Subject] * LogWeight !{} =
+    handle score with weights.weigh in
         random_effects[Subject](estimates, variance, effect, population_mean, between_variance)
 
-define pooled_run[Subject : Nat](entries : Real[Fin Subject, Fin 3], deviations : Real[Fin Subject, Fin 1]) : Real * Real !{} =
-    handle score with O.weigh[Real](0.0) in
+define pooled_run[Subject : Nat](entries : Real[Fin Subject, Fin 3], deviations : Real[Fin Subject, Fin 1]) : Real * LogWeight !{} =
+    handle score with weights.weigh in
         pooled(entries, 0.0, deviations)
 
 export define pooled_log_density[Subject : Nat](estimates : Real[Fin Subject], variance : Real[Fin Subject], population_mean : Real, between_variance : Real) : Real !{} =
@@ -201,10 +201,10 @@ export define pooled_log_density[Subject : Nat](estimates : Real[Fin Subject], v
     let entries = for i : Fin Subject, j : Fin 3. select(j == 0, spread, select(j == 1, sqrt(variance[i]), 1.0))
     let deviations = for i : Fin Subject, j : Fin 1. estimates[i] - population_mean
     let run <- pooled_run[Subject](entries, deviations)
-    return run[1]
+    return weight_value(run[1])
 
-define fixed_run[Measure : Nat, FixedEffect : Nat](measurements : Real[Fin Measure], design : Real[Fin Measure, Fin FixedEffect], coefficients : Real[Fin FixedEffect], marginal : Real[Fin Measure, Fin Measure]) : Real[Fin Measure] * Real !{} =
-    handle score with O.weigh[Real[Fin Measure]](0.0) in
+define fixed_run[Measure : Nat, FixedEffect : Nat](measurements : Real[Fin Measure], design : Real[Fin Measure, Fin FixedEffect], coefficients : Real[Fin FixedEffect], marginal : Real[Fin Measure, Fin Measure]) : Real[Fin Measure] * LogWeight !{} =
+    handle score with weights.weigh in
         fixed_law[Measure, FixedEffect](measurements, design, coefficients, marginal)
 ```
 
@@ -216,7 +216,7 @@ define posterior_mode(estimate : Real, variance : Real, population_mean : Real, 
     let above <- joint_run[1]([estimate], [variance], [center + shift], population_mean, between_variance)
     let below <- joint_run[1]([estimate], [variance], [center - shift], population_mean, between_variance)
     let peak <- joint_run[1]([estimate], [variance], [center], population_mean, between_variance)
-    return abs(above[1] - below[1]) <= 1e-10 * (1.0 + abs(peak[1])) && peak[1] >= above[1]
+    return abs(weight_value(above[1]) - weight_value(below[1])) <= 1e-10 * (1.0 + abs(weight_value(peak[1]))) && weight_value(peak[1]) >= weight_value(above[1])
 
 property "the posterior mean of an effect is the peak of the joint density" [numbers=float64] forall (estimate : Real in [-3, 0, 4], variance : Real in [1/2, 1, 3], population_mean : Real in [-1, 2], between_variance : Real in [1/4, 1, 9], shift : Real in [1/10, 1, 5]) =
     expect posterior_mode(estimate, variance, population_mean, between_variance, shift)
@@ -249,7 +249,7 @@ define restricted_from_weight() : Bool !{} =
     let fit <- fit_fixed[3, 2](measurements, design, marginal)
     let run <- fixed_run[3, 2](measurements, design, fit.estimates, marginal)
     let information = inverse(fit.covariance)
-    let expected = run[1] + 1.8378770664093453 - 0.5 * logdet_pd(information)
+    let expected = weight_value(run[1]) + 1.8378770664093453 - 0.5 * logdet_pd(information)
     return abs(fit.restricted_log_density - expected) < 1e-12 * (1.0 + abs(expected))
 
 test "the restricted density is the Gaussian weight at the estimate with the coefficients integrated out" [numbers=float64] =
