@@ -50,3 +50,27 @@ test "step up rejects a p-value above its own bound when a larger one meets its 
 
 - Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. *Journal of the Royal Statistical Society Series B: Statistical Methodology*, 57(1), 289–300. [doi:10.1111/j.2517-6161.1995.tb02031.x](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)
 - Benjamini, Y., & Yekutieli, D. (2001). The control of the false discovery rate in multiple testing under dependency. *The Annals of Statistics*, 29(4), 1165–1188. [doi:10.1214/aos/1013699998](https://doi.org/10.1214/aos/1013699998)
+
+## Laws of the step-up rule
+
+The two properties below check the procedure as a family of decisions indexed by the level and by the order of the tests. Raising the level never withdraws a rejection, and permuting the tests permutes the decisions with them.
+
+```qvr
+define monotone_in_level(probabilities : Real[Fin 4], low : Real, raise : Real) : Bool !{} =
+    let strict <- benjamini_hochberg[4](probabilities, low)
+    let loose <- benjamini_hochberg[4](probabilities, low + raise)
+    return sum(select(strict && not loose, 1, 0)) == 0
+
+property "a higher level keeps every rejection of a lower one" [numbers=float64] forall (probabilities : Real[Fin 4] in [[0.5, 0.03, 0.01, 0.02], [0.04, 0.03, 0.2, 0.011], [0.9, 0.8, 0.7, 0.001], [0.02, 0.02, 0.02, 0.02]], low : Real in [1/100, 1/20, 1/10], raise : Real in [0, 1/100, 1/5]) =
+    expect monotone_in_level(probabilities, low, raise)
+
+define reversed_order(probabilities : Real[Fin 4], level : Real) : Bool !{} =
+    let forward <- benjamini_hochberg[4](probabilities, level)
+    let flipped = for i : Fin 4. probabilities[3 - int(i)]
+    let backward <- benjamini_hochberg[4](flipped, level)
+    let unflipped = for i : Fin 4. backward[3 - int(i)]
+    return sum(select(forward == unflipped, 0, 1)) == 0
+
+property "reordering the tests reorders the decisions" [numbers=float64] forall (probabilities : Real[Fin 4] in [[0.5, 0.03, 0.01, 0.02], [0.04, 0.03, 0.2, 0.011], [0.9, 0.8, 0.7, 0.001]], level : Real in [1/20, 1/10, 1/4]) =
+    expect reversed_order(probabilities, level)
+```

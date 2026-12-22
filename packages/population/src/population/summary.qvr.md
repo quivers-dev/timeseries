@@ -26,6 +26,8 @@ which moves an imprecise estimate toward the population mean more than it moves 
 The block below defines the record `Summary`, which holds $\hat\mu$ as `mean` and $\operatorname{Var}(\hat\mu)$ as `variance`, and the two functions. The argument `between_variance` is the variance $\tau^2$ itself, on the same scale as the sampling variances. Both functions are pure and check nothing: each $v_i + \tau^2$ must be positive, and `summary` needs at least one participant, since the total weight of an empty array is zero.
 
 ```qvr
+import observation as O
+
 export record Summary {mean : Real, variance : Real}
 
 export define summary[Subject : Nat](
@@ -141,3 +143,116 @@ define random_effect_example() : Bool !{} =
 test "measurements share only the random effects on their paired design rows" [numbers=float64] =
     expect random_effect_example()
 ```
+
+## The hierarchy as a program
+
+The program `random_effects` states the two lines of the hierarchy at the top of this module: each participant's effect is drawn from the population, and that participant's estimate is observed around it. Run with the effects given as well, it scores their joint density, whose maximum over one participant's effect is `subject_mean`. The marginalized chain `pooled` integrates each effect out with a Gaussian message, one participant per entry, which leaves $b_i \sim \mathcal{N}(\mu, v_i + \tau^2)$. Its log density is a quadratic in $\mu$ whose peak is the `summary` mean and whose curvature is the inverse of the `summary` variance. `fixed_law` is the Gaussian law of the estimates that share random effects, and its weight at the generalized least-squares estimate differs from the restricted log density by the terms that integrate $\beta$ out.
+
+```qvr
+object Participant : FinSet 1
+object PooledEntry : Real 3
+object Effect : Real 1
+
+program random_effects[Subject : Nat](estimates : Real[Fin Subject], variance : Real[Fin Subject], effect : Real[Fin Subject], population_mean : Real, between_variance : Real) : Subject -> Subject
+    let spread = sqrt(between_variance)
+    let noise = sqrt(variance)
+    observe effect : Subject <- Normal(loc=population_mean, scale=spread)
+    observe estimates : Subject <- Normal(loc=effect, scale=noise)
+    return effect
+
+export random_effects
+
+# Entry columns: the spread of the participant's effect around the population
+# mean, the sampling spread of the estimate, and the weight of the estimate.
+program pooled_cell(entry, previous) : PooledEntry * Effect -> Effect
+    let spread = entry[0]
+    let noise = entry[1]
+    let weight = entry[2]
+    let center = 0.0 * previous
+    marginalize deviation : Effect <- Normal(loc=center, scale=spread)
+        observe deviation_estimate <- Normal(loc=deviation, scale=noise) [weights=weight]
+    return deviation
+
+define pooled_chain = scan(pooled_cell, init=start)
+
+program pooled(start : Real) : PooledEntry -> Effect
+    let path <- apply pooled_chain [start]
+    return start
+
+export pooled
+
+program fixed_law[Measure : Nat, FixedEffect : Nat](measurements : Real[Fin Measure], design : Real[Fin Measure, Fin FixedEffect], coefficients : Real[Fin FixedEffect], marginal : Real[Fin Measure, Fin Measure]) : Participant -> Participant
+    let center = matmul(design, coefficients)
+    observe measurements <- MultivariateNormal(loc=center, covariance_matrix=marginal)
+    return measurements
+
+export fixed_law
+
+define joint_run[Subject : Nat](estimates : Real[Fin Subject], variance : Real[Fin Subject], effect : Real[Fin Subject], population_mean : Real, between_variance : Real) : Real[Fin Subject] * Real !{} =
+    handle score with O.weigh[Real[Fin Subject]](0.0) in
+        random_effects[Subject](estimates, variance, effect, population_mean, between_variance)
+
+define pooled_run[Subject : Nat](entries : Real[Fin Subject, Fin 3], deviations : Real[Fin Subject, Fin 1]) : Real * Real !{} =
+    handle score with O.weigh[Real](0.0) in
+        pooled(entries, 0.0, deviations)
+
+export define pooled_log_density[Subject : Nat](estimates : Real[Fin Subject], variance : Real[Fin Subject], population_mean : Real, between_variance : Real) : Real !{} =
+    let spread = sqrt(between_variance)
+    let entries = for i : Fin Subject, j : Fin 3. select(j == 0, spread, select(j == 1, sqrt(variance[i]), 1.0))
+    let deviations = for i : Fin Subject, j : Fin 1. estimates[i] - population_mean
+    let run <- pooled_run[Subject](entries, deviations)
+    return run[1]
+
+define fixed_run[Measure : Nat, FixedEffect : Nat](measurements : Real[Fin Measure], design : Real[Fin Measure, Fin FixedEffect], coefficients : Real[Fin FixedEffect], marginal : Real[Fin Measure, Fin Measure]) : Real[Fin Measure] * Real !{} =
+    handle score with O.weigh[Real[Fin Measure]](0.0) in
+        fixed_law[Measure, FixedEffect](measurements, design, coefficients, marginal)
+```
+
+The first property shifts one participant's effect by the same amount to either side of `subject_mean` and checks that the joint density is equal at the two points. The second checks the pooled density against the `summary` estimate and variance: equal at $\hat\mu \pm h$, and lower than at $\hat\mu$ by $h^2 / 2\operatorname{Var}(\hat\mu)$. The third reads the restricted log density from the Gaussian weight at $\hat\beta$, adding $\tfrac{p}{2}\log 2\pi - \tfrac12\log\det J$ with $J$ the inverse of the coefficient covariance.
+
+```qvr
+define posterior_mode(estimate : Real, variance : Real, population_mean : Real, between_variance : Real, shift : Real) : Bool !{} =
+    let center <- subject_mean(estimate, variance, population_mean, between_variance)
+    let above <- joint_run[1]([estimate], [variance], [center + shift], population_mean, between_variance)
+    let below <- joint_run[1]([estimate], [variance], [center - shift], population_mean, between_variance)
+    let peak <- joint_run[1]([estimate], [variance], [center], population_mean, between_variance)
+    return abs(above[1] - below[1]) <= 1e-10 * (1.0 + abs(peak[1])) && peak[1] >= above[1]
+
+property "the posterior mean of an effect is the peak of the joint density" [numbers=float64] forall (estimate : Real in [-3, 0, 4], variance : Real in [1/2, 1, 3], population_mean : Real in [-1, 2], between_variance : Real in [1/4, 1, 9], shift : Real in [1/10, 1, 5]) =
+    expect posterior_mode(estimate, variance, population_mean, between_variance, shift)
+
+define pooled_peak(between_variance : Real, shift : Real) : Bool !{} =
+    let estimates = [2.0, 4.0, -1.0]
+    let variance = [1.0, 3.0, 1.0 / 2.0]
+    let combined <- summary[3](estimates, variance, between_variance)
+    let peak <- pooled_log_density[3](estimates, variance, combined.mean, between_variance)
+    let above <- pooled_log_density[3](estimates, variance, combined.mean + shift, between_variance)
+    let below <- pooled_log_density[3](estimates, variance, combined.mean - shift, between_variance)
+    let drop = shift * shift / (2.0 * combined.variance)
+    return abs(above - below) <= 1e-10 * (1.0 + abs(peak)) && abs(peak - above - drop) <= 1e-10 * (1.0 + abs(peak))
+
+property "the pooled chain peaks at the summary estimate with the summary variance" [numbers=float64] forall (between_variance : Real in [0, 1/4, 2, 50], shift : Real in [1/10, 1, 3]) =
+    expect pooled_peak(between_variance, shift)
+
+define pooled_marginal() : Bool !{} =
+    let pooled_value <- pooled_log_density[2]([2.0, 4.0], [1.0, 3.0], 1.0, 1.0)
+    let expected = -1.8378770664093453 - 0.5 * log(2.0) - 0.25 - 0.5 * log(4.0) - 9.0 / 8.0
+    return abs(pooled_value - expected) < 1e-12
+
+test "integrating each effect leaves the estimates normal with the summed variance" [numbers=float64] =
+    expect pooled_marginal()
+
+define restricted_from_weight() : Bool !{} =
+    let measurements = [1.0, 2.0, 3.0]
+    let design = [[1.0, 0.0], [1.0, 1.0], [1.0, 3.0]]
+    let marginal <- marginal_covariance[3, 2]([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [[1.0, 0.0], [1.0, 0.0], [0.0, 1.0]], [[2.0, 0.0], [0.0, 3.0]])
+    let fit <- fit_fixed[3, 2](measurements, design, marginal)
+    let run <- fixed_run[3, 2](measurements, design, fit.estimates, marginal)
+    let information = inverse(fit.covariance)
+    let expected = run[1] + 1.8378770664093453 - 0.5 * logdet_pd(information)
+    return abs(fit.restricted_log_density - expected) < 1e-12 * (1.0 + abs(expected))
+
+test "the restricted density is the Gaussian weight at the estimate with the coefficients integrated out" [numbers=float64] =
+    expect restricted_from_weight()
+```
+
