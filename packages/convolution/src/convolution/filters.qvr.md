@@ -190,3 +190,48 @@ define unknown_resampling() : Bool !{} =
 test "conditioning refuses an unreproducible resampling step" [numbers=float64] =
     expect unknown_resampling()
 ```
+
+## Laws of the recorded steps
+
+Two laws relate the recorded steps to one another. First, filters compose by convolving their taps: within a segment, a causal filter with taps $a$ followed by one with taps $b$ is the causal filter with taps $a * b$, since the omitted terms of both passes reach before the start of the segment. Second, a zero-phase filter is a causal filter followed by the same filter run backward in time: on a single segment, $F^{\mathsf T} = J F J$ for the reversal $J$, because $F$ is constant along its diagonals. The first property checks the composition through `conditioned` on a recorded history of two causal steps, on two channels in two segments, and the second checks the zero-phase identity through `filtered`, both to within $10^{-12}$ relative to the size of the samples.
+
+```qvr
+define composed(a : Real[Fin 2], b : Real[Fin 2], x : Real[Fin 5, Fin 2]) : Bool !{} =
+    let run : C.Run = {session = "s", run = "r"}
+    let clock = C.MetricClock(Recording, run, "sampling", 1.0)
+    let rate : G.Rate = {numerator = 1, denominator = 1}
+    let grid : G.Grid[Recording, 5] = G.Grid(clock, 0.0, rate)
+    let observed = [[true, true], [true, true], [true, true], [true, true], [true, true]]
+    let starts = [true, false, false, true, false]
+    let first_taps = D.Cons(a[0], D.Cons(a[1], D.Nil))
+    let second_taps = D.Cons(b[0], D.Cons(b[1], D.Nil))
+    let convolved = D.Cons(a[0] * b[0], D.Cons(a[0] * b[1] + a[1] * b[0], D.Cons(a[1] * b[1], D.Nil)))
+    let cascade : D.List[S.Step] = D.Cons(S.Filtered(first_taps, S.Causal), D.Cons(S.Filtered(second_taps, S.Causal), D.Nil))
+    let single : D.List[S.Step] = D.Cons(S.Filtered(convolved, S.Causal), D.Nil)
+    let twice : S.Series[Recording, 5, 2] = S.Series(grid, x, observed, starts, cascade)
+    let once : S.Series[Recording, 5, 2] = S.Series(grid, x, observed, starts, single)
+    let left <- conditioned[Recording, 5, 2](twice, x)
+    let right <- conditioned[Recording, 5, 2](once, x)
+    let size = (1.0 + sum(sum(abs(x)))) * (1.0 + sum(abs(a))) * (1.0 + sum(abs(b)))
+    case (left, right)
+        (D.Ok(y), D.Ok(z)) =>
+            return sum(sum(abs(y - z))) <= 1e-12 * size
+        _ =>
+            return false
+
+property "two recorded causal filters are one filter with the convolved taps" [numbers=float64, cases=40, seed=79, size=3] forall (a : Real[Fin 2], b : Real[Fin 2], x : Real[Fin 5, Fin 2]) =
+    expect composed(a, b, x)
+
+define reversed_pass(taps : Real[Fin 3], x : Real[Fin 6]) : Bool !{} =
+    let start = [true, false, false, false, false, false]
+    let both <- filtered[6, 3](taps, S.ZeroPhase, x, start)
+    let forward <- filtered[6, 3](taps, S.Causal, x, start)
+    let flipped = for i : Fin 6. forward[5 - i]
+    let backward <- filtered[6, 3](taps, S.Causal, flipped, start)
+    let unflipped = for i : Fin 6. backward[5 - i]
+    let size = (1.0 + sum(abs(x))) * (1.0 + sum(abs(taps))) * (1.0 + sum(abs(taps)))
+    return sum(abs(both - unflipped)) <= 1e-12 * size
+
+property "a zero-phase filter is the causal filter followed by its time reverse" [numbers=float64, cases=40, seed=83, size=3] forall (taps : Real[Fin 3], x : Real[Fin 6]) =
+    expect reversed_pass(taps, x)
+```
