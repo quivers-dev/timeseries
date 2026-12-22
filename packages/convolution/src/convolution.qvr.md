@@ -415,6 +415,69 @@ test "a kernel that is nonzero beyond its bounds is refused" [numbers=float64] =
     expect refuses_support_beyond_bounds()
 ```
 
+
+## Laws of the basis operations
+
+`scaled` and `delayed` are actions on bases: scalings compose by multiplying their constants, delays compose by adding their shifts, and a scaling commutes with a delay. The property below checks the three laws on the values and integrals of an Erlang basis at listed lags, constants and shifts, and that the bounds move with the delays.
+
+```qvr
+define evaluated(made : D.Result[Problem, Basis[1]], lag : Real) : Real[Fin 2] !{} =
+    case made
+        D.Ok(b) =>
+            let at <- b.values(lag)
+            let area <- b.integrals(lag)
+            return [at[0], area[0]]
+        D.Err(_) =>
+            let undefined <- Math.nan()
+            return [undefined, undefined]
+
+define scaled_then(made : D.Result[Problem, Basis[1]], scale : Real) : D.Result[Problem, Basis[1]] !{} =
+    case made
+        D.Ok(b) =>
+            scaled[1](b, scale)
+        D.Err(problem) =>
+            return D.Err(problem)
+
+define delayed_then(made : D.Result[Problem, Basis[1]], shift : Real) : D.Result[Problem, Basis[1]] !{} =
+    case made
+        D.Ok(b) =>
+            delayed[1](b, shift)
+        D.Err(problem) =>
+            return D.Err(problem)
+
+define low_of(made : D.Result[Problem, Basis[1]]) : Real !{} =
+    case made
+        D.Ok(b) =>
+            return b.low
+        D.Err(_) =>
+            let undefined <- Math.nan()
+            return undefined
+
+define action_laws(first : Real, second : Real, shift : Real, later : Real, lag : Real) : Bool !{} =
+    let base <- erlang(2, 1.5)
+    let twice_scaled <- scaled_then(base, first)
+    let scaled_twice <- scaled_then(twice_scaled, second)
+    let scaled_once <- scaled_then(base, first * second)
+    let delayed_once <- delayed_then(base, shift)
+    let delayed_twice <- delayed_then(delayed_once, later)
+    let delayed_sum <- delayed_then(base, shift + later)
+    let scale_then_delay <- delayed_then(twice_scaled, shift)
+    let delay_then_scale <- scaled_then(delayed_once, first)
+    let a <- evaluated(scaled_twice, lag)
+    let b <- evaluated(scaled_once, lag)
+    let c <- evaluated(delayed_twice, lag)
+    let d <- evaluated(delayed_sum, lag)
+    let e <- evaluated(scale_then_delay, lag)
+    let f <- evaluated(delay_then_scale, lag)
+    let low_twice <- low_of(delayed_twice)
+    let low_sum <- low_of(delayed_sum)
+    let size = 1.0 + sum(abs(a)) + sum(abs(c))
+    return sum(abs(a - b)) <= 1e-12 * size && sum(abs(c - d)) <= 1e-12 * size && sum(abs(e - f)) <= 1e-12 * size && abs(low_twice - low_sum) <= 1e-12
+
+property "scalings multiply, delays add, and a scaling commutes with a delay" [numbers=float64] forall (first : Real in [-2, 0, 1/3, 3], second : Real in [1/2, 5], shift : Real in [-1, 0, 7/4], later : Real in [1/4, 2], lag : Real in [-1, 1/2, 2, 6]) =
+    expect action_laws(first, second, shift, later, lag)
+```
+
 ## Package references
 
 - de Boor, C. (1972). On calculating with B-splines. *Journal of Approximation Theory*, 6(1), 50–62. [doi:10.1016/0021-9045(72)90080-9](https://doi.org/10.1016/0021-9045(72)90080-9)
