@@ -93,7 +93,7 @@ property "the posterior agrees with the information form" [numbers=float64, case
 
 ## The sources as a program
 
-`source_joint` states the model behind the posterior: the sources are drawn from $\mathcal{N}(0, \Sigma)$ and the channels are observed around $L^{\mathsf T}s$ with noise covariance $N$. Run with the sources given, its weight is the joint log density $\log p(s) + \log p(y \mid s)$. By Bayes' rule, subtracting the log posterior density of $s$ leaves $\log p(y)$, which does not depend on $s$. The property below checks that the posterior of `posterior_mean` and `posterior_covariance` does this at two source vectors, and that the constant is the Gaussian log density of $y$ under $L^{\mathsf T}\Sigma L + N$.
+`source_joint` states the model behind the posterior: the sources are drawn from $\mathcal{N}(0, \Sigma)$ and the channels are observed around $L^{\mathsf T}s$ with noise covariance $N$. Run with the sources given, its weight is the joint log density $\log p(s) + \log p(y \mid s)$. By Bayes' rule, subtracting the log posterior density of $s$ leaves $\log p(y)$, which does not depend on $s$. `recording_marginal` observes $y$ under that marginal law, $\mathcal{N}(0, L^{\mathsf T}\Sigma L + N)$, and `evidence` is its weight, the log evidence of the recording. The property below checks that the posterior of `posterior_mean` and `posterior_covariance` leaves the same constant at two source vectors, that the constant is `evidence`, and that `evidence` agrees with the Gaussian log density computed from an explicit inverse and determinant.
 
 ```qvr
 object Recording : FinSet 1
@@ -111,6 +111,25 @@ define joint_run[Source : Nat, Channel : Nat](sources : Real[Fin Source], observ
     handle score with weights.weigh in
         source_joint[Source, Channel](sources, observed, field, source_prior, noise)
 
+program recording_marginal[Source : Nat, Channel : Nat](observed : Real[Fin Channel], field : Real[Fin Source, Fin Channel], source_prior : Real[Fin Source, Fin Source], noise : Real[Fin Channel, Fin Channel]) : Recording -> Recording
+    let covariance = matmul(matmul(transpose(field), source_prior), field) + noise
+    let origin = 0.0 * observed
+    observe observed <- MultivariateNormal(loc=origin, covariance_matrix=covariance)
+    return observed
+
+export recording_marginal
+
+define marginal_run[Source : Nat, Channel : Nat](observed : Real[Fin Channel], field : Real[Fin Source, Fin Channel], source_prior : Real[Fin Source, Fin Source], noise : Real[Fin Channel, Fin Channel]) : Real[Fin Channel] * LogWeight !{} =
+    handle score with weights.weigh in
+        recording_marginal[Source, Channel](observed, field, source_prior, noise)
+
+export define evidence[Source : Nat, Channel : Nat](
+    field : Real[Fin Source, Fin Channel], source_prior : Real[Fin Source, Fin Source],
+    noise : Real[Fin Channel, Fin Channel], observed : Real[Fin Channel],
+) : Real !{} =
+    let run <- marginal_run[Source, Channel](observed, field, source_prior, noise)
+    return weight_value(run[1])
+
 define evidence_through(sources : Real[Fin 2], observed : Real[Fin 2], field : Real[Fin 2, Fin 2], prior : Real[Fin 2, Fin 2], noise : Real[Fin 2, Fin 2]) : Real !{} =
     let mean <- posterior_mean[2, 2](field, prior, noise, observed)
     let covariance <- posterior_covariance[2, 2](field, prior, noise)
@@ -124,10 +143,11 @@ define bayes_rule(a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 2], field : Real[F
     let noise = matmul(b, transpose(b)) + identity
     let at_first <- evidence_through(first, observed, field, prior, noise)
     let at_second <- evidence_through(second, observed, field, prior, noise)
+    let expected <- evidence[2, 2](field, prior, noise, observed)
     let marginal = matmul(matmul(transpose(field), prior), field) + noise
-    let expected = weight_value(log_prob(MultivariateNormal(loc=0.0 * observed, covariance_matrix=marginal), observed))
+    let dense = 0.0 - log(2.0 * 3.141592653589793) - 0.5 * (log(det(marginal)) + sum(observed * matmul(inverse(marginal), observed)))
     let size = 1.0 + abs(expected) + sum(abs(first)) + sum(abs(second))
-    return abs(at_first - expected) <= 1e-8 * size && abs(at_second - expected) <= 1e-8 * size
+    return abs(at_first - expected) <= 1e-8 * size && abs(at_second - expected) <= 1e-8 * size && abs(expected - dense) <= 1e-8 * (1.0 + abs(dense))
 
 property "the joint density over the posterior density is the evidence at every source vector" [numbers=float64, cases=40, seed=23, size=3] forall (a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 2], field : Real[Fin 2, Fin 2], observed : Real[Fin 2], first : Real[Fin 2], second : Real[Fin 2]) =
     expect bayes_rule(a, b, field, observed, first, second)
