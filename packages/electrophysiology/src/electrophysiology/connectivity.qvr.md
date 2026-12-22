@@ -184,9 +184,31 @@ define pair_laws(values : Real[Fin 4]) : Bool !{} =
     let consistency <- symmetric[4](PairwiseConsistency, values, reversed)
     let lag <- symmetric[4](LagIndex, values, reversed)
     let weighted <- symmetric[4](WeightedLagIndex, values, reversed)
+    let perfect <- perfectly_coupled(values)
+    return locking && consistency && lag && weighted && perfect
+
+# The law that pins each instance to its scale: a coupling with no spread
+# measures one. Identical phase differences give a phase-locking value and a
+# pairwise consistency of one, and imaginary parts of one sign give lag
+# indices of one, whatever their sizes.
+define unit_measure[Epoch : Nat](module M : PairMeasure, values : Real[Fin Epoch]) : Bool !{} =
+    let found <- M.measure[Epoch](values)
+    case found
+        D.Ok(value) =>
+            return abs(value - 1.0) <= 1e-12
+        D.Err(_) =>
+            return false
+
+define perfectly_coupled(values : Real[Fin 4]) : Bool !{} =
+    let same = 0.0 * values + values[0]
+    let one_sign = abs(values) + 0.5
+    let locking <- unit_measure[4](PhaseLocking, same)
+    let consistency <- unit_measure[4](PairwiseConsistency, same)
+    let lag <- unit_measure[4](LagIndex, one_sign)
+    let weighted <- unit_measure[4](WeightedLagIndex, 0.0 - one_sign)
     return locking && consistency && lag && weighted
 
-property "every pair measure ignores the order of epochs and of the two signals" [numbers=float64, cases=40, seed=73, size=3] forall (values : Real[Fin 4]) =
+property "every pair measure ignores the order of epochs and of the two signals, and measures one for a coupling with no spread" [numbers=float64, cases=40, seed=73, size=3] forall (values : Real[Fin 4]) =
     expect pair_laws(values)
 ```
 

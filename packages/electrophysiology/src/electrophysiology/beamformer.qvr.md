@@ -108,6 +108,26 @@ define least_variance(lead : Real[Fin 3], a : Real[Fin 3, Fin 3], v : Real[Fin 3
 
 property "the unit-gain filter has the least output variance" [numbers=float64, cases=40, seed=67, size=3] forall (lead : Real[Fin 3], a : Real[Fin 3, Fin 3], v : Real[Fin 3]) =
     expect least_variance(lead, a, v)
+
+# The same law over complex scalars, for a Hermitian covariance A A^H + I and a
+# move along a direction that keeps the gain l^H w.
+define least_variance_complex(lead_re : Real[Fin 3], lead_im : Real[Fin 3], a_re : Real[Fin 3, Fin 3], a_im : Real[Fin 3, Fin 3], v_re : Real[Fin 3], v_im : Real[Fin 3]) : Bool !{} =
+    let a = for i : Fin 3, j : Fin 3. complex(a_re[i, j], a_im[i, j])
+    let identity = for i : Fin 3, j : Fin 3. complex(select(i == j, 1.0, 0.0), 0.0)
+    let covariance = matmul(a, transpose(conj(a))) + identity
+    let lead = for i : Fin 3. complex(select(int(i) == 0, 1.0 + lead_re[i] * lead_re[i], lead_re[i]), lead_im[i])
+    let v = for i : Fin 3. complex(v_re[i], v_im[i])
+    let w <- beam[3](ComplexScalars, lead, covariance)
+    let gain = sum(conj(w) * lead)
+    let variance = re(sum(conj(w) * matmul(covariance, w)))
+    let bound = 1.0 / re(sum(conj(lead) * matmul(inverse(covariance), lead)))
+    let moved = w + complex(0.1, 0.0) * (v - sum(conj(lead) * v) * w)
+    let moved_variance = re(sum(conj(moved) * matmul(covariance, moved)))
+    let size = 1.0 + abs(bound)
+    return abs(gain - complex(1.0, 0.0)) <= 1e-10 && abs(variance - bound) <= 1e-10 * size && moved_variance >= variance - 1e-10 * size
+
+property "the complex unit-gain filter has the least output variance" [numbers=float64, cases=30, seed=67, size=3] forall (lead_re : Real[Fin 3], lead_im : Real[Fin 3], a_re : Real[Fin 3, Fin 3], a_im : Real[Fin 3, Fin 3], v_re : Real[Fin 3], v_im : Real[Fin 3]) =
+    expect least_variance_complex(lead_re, lead_im, a_re, a_im, v_re, v_im)
 ```
 
 
