@@ -33,40 +33,64 @@ With the weights, an epoch whose phase difference is near zero, and whose sign i
 
 Each function returns `InvalidParameters`, the error of [`electrophysiology.preprocess`](preprocess.qvr.md), where its measure is undefined. `ppc` requires at least two epochs, since it divides by $n(n-1)$. `wpli` requires $\sum_j |y_j|$ to be positive, which fails when every $y_j$ is zero and when there are no epochs. The other two require at least one epoch.
 
+The four measures are instances of one family. `PairMeasure` is its signature: a measure takes one real value per epoch, a phase difference or an imaginary part, and returns one number or `InvalidParameters`. `PhaseLocking`, `PairwiseConsistency`, `LagIndex` and `WeightedLagIndex` are its instances, and `plv`, `ppc`, `pli` and `wpli` call them.
+
 ```qvr
 import std.data as D
 import std.math as Math
 import electrophysiology.preprocess as P
 
+# One number from the per-epoch values of a pair of signals: phase
+# differences for the locking measures, imaginary cross-spectra for the lag
+# measures.
+export signature PairMeasure
+    define measure[Epoch : Nat](values : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{}
+
+export module PhaseLocking : PairMeasure
+    export define measure[Epoch : Nat](phase : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
+        if length(phase) == 0 then
+            return D.Err(P.InvalidParameters)
+        else
+            let average_cos = mean(cos(phase))
+            let average_sin = mean(sin(phase))
+            return D.Ok(sqrt(average_cos * average_cos + average_sin * average_sin))
+
+export module PairwiseConsistency : PairMeasure
+    export define measure[Epoch : Nat](phase : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
+        if length(phase) < 2 then
+            return D.Err(P.InvalidParameters)
+        else
+            let cosine = sum(cos(phase))
+            let sine = sum(sin(phase))
+            let count = sum(0.0 * phase + 1.0)
+            return D.Ok((cosine * cosine + sine * sine - count) / (count * (count - 1.0)))
+
+export module LagIndex : PairMeasure
+    export define measure[Epoch : Nat](imaginary : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
+        if length(imaginary) == 0 then
+            return D.Err(P.InvalidParameters)
+        else
+            return D.Ok(abs(mean(sign(imaginary))))
+
+export module WeightedLagIndex : PairMeasure
+    export define measure[Epoch : Nat](imaginary : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
+        let weight = sum(abs(imaginary))
+        if weight > 0.0 then
+            return D.Ok(abs(sum(imaginary)) / weight)
+        else
+            return D.Err(P.InvalidParameters)
+
 export define plv[Epoch : Nat](phase : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
-    if length(phase) == 0 then
-        return D.Err(P.InvalidParameters)
-    else
-        let average_cos = mean(cos(phase))
-        let average_sin = mean(sin(phase))
-        return D.Ok(sqrt(average_cos * average_cos + average_sin * average_sin))
+    PhaseLocking.measure[Epoch](phase)
 
 export define ppc[Epoch : Nat](phase : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
-    if length(phase) < 2 then
-        return D.Err(P.InvalidParameters)
-    else
-        let cosine = sum(cos(phase))
-        let sine = sum(sin(phase))
-        let count = sum(0.0 * phase + 1.0)
-        return D.Ok((cosine * cosine + sine * sine - count) / (count * (count - 1.0)))
+    PairwiseConsistency.measure[Epoch](phase)
 
 export define pli[Epoch : Nat](imaginary : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
-    if length(imaginary) == 0 then
-        return D.Err(P.InvalidParameters)
-    else
-        return D.Ok(abs(mean(sign(imaginary))))
+    LagIndex.measure[Epoch](imaginary)
 
 export define wpli[Epoch : Nat](imaginary : Real[Fin Epoch]) : D.Result[P.Problem, Real] !{} =
-    let weight = sum(abs(imaginary))
-    if weight > 0.0 then
-        return D.Ok(abs(sum(imaginary)) / weight)
-    else
-        return D.Err(P.InvalidParameters)
+    WeightedLagIndex.measure[Epoch](imaginary)
 ```
 
 ## Example
@@ -136,6 +160,36 @@ define undefined_measures() : Bool !{} =
 test "measures without enough epochs or lagged phase are refused" [numbers=float64] =
     expect undefined_measures()
 ```
+
+## Laws of a pair measure
+
+A measure of the coupling between two signals should not depend on the order in which the epochs were recorded, nor on which signal of the pair is taken first. Exchanging the two signals negates every phase difference and every imaginary part. The property below states both laws once against `PairMeasure` and checks them for the four instances on drawn values from four epochs, with the epochs reversed and the values negated, to within $10^{-12}$. It also checks that each value is at most one, and that a measure refuses the reversed and the exchanged values whenever it refuses the original ones.
+
+```qvr
+define symmetric[Epoch : Nat](module M : PairMeasure, values : Real[Fin Epoch], reversed : Real[Fin Epoch]) : Bool !{} =
+    let forward <- M.measure[Epoch](values)
+    let backward <- M.measure[Epoch](reversed)
+    let exchanged <- M.measure[Epoch](0.0 - values)
+    case (forward, backward, exchanged)
+        (D.Ok(a), D.Ok(b), D.Ok(c)) =>
+            return abs(a - b) <= 1e-12 && abs(a - c) <= 1e-12 && a <= 1.0 + 1e-12
+        (D.Err(_), D.Err(_), D.Err(_)) =>
+            return true
+        _ =>
+            return false
+
+define pair_laws(values : Real[Fin 4]) : Bool !{} =
+    let reversed = [values[3], values[2], values[1], values[0]]
+    let locking <- symmetric[4](PhaseLocking, values, reversed)
+    let consistency <- symmetric[4](PairwiseConsistency, values, reversed)
+    let lag <- symmetric[4](LagIndex, values, reversed)
+    let weighted <- symmetric[4](WeightedLagIndex, values, reversed)
+    return locking && consistency && lag && weighted
+
+property "every pair measure ignores the order of epochs and of the two signals" [numbers=float64, cases=40, seed=73, size=3] forall (values : Real[Fin 4]) =
+    expect pair_laws(values)
+```
+
 
 ## References
 
