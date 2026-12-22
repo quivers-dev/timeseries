@@ -230,6 +230,33 @@ test "the double-gamma response starts at its onset and integrates to one minus 
     expect double_gamma_limits()
 ```
 
+
+## Laws of a response basis
+
+The signature leaves two laws to each implementation, and the property below states them once against `ResponseBasis` and checks them for both gamma bases. The first is causality: before the onset, every component and its integral are zero. The second is that `integrals` is an antiderivative of `values`, checked by a central difference of width $10^{-5}$ at lags past the onset, to within $10^{-6}$ of the size of the values.
+
+```qvr
+define basis_laws(module R : ResponseBasis, p : R.Parameters, lag : Real, onset : Real) : Bool !{} =
+    let step = 0.00001
+    let before <- R.values(p, onset - 0.25)
+    let before_area <- R.integrals(p, onset - 0.25)
+    let ahead <- R.integrals(p, lag + step)
+    let behind <- R.integrals(p, lag - step)
+    let center <- R.values(p, lag)
+    let slope = (ahead - behind) / (2.0 * step)
+    return sum(abs(before)) == 0.0 && sum(abs(before_area)) == 0.0 && sum(abs(slope - center)) <= 1e-6 * (1.0 + sum(abs(center)))
+
+define both_bases(lag : Real, onset : Real) : Bool !{} =
+    let reference : GammaDifference.Parameters = {peak_delay = 6.0, undershoot_delay = 16.0, peak_dispersion = 1.0, undershoot_dispersion = 1.0, ratio = 6.0, onset = onset}
+    let perturbed : GammaPerturbations.Parameters = {reference = reference, onset_step = 0.5, dispersion_step = 0.1}
+    let single <- basis_laws(GammaDifference, reference, onset + lag, onset)
+    let several <- basis_laws(GammaPerturbations, perturbed, onset + lag, onset)
+    return single && several
+
+property "each gamma basis is causal and integrates to its values" [numbers=float64] forall (lag : Real in [1/2, 3, 6, 15, 30], onset : Real in [0, 1/2, 2]) =
+    expect both_bases(lag, onset)
+```
+
 ## References
 
 - Friston, K. J., Fletcher, P., Josephs, O., Holmes, A., Rugg, M. D., & Turner, R. (1998). Event-related fMRI: Characterizing differential responses. *NeuroImage*, 7(1), 30–40. [doi:10.1006/nimg.1997.0306](https://doi.org/10.1006/nimg.1997.0306)
