@@ -19,21 +19,39 @@ If the errors in $d_1$ and $d_2$ are independent with mean zero, then for a fixe
 
 The block below defines the three functions over a static number of channels. `euclidean_squared` and `mahalanobis_squared` take the two patterns, whereas `crossnobis` takes the two estimated differences $d_1$ and $d_2$, which the client computes from its own partition of the data. The two Mahalanobis functions solve a linear system in `covariance` and do not check that it is symmetric or positive definite, so the client is responsible for supplying a nonsingular noise covariance.
 
+The three distances are values of one inner product on the channels, $\langle a, b \rangle_M = a^{\mathsf T} M b$, with $M = I$ for the Euclidean distance and $M = S^{-1}$ for the other two: a squared distance is $\langle d, d \rangle_M$ and the cross-validated distance is $\langle d_1, d_2 \rangle_M$. `ChannelMetric` is the signature of such an inner product, with parameters indexed by the number of channels, and `Euclidean` and `Whitened` are its instances; `Whitened` takes the noise covariance as its parameter. `squared_distance` is written once against the signature.
+
 ```qvr
-export define euclidean_squared[Channel : Nat](x : Real[Fin Channel], y : Real[Fin Channel]) : Real !{} =
+export signature ChannelMetric
+    family Parameters[Channel : Nat] : Type
+    define inner[Channel : Nat](p : Parameters[Channel], a : Real[Fin Channel], b : Real[Fin Channel]) : Real !{}
+
+export module Euclidean : ChannelMetric
+    export family Parameters[Channel : Nat] : Type = Unit
+    export define inner[Channel : Nat](p : Parameters[Channel], a : Real[Fin Channel], b : Real[Fin Channel]) : Real !{} =
+        return sum(a * b)
+
+export module Whitened : ChannelMetric
+    export family Parameters[Channel : Nat] : Type = Real[Fin Channel, Fin Channel]
+    export define inner[Channel : Nat](p : Parameters[Channel], a : Real[Fin Channel], b : Real[Fin Channel]) : Real !{} =
+        return sum(a * solve(p, b))
+
+export define squared_distance[Channel : Nat](module G : ChannelMetric, p : G.Parameters[Channel], x : Real[Fin Channel], y : Real[Fin Channel]) : Real !{} =
     let difference = x - y
-    return sum(difference * difference)
+    G.inner[Channel](p, difference, difference)
+
+export define euclidean_squared[Channel : Nat](x : Real[Fin Channel], y : Real[Fin Channel]) : Real !{} =
+    squared_distance[Channel](Euclidean, unit, x, y)
 
 export define mahalanobis_squared[Channel : Nat](
     x : Real[Fin Channel], y : Real[Fin Channel], covariance : Real[Fin Channel, Fin Channel],
 ) : Real !{} =
-    let difference = x - y
-    return sum(difference * solve(covariance, difference))
+    squared_distance[Channel](Whitened, covariance, x, y)
 
 export define crossnobis[Channel : Nat](
     first : Real[Fin Channel], second : Real[Fin Channel], covariance : Real[Fin Channel, Fin Channel],
 ) : Real !{} =
-    return sum(first * solve(covariance, second))
+    Whitened.inner[Channel](covariance, first, second)
 ```
 
 ## Example
@@ -106,3 +124,25 @@ property "the cross-validated distance agrees with the Mahalanobis distance on o
     expect cross_laws(first, second, a)
 ```
 
+The last property states the laws of an inner product once against `ChannelMetric` and checks them for both instances: symmetry, $\langle a, b \rangle = \langle b, a \rangle$, linearity in the second argument, and a squared distance that is nonnegative and zero from a pattern to itself.
+
+```qvr
+define inner_laws[Channel : Nat](module G : ChannelMetric, p : G.Parameters[Channel], a : Real[Fin Channel], b : Real[Fin Channel], c : Real[Fin Channel]) : Bool !{} =
+    let ab <- G.inner[Channel](p, a, b)
+    let ba <- G.inner[Channel](p, b, a)
+    let ac <- G.inner[Channel](p, a, c)
+    let combined <- G.inner[Channel](p, a, 2.0 * b - c)
+    let distance <- squared_distance[Channel](G, p, a, b)
+    let same <- squared_distance[Channel](G, p, a, a)
+    let size = 1.0 + abs(ab) + abs(ac) + distance
+    return abs(ab - ba) <= 1e-10 * size && abs(combined - (2.0 * ab - ac)) <= 1e-10 * size && distance >= 0.0 && same == 0.0
+
+define both_metrics(a : Real[Fin 3], b : Real[Fin 3], c : Real[Fin 3], root : Real[Fin 3, Fin 3]) : Bool !{} =
+    let covariance = matmul(root, transpose(root)) + [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let plain <- inner_laws[3](Euclidean, unit, a, b, c)
+    let whitened <- inner_laws[3](Whitened, covariance, a, b, c)
+    return plain && whitened
+
+property "each channel metric is a symmetric bilinear form with nonnegative squared distances" [numbers=float64, cases=40, seed=43, size=3] forall (a : Real[Fin 3], b : Real[Fin 3], c : Real[Fin 3], root : Real[Fin 3, Fin 3]) =
+    expect both_metrics(a, b, c, root)
+```
