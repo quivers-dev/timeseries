@@ -171,3 +171,78 @@ define constant_removed(potentials : Real[Fin 3], shift : Real, reference : Int,
 property "a potential common to all electrodes leaves every reference unchanged" [numbers=float64, cases=60, seed=11] forall (potentials : Real[Fin 3], shift : Real, reference : Int in [0, 1, 2], positive : Int in [0, 1, 2], negative : Int in [0, 1, 2]) =
     expect constant_removed(potentials, shift, reference, positive, negative)
 ```
+
+## The family of references
+
+The three maps are instances of one family: each takes the electrode labels and the scheme's own parameters to a matrix from electrodes to channels whose columns sum to zero. The signature `Reference` states the family, with parameters indexed by the number of channels, since a bipolar montage names one pair per channel. The average and common references keep one channel per electrode, so their modules read the channel labels from their parameters and return `InvalidParameters` when those labels are not the electrodes. `rereference` and the property after it are written once against the signature.
+
+```qvr
+export signature Reference
+    family Params[Channel : Nat] : Type
+    define matrix[Electrode : Nat, Channel : Nat](p : Params[Channel], electrodes : Int[Fin Electrode]) : D.Result[P.Problem, Real[Fin Electrode, Fin Channel]] !{}
+
+define square[Electrode : Nat, Channel : Nat](electrodes : Int[Fin Electrode], channels : Int[Fin Channel], matrix : Real[Fin Channel, Fin Channel]) : D.Result[P.Problem, Real[Fin Electrode, Fin Channel]] !{} =
+    let present <- found_once[Electrode, Channel](electrodes, channels)
+    if present && length(electrodes) == length(channels) then
+        let placement = map(electrodes, label -> select(label == channels, 1.0, 0.0))
+        return D.Ok(matmul(placement, matrix))
+    else
+        return D.Err(P.InvalidParameters)
+
+export module Average : Reference
+    export family Params[Channel : Nat] : Type = {channels : Int[Fin Channel]}
+    export define matrix[Electrode : Nat, Channel : Nat](p : Params[Channel], electrodes : Int[Fin Electrode]) : D.Result[P.Problem, Real[Fin Electrode, Fin Channel]] !{} =
+        let reference <- average[Channel](p.channels)
+        square[Electrode, Channel](electrodes, p.channels, reference)
+
+export module Common : Reference
+    export family Params[Channel : Nat] : Type = {channels : Int[Fin Channel], reference : Int}
+    export define matrix[Electrode : Nat, Channel : Nat](p : Params[Channel], electrodes : Int[Fin Electrode]) : D.Result[P.Problem, Real[Fin Electrode, Fin Channel]] !{} =
+        let built <- common[Channel](p.channels, p.reference)
+        case built
+            D.Ok(reference) =>
+                square[Electrode, Channel](electrodes, p.channels, reference)
+            D.Err(problem) =>
+                return D.Err(problem)
+
+export module Bipolar : Reference
+    export family Params[Channel : Nat] : Type = {positive : Int[Fin Channel], negative : Int[Fin Channel]}
+    export define matrix[Electrode : Nat, Channel : Nat](p : Params[Channel], electrodes : Int[Fin Electrode]) : D.Result[P.Problem, Real[Fin Electrode, Fin Channel]] !{} =
+        bipolar[Electrode, Channel](electrodes, p.positive, p.negative)
+
+export define rereference[Time : Nat, Electrode : Nat, Channel : Nat](module R : Reference, p : R.Params[Channel], electrodes : Int[Fin Electrode], potentials : Real[Fin Time, Fin Electrode]) : D.Result[P.Problem, Real[Fin Time, Fin Channel]] !{} =
+    let built <- R.matrix[Electrode, Channel](p, electrodes)
+    case built
+        D.Ok(matrix) =>
+            return D.Ok(matmul(potentials, matrix))
+        D.Err(problem) =>
+            return D.Err(problem)
+
+define invariant[Channel : Nat](module R : Reference, p : R.Params[Channel], potentials : Real[Fin 3], shift : Real) : Bool !{} =
+    let labels = [2, 0, 1]
+    let before <- rereference[1, 3, Channel](R, p, labels, [potentials])
+    let after <- rereference[1, 3, Channel](R, p, labels, [potentials + shift])
+    let scale = 1.0 + sum(abs(potentials)) + abs(shift)
+    case (before, after)
+        (D.Ok(a), D.Ok(b)) =>
+            return sum(sum(abs(a - b))) <= 1e-12 * scale
+        _ =>
+            return false
+
+define every_reference(potentials : Real[Fin 3], shift : Real, reference : Int) : Bool !{} =
+    let averaged <- invariant[3](Average, {channels = [0, 1, 2]}, potentials, shift)
+    let fixed <- invariant[3](Common, {channels = [0, 1, 2], reference = reference}, potentials, shift)
+    let pairs <- invariant[2](Bipolar, {positive = [1, 2], negative = [0, 0]}, potentials, shift)
+    let placed <- rereference[1, 3, 3](Average, {channels = [0, 1, 2]}, [2, 0, 1], [potentials])
+    let direct <- average[3]([0, 1, 2])
+    let ordered = [[potentials[1], potentials[2], potentials[0]]]
+    case placed
+        D.Ok(channels) =>
+            return averaged && fixed && pairs && sum(sum(abs(channels - matmul(ordered, direct)))) <= 1e-12 * (1.0 + sum(abs(potentials)))
+        D.Err(_) =>
+            return false
+
+property "every reference of the family removes a potential common to all electrodes" [numbers=float64, cases=40, seed=13] forall (potentials : Real[Fin 3], shift : Real, reference : Int in [0, 1, 2]) =
+    expect every_reference(potentials, shift, reference)
+```
+

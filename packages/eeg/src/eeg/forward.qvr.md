@@ -163,6 +163,33 @@ test "a tangential dipole gets the boundary correction perpendicular to its posi
     expect tangential_fixture()
 ```
 
+
+## Linearity of the lead field
+
+A lead field is linear in the dipole moment, since the potential of a current dipole is a linear function of its moment for a fixed source position and conductor. The property below checks this law for both conductors through the functor, on generated moments and coefficients: the field of $a m_1 + b m_2$ is $a$ times the field of $m_1$ plus $b$ times the field of $m_2$.
+
+```qvr
+module UnboundedField = LeadField(InfiniteMedium)
+
+define linear_in_moment(first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) : Bool !{} =
+    let origins = [[0.1, 0.2, 0.3]]
+    let electrodes = [[1.0, 0.0, 2.0], [0.0, -2.0, 1.0], [0.5, 1.5, -2.0]]
+    let sphere : HomogeneousSphere.Params = {center = [0.0, 0.0, 0.0], radius = 3.0, conductivity = 0.33}
+    let unbounded : InfiniteMedium.Params = {conductivity = 0.33}
+    let combined = a * first + b * second
+    let s1 <- SphericalField.values[1, 3](sphere, origins, [first], electrodes)
+    let s2 <- SphericalField.values[1, 3](sphere, origins, [second], electrodes)
+    let s3 <- SphericalField.values[1, 3](sphere, origins, [combined], electrodes)
+    let u1 <- UnboundedField.values[1, 3](unbounded, origins, [first], electrodes)
+    let u2 <- UnboundedField.values[1, 3](unbounded, origins, [second], electrodes)
+    let u3 <- UnboundedField.values[1, 3](unbounded, origins, [combined], electrodes)
+    let size = (1.0 + abs(a) + abs(b)) * (1.0 + sum(abs(first)) + sum(abs(second)))
+    return sum(sum(abs(s3 - a * s1 - b * s2))) <= 1e-10 * size && sum(sum(abs(u3 - a * u1 - b * u2))) <= 1e-10 * size
+
+property "the lead field of a combination of moments is the combination of their lead fields" [numbers=float64, cases=40, seed=61] forall (first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) =
+    expect linear_in_moment(first, second, a, b)
+```
+
 ## References
 
 - Sarvas, J. (1987). Basic mathematical and electromagnetic concepts of the biomagnetic inverse problem. *Physics in Medicine and Biology*, 32(1), 11–22. [doi:10.1088/0031-9155/32/1/004](https://doi.org/10.1088/0031-9155/32/1/004)
