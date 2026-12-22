@@ -153,25 +153,6 @@ Since the columns of each map sum to zero, adding a constant $c$ to every electr
 
 The absolute difference between the shifted and the unshifted channels must be at most $10^{-12}$ times $1 + \sum_j \lvert v_j \rvert + \lvert c \rvert$. Rounding error in these products is several orders of magnitude below that bound at double precision, whereas a column whose sum differed from zero by $\delta$ would change the channel by $\delta c$. The 60 generated cases support the claim for three electrodes and for the generator's range of potentials.
 
-```qvr
-define constant_removed(potentials : Real[Fin 3], shift : Real, reference : Int, positive : Int, negative : Int) : Bool !{} =
-    let labels = [0, 1, 2]
-    let shifted = potentials + shift
-    let averaged <- average[3](labels)
-    let fixed_result <- common[3](labels, reference)
-    let pair_result <- bipolar[3, 1](labels, [positive], [negative])
-    let fixed <- unwrap[3, 3](fixed_result)
-    let pair <- unwrap[3, 1](pair_result)
-    let mean_gap = sum(abs(matmul([shifted], averaged) - matmul([potentials], averaged)))
-    let common_gap = sum(abs(matmul([shifted], fixed) - matmul([potentials], fixed)))
-    let pair_gap = sum(abs(matmul([shifted], pair) - matmul([potentials], pair)))
-    let scale = 1.0 + sum(abs(potentials)) + abs(shift)
-    return sum(mean_gap) <= 1e-12 * scale && sum(common_gap) <= 1e-12 * scale && sum(pair_gap) <= 1e-12 * scale
-
-property "a potential common to all electrodes leaves every reference unchanged" [numbers=float64, cases=60, seed=11] forall (potentials : Real[Fin 3], shift : Real, reference : Int in [0, 1, 2], positive : Int in [0, 1, 2], negative : Int in [0, 1, 2]) =
-    expect constant_removed(potentials, shift, reference, positive, negative)
-```
-
 ## The family of references
 
 The three maps are instances of one family: each takes the electrode labels and the scheme's own parameters to a matrix from electrodes to channels whose columns sum to zero. The signature `Reference` states the family, with parameters indexed by the number of channels, since a bipolar montage names one pair per channel. The average and common references keep one channel per electrode, so their modules read the channel labels from their parameters and return `InvalidParameters` when those labels are not the electrodes. `rereference` and the property after it are written once against the signature.
@@ -229,10 +210,10 @@ define invariant[Channel : Nat](module R : Reference, p : R.Params[Channel], pot
         _ =>
             return false
 
-define every_reference(potentials : Real[Fin 3], shift : Real, reference : Int) : Bool !{} =
+define every_reference(potentials : Real[Fin 3], shift : Real, reference : Int, positive : Int, negative : Int) : Bool !{} =
     let averaged <- invariant[3](Average, {channels = [0, 1, 2]}, potentials, shift)
     let fixed <- invariant[3](Common, {channels = [0, 1, 2], reference = reference}, potentials, shift)
-    let pairs <- invariant[2](Bipolar, {positive = [1, 2], negative = [0, 0]}, potentials, shift)
+    let pairs <- invariant[2](Bipolar, {positive = [positive, 2], negative = [negative, 0]}, potentials, shift)
     let placed <- rereference[1, 3, 3](Average, {channels = [0, 1, 2]}, [2, 0, 1], [potentials])
     let direct <- average[3]([0, 1, 2])
     let ordered = [[potentials[1], potentials[2], potentials[0]]]
@@ -242,7 +223,7 @@ define every_reference(potentials : Real[Fin 3], shift : Real, reference : Int) 
         D.Err(_) =>
             return false
 
-property "every reference of the family removes a potential common to all electrodes" [numbers=float64, cases=40, seed=13] forall (potentials : Real[Fin 3], shift : Real, reference : Int in [0, 1, 2]) =
-    expect every_reference(potentials, shift, reference)
+property "every reference of the family removes a potential common to all electrodes" [numbers=float64, cases=60, seed=13] forall (potentials : Real[Fin 3], shift : Real, reference : Int in [0, 1, 2], positive : Int in [0, 1, 2], negative : Int in [0, 1, 2]) =
+    expect every_reference(potentials, shift, reference, positive, negative)
 ```
 
