@@ -274,7 +274,7 @@ Two of the claims above are checked beyond single cases. The first is that `conv
 
 The second claim is that $\mathsf{relate}(b, a) = \mathsf{converse}(\mathsf{relate}(a, b))$, where the two sides also refuse together when an interval is invalid. Endpoints range over the reals, which no model can enumerate, and so this law is stated as a property and checked at every assignment of the endpoints from $0, 1, 2, 3$. These 256 assignments include every relation and every pair with an empty or reversed interval.
 
-`relate` reads finite endpoints only through comparisons, and every weak ordering of four endpoints occurs among the 256 assignments. We thus take the property to cover every pair of intervals with finite endpoints, though this argument is mine and the checker does not verify it. The property generates no endpoint that is not finite. And it checks only that the two directions agree, so that the test above is what checks that `relate` returns the intended relation.
+`relate` reads finite endpoints only through comparisons, and every weak ordering of four endpoints occurs among the 256 assignments. We thus take the property to cover every pair of intervals with finite endpoints, though this argument is ours and the checker does not verify it. The property generates no endpoint that is not finite. And it checks only that the two directions agree, so that the test above is what checks that `relate` returns the intended relation.
 
 ```qvr
 theory Involution
@@ -357,25 +357,19 @@ property "exchanging two intervals gives the converse relation" [numbers=float64
 
 ## Composition
 
+If $a$ stands in relation $r$ to $b$ and $b$ in $s$ to $c$, the relations that $a$ can then stand in to $c$ form the composition $r \circ s$ of Allen's table. We derive the table rather than state it. The deduction `Allen` reads the relation of two intervals from the order of their endpoints: the rules `lower`, `level` and `higher` compare two points, and `read` joins the four comparisons of a pair with a `table` fact, whose entries are the readings of `classify`, so that the thirteen relations are stated once, in `classify`, and the deduction derives `holds` from them. `compose` then derives $t \in r \circ s$ whenever three intervals realize $r$, $s$ and $t$. `facts` supplies the points $0, \ldots, 5$, the fifteen intervals between them, which suffice to realize any three intervals up to order, and the table, and `composes` reads an entry of the composition by a search for a certificate.
+
 ```qvr
 object Point : FinSet 1
 
 deduction Allen[W = std.semiring.Boolean] : Point -> Point [start=composes]
-    atoms before, meets, overlaps, starts, during, finishes, equals, after, met_by, overlapped_by, started_by, contains, finished_by, interval, holds, composes
+    atoms before, meets, overlaps, starts, during, finishes, equals, after, met_by, overlapped_by, started_by, contains, finished_by, lt, same, gt, point, interval, order, table, holds, composes
+    constructor at : Int -> Item
     constructor iv : Int * Int -> Item
-    rule before_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), before) when A1 < B0
-    rule meets_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), meets) when A1 == B0
-    rule overlaps_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), overlaps) when A0 < B0 && B0 < A1 && A1 < B1
-    rule starts_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), starts) when A0 == B0 && A1 < B1
-    rule during_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), during) when B0 < A0 && A1 < B1
-    rule finishes_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), finishes) when B0 < A0 && A1 == B1
-    rule equals_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), equals) when A0 == B0 && A1 == B1
-    rule after_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), after) when B1 < A0
-    rule met_by_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), met_by) when B1 == A0
-    rule overlapped_by_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), overlapped_by) when B0 < A0 && A0 < B1 && B1 < A1
-    rule started_by_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), started_by) when A0 == B0 && B1 < A1
-    rule contains_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), contains) when A0 < B0 && B1 < A1
-    rule finished_by_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), finished_by) when A0 < B0 && A1 == B1
+    rule lower : point(at(X)), point(at(Y)) |- order(at(X), at(Y), lt) when X < Y
+    rule level : point(at(X)), point(at(Y)) |- order(at(X), at(Y), same) when X == Y
+    rule higher : point(at(X)), point(at(Y)) |- order(at(X), at(Y), gt) when Y < X
+    rule read : interval(iv(A0, A1)), interval(iv(B0, B1)), order(at(A0), at(B0), S), order(at(A0), at(B1), T), order(at(A1), at(B0), U), order(at(A1), at(B1), V), table(S, T, U, V, R) |- holds(iv(A0, A1), iv(B0, B1), R)
     rule compose : holds(X, Y, R), holds(Y, Z, S), holds(X, Z, T) |- composes(R, S, T)
 
 define atom(r : Relation) : Allen.Item !{} =
@@ -407,16 +401,75 @@ define atom(r : Relation) : Allen.Item !{} =
         FinishedBy =>
             return Allen.finished_by
 
-# Every interval with endpoints among six points, enough for any three intervals.
+# Every interval with endpoints among the six points, enough for any three intervals.
 define grid() : Allen.WeightedItems !{} =
     return Allen.weighted_cons(Allen.interval(Allen.iv(0, 1)), true, Allen.weighted_cons(Allen.interval(Allen.iv(0, 2)), true, Allen.weighted_cons(Allen.interval(Allen.iv(0, 3)), true, Allen.weighted_cons(Allen.interval(Allen.iv(0, 4)), true, Allen.weighted_cons(Allen.interval(Allen.iv(0, 5)), true, Allen.weighted_cons(Allen.interval(Allen.iv(1, 2)), true, Allen.weighted_cons(Allen.interval(Allen.iv(1, 3)), true, Allen.weighted_cons(Allen.interval(Allen.iv(1, 4)), true, Allen.weighted_cons(Allen.interval(Allen.iv(1, 5)), true, Allen.weighted_cons(Allen.interval(Allen.iv(2, 3)), true, Allen.weighted_cons(Allen.interval(Allen.iv(2, 4)), true, Allen.weighted_cons(Allen.interval(Allen.iv(2, 5)), true, Allen.weighted_cons(Allen.interval(Allen.iv(3, 4)), true, Allen.weighted_cons(Allen.interval(Allen.iv(3, 5)), true, Allen.weighted_cons(Allen.interval(Allen.iv(4, 5)), true, Allen.weighted_nil)))))))))))))))
 
+define order_atom(o : Order) : Allen.Item !{} =
+    case o
+        Lt =>
+            return Allen.lt
+        Same =>
+            return Allen.same
+        Gt =>
+            return Allen.gt
+
+define order_of(k : Int) : Order !{} =
+    if k == 0 then
+        return Lt
+    else
+        if k == 1 then
+            return Same
+        else
+            return Gt
+
+define digit(k : Int, place : Real) : Int !{} =
+    let shifted = int(floor(real(k) / place))
+    return shifted % 3
+
+# Configuration k of the 81, read as four base-3 digits.
+define configuration_of(k : Int) : Configuration !{} =
+    let d0 <- digit(k, 1.0)
+    let d1 <- digit(k, 3.0)
+    let d2 <- digit(k, 9.0)
+    let d3 <- digit(k, 27.0)
+    let s <- order_of(d0)
+    let t <- order_of(d1)
+    let u <- order_of(d2)
+    let v <- order_of(d3)
+    return Configuration(s, t, u, v)
+
+define add_reading(facts : Allen.WeightedItems, k : Int) : Allen.WeightedItems !{} =
+    let c <- configuration_of(k)
+    let reading <- classify(c)
+    case (reading, c)
+        (Related(r), Configuration(s, t, u, v)) =>
+            let rs <- order_atom(s)
+            let rt <- order_atom(t)
+            let ru <- order_atom(u)
+            let rv <- order_atom(v)
+            let rr <- atom(r)
+            return Allen.weighted_cons(Allen.table(rs, rt, ru, rv, rr), true, facts)
+        _ =>
+            return facts
+
+define add_point(facts : Allen.WeightedItems, k : Int) : Allen.WeightedItems !{} =
+    return Allen.weighted_cons(Allen.point(Allen.at(k)), true, facts)
+
+# The classification table, the six points 0 to 5, and every interval between them.
+define facts() : Allen.WeightedItems !{} =
+    let intervals <- grid()
+    let points <- D.range(0, 6)
+    let configurations <- D.range(0, 81)
+    let with_points <- D.fold_left(add_point, intervals, points)
+    D.fold_left(add_reading, with_points, configurations)
+
 export define composes(first : Relation, second : Relation, result : Relation) : Bool !{} =
-    let facts <- grid()
+    let known <- facts()
     let r <- atom(first)
     let s <- atom(second)
     let t <- atom(result)
-    let found <- Allen.Certificate.search(facts, Allen.composes(r, s, t), 100000, 10000000)
+    let found <- Allen.Certificate.search(known, Allen.composes(r, s, t), 100000, 10000000)
     case found
         Allen.WitnessResult.Proved(_) =>
             return true
@@ -424,8 +477,77 @@ export define composes(first : Relation, second : Relation, result : Relation) :
             return false
 ```
 
+The first test checks, for one witness pair of each relation, that `relate` returns the relation, that the deduction derives it and derives the converse for the exchanged pair, and that it derives no other relation for the pair. The second checks the converse law of composition, $(r \circ s)^{\smile} = s^{\smile} \circ r^{\smile}$, at seven entries, and the third checks seven entries of the table.
+
 ```qvr
-test "the composition table follows from endpoint order" =
+define proves_holds(known : Allen.WeightedItems, a0 : Int, a1 : Int, b0 : Int, b1 : Int, r : Relation) : Bool !{} =
+    let item <- atom(r)
+    let found <- Allen.Certificate.search(known, Allen.holds(Allen.iv(a0, a1), Allen.iv(b0, b1), item), 100000, 10000000)
+    case found
+        Allen.WitnessResult.Proved(_) =>
+            return true
+        _ =>
+            return false
+
+define every_relation() : D.List[Relation] !{} =
+    return D.Cons(Before, D.Cons(Meets, D.Cons(Overlaps, D.Cons(Starts, D.Cons(During, D.Cons(Finishes, D.Cons(Equals, D.Cons(After, D.Cons(MetBy, D.Cons(OverlappedBy, D.Cons(StartedBy, D.Cons(Contains, D.Cons(FinishedBy, D.Nil)))))))))))))
+
+# The deduction derives r for the witness and the converse of r for the exchanged
+# witness, and exactly one relation for the witness.
+define only_relation(r : Relation, a0 : Int, a1 : Int, b0 : Int, b1 : Int) : Bool !{} =
+    let known <- facts()
+    only_relation_in(known, r, a0, a1, b0, b1)
+
+define only_relation_in(known : Allen.WeightedItems, r : Relation, a0 : Int, a1 : Int, b0 : Int, b1 : Int) : Bool !{} =
+    let backward <- converse(r)
+    let forward_ok <- proves_holds(known, a0, a1, b0, b1, r)
+    let backward_ok <- proves_holds(known, b0, b1, a0, a1, backward)
+    let relations <- every_relation()
+    let derived <- D.fold_left[Relation, Int](count_derived, 0, relations)
+    let read <- relate((real(a0), real(a1)), (real(b0), real(b1)))
+    case read
+        D.Ok(found) =>
+            return forward_ok && backward_ok && derived == 1 && found == r
+        D.Err(_) =>
+            return false
+where
+    define count_derived(count : Int, other : Relation) : Int !{} =
+        let proved <- proves_holds(known, a0, a1, b0, b1, other)
+        return count + select(proved, 1, 0)
+
+test "each relation and its converse are derived from the endpoint order, and no other relation is" [numbers=float64] =
+    expect only_relation(Before, 0, 1, 2, 3)
+    expect only_relation(Meets, 0, 1, 1, 2)
+    expect only_relation(Overlaps, 0, 2, 1, 3)
+    expect only_relation(Starts, 0, 1, 0, 2)
+    expect only_relation(During, 1, 2, 0, 3)
+    expect only_relation(Finishes, 1, 2, 0, 2)
+    expect only_relation(Equals, 0, 1, 0, 1)
+    expect only_relation(After, 2, 3, 0, 1)
+    expect only_relation(MetBy, 1, 2, 0, 1)
+    expect only_relation(OverlappedBy, 1, 3, 0, 2)
+    expect only_relation(StartedBy, 0, 2, 0, 1)
+    expect only_relation(Contains, 0, 3, 1, 2)
+    expect only_relation(FinishedBy, 0, 2, 1, 2)
+
+define converse_law(r : Relation, s : Relation, t : Relation) : Bool !{} =
+    let forward <- composes(r, s, t)
+    let cr <- converse(r)
+    let cs <- converse(s)
+    let ct <- converse(t)
+    let backward <- composes(cs, cr, ct)
+    return forward == backward
+
+test "composition respects converses" [numbers=float64] =
+    expect converse_law(Before, Meets, Before)
+    expect converse_law(Overlaps, During, Overlaps)
+    expect converse_law(Overlaps, During, During)
+    expect converse_law(Starts, FinishedBy, Before)
+    expect converse_law(During, Finishes, During)
+    expect converse_law(Meets, Overlaps, Before)
+    expect converse_law(StartedBy, Overlaps, Overlaps)
+
+test "the composition table follows from endpoint order" [numbers=float64] =
     expect composes(Before, Before, Before)
     expect not composes(Before, Before, After)
     expect composes(Meets, Meets, Before)
