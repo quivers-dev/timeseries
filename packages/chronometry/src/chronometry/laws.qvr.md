@@ -153,3 +153,19 @@ test "the gamma law takes its shape as concentration and its rate as rate" [numb
 test "each law refuses a zero, negative, infinite, or undefined parameter" [numbers=float64] =
     expect validity_checks()
 ```
+
+## The log-normal law as a pushforward
+
+The table defines the log-normal law through $\log T \sim \mathcal{N}(\mu, \sigma^2)$, that is, as the image of a normal law under the exponential map. The property below checks that `LogNormalLaw` is that image: at three times, three locations and three scales, the log density of `LogNormalLaw.law(p)` equals that of `Transformed(Normal(mu, sigma), Exp)` to within $10^{-10}$ relative to its size. The transformed law carries the change of variables itself, so the agreement also checks the term $-\log t$ that [`chronometry.events`](events.qvr.md) adds by hand.
+
+```qvr
+define pushforward(t : Real, mu : Real, sigma : Real) : Bool !{} =
+    let p : LogNormalLaw.Params = {mu = mu, sigma = sigma}
+    let law <- LogNormalLaw.law(p)
+    let declared = weight_value(log_prob(law, t))
+    let image = weight_value(log_prob(Transformed(base=Normal(loc=mu, scale=sigma), transforms=Exp), t))
+    return abs(declared - image) <= 1e-10 * (1.0 + abs(image))
+
+property "the log-normal law is the exponential image of the normal law" [numbers=float64] forall (t : Real in [1/4, 1, 7/2], mu : Real in [-1, 0, 1/2], sigma : Real in [3/10, 1, 2]) =
+    expect pushforward(t, mu, sigma)
+```
