@@ -19,18 +19,37 @@ Van Veen et al. state the filter for a lead field with a column for each of thre
 
 Both functions take the lead field and the matrix $C$ and return the weights, with one entry for each channel. The type checker establishes the shapes and nothing else. Neither function checks that $C$ is symmetric or Hermitian and positive definite, that it is invertible, or that $l$ is nonzero. A covariance estimated from fewer samples than channels, or from referenced or projected data, is singular, and the linear solve then fails. Neither function adds a regularization term, so add one to $C$ before the call if it is wanted.
 
+The two filters are one construction over two fields of scalars: they differ only in whether the gain $l^{*}w$ conjugates the lead field. `Scalars` is the signature of a field with that construction, `unit_gain`, and `RealScalars` and `ComplexScalars` are its instances. `beam` takes the field as a module argument, and `lcmv` and `dics` are `beam` over the two instances.
+
 ```qvr
+export signature Scalars
+    family Scalar : Type
+    define unit_gain[C : Nat](lead : Scalar[Fin C], covariance : Scalar[Fin C, Fin C]) : Scalar[Fin C] !{}
+
+export module RealScalars : Scalars
+    export family Scalar : Type = Real
+    export define unit_gain[C : Nat](lead : Real[Fin C], covariance : Real[Fin C, Fin C]) : Real[Fin C] !{} =
+        let weighted = solve(covariance, lead)
+        return weighted / sum(lead * weighted)
+
+export module ComplexScalars : Scalars
+    export family Scalar : Type = Complex
+    export define unit_gain[C : Nat](lead : Complex[Fin C], covariance : Complex[Fin C, Fin C]) : Complex[Fin C] !{} =
+        let weighted = solve(covariance, lead)
+        return weighted / sum(conj(lead) * weighted)
+
+export define beam[C : Nat](module F : Scalars, lead : F.Scalar[Fin C], covariance : F.Scalar[Fin C, Fin C]) : F.Scalar[Fin C] !{} =
+    F.unit_gain[C](lead, covariance)
+
 export define lcmv[Channel : Nat](
     lead : Real[Fin Channel], covariance : Real[Fin Channel, Fin Channel],
 ) : Real[Fin Channel] !{} =
-    let weighted = solve(covariance, lead)
-    return weighted / sum(lead * weighted)
+    beam[Channel](RealScalars, lead, covariance)
 
 export define dics[Channel : Nat](
     lead : Complex[Fin Channel], cross_spectrum : Complex[Fin Channel, Fin Channel],
 ) : Complex[Fin Channel] !{} =
-    let weighted = solve(cross_spectrum, lead)
-    return weighted / sum(conj(lead) * weighted)
+    beam[Channel](ComplexScalars, lead, cross_spectrum)
 ```
 
 ## Example
@@ -69,6 +88,28 @@ test "a correlated covariance gives the unit-gain filter a negative weight" [num
 test "the frequency-domain filter conjugates the lead field" [numbers=float64] =
     expect spectral_fixture()
 ```
+
+## Laws
+
+The filter has unit gain, $l^{\mathsf T}w = 1$, and among the filters with unit gain it has the least output variance, $w^{\mathsf T}Cw = 1/(l^{\mathsf T}C^{-1}l)$. The property below checks both for drawn covariances $C = AA^{\mathsf T} + I$ and lead fields of three channels whose first entry is at least one, so that no lead field is zero, with the variance bound computed from an explicit inverse. It also checks that a filter moved off $w$ along a direction that keeps the gain, $w + \delta(v - (l^{\mathsf T}v)\,w)$, has an output variance at least as large.
+
+```qvr
+define least_variance(lead : Real[Fin 3], a : Real[Fin 3, Fin 3], v : Real[Fin 3]) : Bool !{} =
+    let covariance = matmul(a, transpose(a)) + [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let shifted = [1.0 + lead[0] * lead[0], lead[1], lead[2]]
+    let w <- beam[3](RealScalars, shifted, covariance)
+    let gain = sum(shifted * w)
+    let variance = sum(w * matmul(covariance, w))
+    let bound = 1.0 / sum(shifted * matmul(inverse(covariance), shifted))
+    let moved = w + 0.1 * (v - sum(shifted * v) * w)
+    let moved_variance = sum(moved * matmul(covariance, moved))
+    let size = 1.0 + abs(bound)
+    return abs(gain - 1.0) <= 1e-10 && abs(variance - bound) <= 1e-10 * size && moved_variance >= variance - 1e-10 * size
+
+property "the unit-gain filter has the least output variance" [numbers=float64, cases=40, seed=67, size=3] forall (lead : Real[Fin 3], a : Real[Fin 3, Fin 3], v : Real[Fin 3]) =
+    expect least_variance(lead, a, v)
+```
+
 
 ## References
 
