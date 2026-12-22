@@ -119,18 +119,8 @@ define triangle_integral(peak : Real, end : Real, lag : Real) : Real !{} =
     return 0.5 * rise * rise / peak + fall * (1.0 - 0.5 * fall / (end - peak))
 
 export define triangle(peak : Real, end : Real) : D.Result[Problem, Basis[1]] !{} =
-    let end_ok <- Math.finite(end)
-    if end_ok && peak > 0.0 && peak < end then
-        return D.Ok({values = values, integrals = integrals, low = 0.0, high = end})
-    else
-        return D.Err(InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin 1] !{} =
-        let at <- triangle_value(peak, end, lag)
-        return [at]
-    define integrals(lag : Real) : Real[Fin 1] !{} =
-        let at <- triangle_integral(peak, end, lag)
-        return [at]
+    let p : Triangle.Parameters = {peak = peak, end = end}
+    single(Triangle, p)
 
 export define box_value(low : Real, high : Real, lag : Real) : Real !{} =
     return select(lag >= low && lag < high, 1.0, 0.0)
@@ -139,61 +129,23 @@ define box_integral(low : Real, high : Real, lag : Real) : Real !{} =
     return min(high, max(low, lag)) - low
 
 export define box(low : Real, high : Real) : D.Result[Problem, Basis[1]] !{} =
-    let low_ok <- Math.finite(low)
-    let high_ok <- Math.finite(high)
-    if low_ok && high_ok && high > low then
-        return D.Ok({values = values, integrals = integrals, low = low, high = high})
-    else
-        return D.Err(InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin 1] !{} =
-        let at <- box_value(low, high, lag)
-        return [at]
-    define integrals(lag : Real) : Real[Fin 1] !{} =
-        let at <- box_integral(low, high, lag)
-        return [at]
+    let p : Box.Parameters = {low = low, high = high}
+    single(Box, p)
 
 export define tents_value[K : Nat](first : Real, spacing : Real, lag : Real) : Real[Fin K] !{} =
     return for k : Fin K. max(0.0, 1.0 - abs(lag - (first + real(k) * spacing)) / spacing)
 
 export define tents[K : Nat](first : Real, spacing : Real) : D.Result[Problem, Basis[K]] !{} =
-    let indices = for k : Fin K. k
-    let count = length(indices)
-    let upper = first + real(count) * spacing
-    let lower = first - spacing
-    let lower_ok <- Math.finite(lower)
-    let upper_ok <- Math.finite(upper)
-    if lower_ok && upper_ok && spacing > 0.0 && count > 0 then
-        return D.Ok({values = values, integrals = integrals, low = lower, high = upper})
-    else
-        return D.Err(InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin K] !{} =
-        tents_value[K](first, spacing, lag)
-    define integrals(lag : Real) : Real[Fin K] !{} =
-        let indices = for k : Fin K. k
-        traverse(indices, k -> triangle_integral(spacing, 2.0 * spacing, lag - first + (1.0 - real(k)) * spacing))
+    let p : SpacedTriangles.Parameters = {kernel = {peak = spacing, end = 2.0 * spacing}, start = first - spacing, spacing = spacing}
+    components[K](SpacedTriangles, p)
 
 export define fir_value[K : Nat](start : Real, width : Real, lag : Real) : Real[Fin K] !{} =
     let indices = for k : Fin K. k
     traverse(indices, k -> box_value(start + real(k) * width, start + real(k + 1) * width, lag))
 
 export define fir[K : Nat](start : Real, width : Real) : D.Result[Problem, Basis[K]] !{} =
-    let indices = for k : Fin K. k
-    let count = length(indices)
-    let upper = start + real(count) * width
-    let low_ok <- Math.finite(start)
-    let high_ok <- Math.finite(upper)
-    if low_ok && high_ok && width > 0.0 && count > 0 then
-        return D.Ok({values = values, integrals = integrals, low = start, high = upper})
-    else
-        return D.Err(InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin K] !{} =
-        fir_value[K](start, width, lag)
-    define integrals(lag : Real) : Real[Fin K] !{} =
-        let indices = for k : Fin K. k
-        traverse(indices, k -> box_integral(start + real(k) * width, start + real(k + 1) * width, lag))
+    let p : SpacedBoxes.Parameters = {kernel = {low = 0.0, high = width}, start = start, spacing = width}
+    components[K](SpacedBoxes, p)
 ```
 
 ## Causal densities and composition
@@ -215,18 +167,8 @@ export define erlang_value(shape : Int, scale : Real, lag : Real) : Real !{} =
         return select(lag == 0.0 && shape == 1, 1.0 / scale, 0.0)
 
 export define erlang(shape : Int, scale : Real) : D.Result[Problem, Basis[1]] !{} =
-    let scale_ok <- Math.finite(scale)
-    if scale_ok && scale > 0.0 && shape > 0 then
-        let high <- Math.inf()
-        return D.Ok({values = values, integrals = integrals, low = 0.0, high = high})
-    else
-        return D.Err(InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin 1] !{} =
-        let at <- erlang_value(shape, scale, lag)
-        return [at]
-    define integrals(lag : Real) : Real[Fin 1] !{} =
-        return [gammainc(real(shape), max(0.0, lag / scale))]
+    let p : Erlang.Parameters = {shape = shape, scale = scale}
+    single(Erlang, p)
 
 define stacked_component[A : Nat, B : Nat](left : Real[Fin A], right : Real[Fin B], component : Int) : Real !{} =
     let boundary = length(left)
@@ -279,6 +221,184 @@ where
         source.values(lag - shift)
     define integrals(lag : Real) : Real[Fin K] !{} =
         source.integrals(lag - shift)
+```
+
+
+## The kernel family
+
+Each of `triangle`, `box`, and `erlang` is one kernel with a type of parameters, a validity condition, a value and an integral at a lag, and two bounds, and `tents` and `fir` are evenly spaced copies of a triangle and a box. `KernelFamily` is the signature of such a family, and `Triangle`, `Box`, and `Erlang` are its instances. `single` turns any instance and valid parameters into a basis with one component. A basis with several components is described by `ComponentFamily`, whose value and integral also take the index of a component and whose bounds depend on the number of components, and `components[K]` turns any of its instances into a basis of $K$ components. `Spaced(F)` is the component family of evenly spaced copies of a kernel `F`, whose $k$th component is delayed by `start` plus $k$ times `spacing`, so that its bounds are the first copy's lower bound and the last copy's upper bound; `tents` and `fir` are `components` of `Spaced(Triangle)` and `Spaced(Box)`. Both constructors return `InvalidParameters` for invalid parameters, and `components` also for no components and for bounds that are not finite where the instance's are.
+
+```qvr
+export signature KernelFamily
+    family Parameters : Type
+    define valid(p : Parameters) : Bool !{}
+    define value(p : Parameters, lag : Real) : Real !{}
+    define integral(p : Parameters, lag : Real) : Real !{}
+    define low(p : Parameters) : Real !{}
+    define high(p : Parameters) : Real !{}
+
+export module Triangle : KernelFamily
+    export family Parameters : Type = {peak : Real, end : Real}
+    export define valid(p : Parameters) : Bool !{} =
+        let end_ok <- Math.finite(p.end)
+        return end_ok && p.peak > 0.0 && p.peak < p.end
+    export define value(p : Parameters, lag : Real) : Real !{} =
+        triangle_value(p.peak, p.end, lag)
+    export define integral(p : Parameters, lag : Real) : Real !{} =
+        triangle_integral(p.peak, p.end, lag)
+    export define low(p : Parameters) : Real !{} =
+        return 0.0
+    export define high(p : Parameters) : Real !{} =
+        return p.end
+
+export module Box : KernelFamily
+    export family Parameters : Type = {low : Real, high : Real}
+    export define valid(p : Parameters) : Bool !{} =
+        let low_ok <- Math.finite(p.low)
+        let high_ok <- Math.finite(p.high)
+        return low_ok && high_ok && p.high > p.low
+    export define value(p : Parameters, lag : Real) : Real !{} =
+        box_value(p.low, p.high, lag)
+    export define integral(p : Parameters, lag : Real) : Real !{} =
+        box_integral(p.low, p.high, lag)
+    export define low(p : Parameters) : Real !{} =
+        return p.low
+    export define high(p : Parameters) : Real !{} =
+        return p.high
+
+export module Erlang : KernelFamily
+    export family Parameters : Type = {shape : Int, scale : Real}
+    export define valid(p : Parameters) : Bool !{} =
+        let scale_ok <- Math.finite(p.scale)
+        return scale_ok && p.scale > 0.0 && p.shape > 0
+    export define value(p : Parameters, lag : Real) : Real !{} =
+        erlang_value(p.shape, p.scale, lag)
+    export define integral(p : Parameters, lag : Real) : Real !{} =
+        return gammainc(real(p.shape), max(0.0, lag / p.scale))
+    export define low(p : Parameters) : Real !{} =
+        return 0.0
+    export define high(p : Parameters) : Real !{} =
+        Math.inf()
+
+export define single(module F : KernelFamily, p : F.Parameters) : D.Result[Problem, Basis[1]] !{} =
+    let valid <- F.valid(p)
+    if valid then
+        let lower <- F.low(p)
+        let upper <- F.high(p)
+        return D.Ok({values = values, integrals = integrals, low = lower, high = upper})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin 1] !{} =
+        let at <- F.value(p, lag)
+        return [at]
+    define integrals(lag : Real) : Real[Fin 1] !{} =
+        let at <- F.integral(p, lag)
+        return [at]
+
+export signature ComponentFamily
+    family Parameters : Type
+    define valid(p : Parameters) : Bool !{}
+    define value(p : Parameters, component : Int, lag : Real) : Real !{}
+    define integral(p : Parameters, component : Int, lag : Real) : Real !{}
+    define low(p : Parameters, count : Int) : Real !{}
+    define high(p : Parameters, count : Int) : Real !{}
+
+export module Spaced(F : KernelFamily) : ComponentFamily
+    export family Parameters : Type = {kernel : F.Parameters, start : Real, spacing : Real}
+    export define valid(p : Parameters) : Bool !{} =
+        let kernel_ok <- F.valid(p.kernel)
+        return kernel_ok && p.spacing > 0.0
+    export define value(p : Parameters, component : Int, lag : Real) : Real !{} =
+        F.value(p.kernel, lag - p.start - real(component) * p.spacing)
+    export define integral(p : Parameters, component : Int, lag : Real) : Real !{} =
+        F.integral(p.kernel, lag - p.start - real(component) * p.spacing)
+    export define low(p : Parameters, count : Int) : Real !{} =
+        let first <- F.low(p.kernel)
+        return p.start + first
+    export define high(p : Parameters, count : Int) : Real !{} =
+        let last <- F.high(p.kernel)
+        let bounded <- Math.finite(last)
+        let upper = p.start + real(count - 1) * p.spacing + last
+        let upper_ok <- Math.finite(upper)
+        let undefined <- Math.nan()
+        return select(bounded && not upper_ok, undefined, upper)
+
+export define components[K : Nat](module F : ComponentFamily, p : F.Parameters) : D.Result[Problem, Basis[K]] !{} =
+    let indices = for k : Fin K. k
+    let count = length(indices)
+    let valid <- F.valid(p)
+    let lower <- F.low(p, count)
+    let upper <- F.high(p, count)
+    let lower_ok <- Math.finite(lower)
+    if valid && count > 0 && lower_ok && upper > lower then
+        return D.Ok({values = values, integrals = integrals, low = lower, high = upper})
+    else
+        return D.Err(InvalidParameters)
+where
+    define values(lag : Real) : Real[Fin K] !{} =
+        let indices = for k : Fin K. k
+        traverse(indices, k -> F.value(p, k, lag))
+    define integrals(lag : Real) : Real[Fin K] !{} =
+        let indices = for k : Fin K. k
+        traverse(indices, k -> F.integral(p, k, lag))
+
+module SpacedTriangles = Spaced(Triangle)
+module SpacedBoxes = Spaced(Box)
+```
+
+Every instance owes the same three laws: its integral is zero at its lower bound, its value vanishes outside its bounds, and its integral is an antiderivative of its value. `kernel_laws` states them once against the signature, and the property checks them for the three instances. The second property ties `tents` and `fir`, which are spaced triangles and boxes, to the closed forms `tents_value` and `fir_value` and to closed forms of their integrals.
+
+```qvr
+define kernel_laws(module F : KernelFamily, p : F.Parameters, lag : Real) : Bool !{} =
+    let step = 0.00001
+    let lower <- F.low(p)
+    let upper <- F.high(p)
+    let at_low <- F.integral(p, lower)
+    let below <- F.value(p, lower - step)
+    let bounded <- Math.finite(upper)
+    let above <- F.value(p, select(bounded, upper, lower) + step)
+    let inside = lag > lower + step && lag < select(bounded, upper, lag + 1.0) - step
+    let ahead <- F.integral(p, lag + step)
+    let behind <- F.integral(p, lag - step)
+    let center <- F.value(p, lag)
+    let slope = (ahead - behind) / (2.0 * step)
+    let derivative_ok = not inside || abs(slope - center) <= 1e-6 * (1.0 + abs(center))
+    return abs(at_low) <= 1e-12 && below == 0.0 && (not bounded || above == 0.0) && derivative_ok
+
+define every_kernel(lag : Real, width : Real) : Bool !{} =
+    let pulse : Triangle.Parameters = {peak = 0.5 * width, end = 1.25 * width}
+    let window : Box.Parameters = {low = -0.5, high = width}
+    let gamma : Erlang.Parameters = {shape = 3, scale = width}
+    let triangular <- kernel_laws(Triangle, pulse, lag)
+    let rectangular <- kernel_laws(Box, window, lag)
+    let delayed_density <- kernel_laws(Erlang, gamma, lag)
+    return triangular && rectangular && delayed_density
+
+property "every kernel starts at zero area, vanishes outside its bounds, and integrates to its values" [numbers=float64] forall (lag : Real in [-1, 1/10, 7/20, 6/5, 4], width : Real in [1/2, 1, 3]) =
+    expect every_kernel(lag, width)
+
+define spaced_agrees(lag : Real, first : Real, spacing : Real) : Bool !{} =
+    let made_tents <- tents[4](first, spacing)
+    let made_bins <- fir[4](first, spacing)
+    let closed_tents <- tents_value[4](first, spacing, lag)
+    let closed_bins <- fir_value[4](first, spacing, lag)
+    let indices = for k : Fin 4. k
+    let tent_areas <- traverse(indices, k -> triangle_integral(spacing, 2.0 * spacing, lag - first + (1.0 - real(k)) * spacing))
+    let bin_areas <- traverse(indices, k -> box_integral(first + real(k) * spacing, first + real(k + 1) * spacing, lag))
+    case (made_tents, made_bins)
+        (D.Ok(t), D.Ok(b)) =>
+            let tent_values <- t.values(lag)
+            let bin_values <- b.values(lag)
+            let tent_integrals <- t.integrals(lag)
+            let bin_integrals <- b.integrals(lag)
+            let bounds_ok = abs(t.low - (first - spacing)) <= 1e-12 && abs(t.high - (first + 4.0 * spacing)) <= 1e-12 && b.low == first && abs(b.high - (first + 4.0 * spacing)) <= 1e-12
+            return bounds_ok && sum(abs(tent_values - closed_tents)) <= 1e-12 && sum(abs(bin_values - closed_bins)) == 0.0 && sum(abs(tent_integrals - tent_areas)) <= 1e-12 && sum(abs(bin_integrals - bin_areas)) <= 1e-12
+        _ =>
+            return false
+
+property "spaced triangles and boxes are the tent and FIR bases" [numbers=float64] forall (lag : Real in [-1/2, 1/8, 9/20, 1, 13/5], first : Real in [0, 1/4], spacing : Real in [1/4, 1/2]) =
+    expect spaced_agrees(lag, first, spacing)
 ```
 
 ## Tests

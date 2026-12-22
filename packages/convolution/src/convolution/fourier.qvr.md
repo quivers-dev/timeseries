@@ -52,19 +52,26 @@ export define fourier_value[K : Nat](duration : Real, lag : Real) : Real[Fin K] 
     let indices = for k : Fin K. k
     traverse(indices, k -> harmonic(k, duration, lag))
 
-export define fourier[K : Nat](duration : Real) : D.Result[Cv.Problem, Cv.Basis[K]] !{} =
-    let indices = for k : Fin K. k
+define window_valid(duration : Real) : Bool !{} =
     let finite <- Math.finite(duration)
-    if finite && duration > 0.0 && length(indices) > 0 then
-        return D.Ok({values = values, integrals = integrals, low = 0.0, high = duration})
-    else
-        return D.Err(Cv.InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin K] !{} =
-        fourier_value[K](duration, lag)
-    define integrals(lag : Real) : Real[Fin K] !{} =
-        let indices = for k : Fin K. k
-        traverse(indices, k -> harmonic_integral(k, duration, lag))
+    return finite && duration > 0.0
+
+export module Harmonics : Cv.ComponentFamily
+    export family Parameters : Type = {duration : Real}
+    export define valid(p : Parameters) : Bool !{} =
+        window_valid(p.duration)
+    export define value(p : Parameters, component : Int, lag : Real) : Real !{} =
+        harmonic(component, p.duration, lag)
+    export define integral(p : Parameters, component : Int, lag : Real) : Real !{} =
+        harmonic_integral(component, p.duration, lag)
+    export define low(p : Parameters, count : Int) : Real !{} =
+        return 0.0
+    export define high(p : Parameters, count : Int) : Real !{} =
+        return p.duration
+
+export define fourier[K : Nat](duration : Real) : D.Result[Cv.Problem, Cv.Basis[K]] !{} =
+    let p : Harmonics.Parameters = {duration = duration}
+    Cv.components[K](Harmonics, p)
 
 define hann_integral(component : Int, duration : Real, lag : Real) : Real !{} =
     let base <- harmonic_integral(component, duration, lag)
@@ -79,23 +86,23 @@ define hann_integral(component : Int, duration : Real, lag : Real) : Real !{} =
             let lower <- harmonic_integral(component - 2, duration, lag)
             return 0.5 * base - 0.25 * (lower + upper)
 
+export module TaperedHarmonics : Cv.ComponentFamily
+    export family Parameters : Type = {duration : Real}
+    export define valid(p : Parameters) : Bool !{} =
+        window_valid(p.duration)
+    export define value(p : Parameters, component : Int, lag : Real) : Real !{} =
+        let at <- harmonic(component, p.duration, lag)
+        return at * (0.5 - 0.5 * cos(6.283185307179586 * lag / p.duration))
+    export define integral(p : Parameters, component : Int, lag : Real) : Real !{} =
+        hann_integral(component, p.duration, lag)
+    export define low(p : Parameters, count : Int) : Real !{} =
+        return 0.0
+    export define high(p : Parameters, count : Int) : Real !{} =
+        return p.duration
+
 export define hann_fourier[K : Nat](duration : Real) : D.Result[Cv.Problem, Cv.Basis[K]] !{} =
-    let indices = for k : Fin K. k
-    let finite <- Math.finite(duration)
-    if finite && duration > 0.0 && length(indices) > 0 then
-        return D.Ok({values = values, integrals = integrals, low = 0.0, high = duration})
-    else
-        return D.Err(Cv.InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin K] !{} =
-        if lag >= 0.0 && lag < duration then
-            let row <- fourier_value[K](duration, lag)
-            return row * (0.5 - 0.5 * cos(6.283185307179586 * lag / duration))
-        else
-            return for k : Fin K. 0.0
-    define integrals(lag : Real) : Real[Fin K] !{} =
-        let indices = for k : Fin K. k
-        traverse(indices, k -> hann_integral(k, duration, lag))
+    let p : TaperedHarmonics.Parameters = {duration = duration}
+    Cv.components[K](TaperedHarmonics, p)
 ```
 
 ## Tests
