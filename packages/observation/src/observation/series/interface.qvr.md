@@ -11,6 +11,7 @@ A density for each mask could describe an unrelated law for each pattern of miss
 
 ```qvr
 import std.math as Math
+import std.weights as weights
 
 export define positive_sd(sd : Real) : Bool !{} =
     let valid <- Math.finite(sd)
@@ -40,6 +41,16 @@ export signature Innovations
     define valid(p : Parameters) : Bool !{}
     define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{}
 
+program iid_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], sd : Real) : Row -> Row
+    observe residual : Row <- Normal(loc=0.0, scale=sd) [weights=weight]
+    return residual
+
+export iid_law
+
+define iid_run[n : Nat](residual : Real[Fin n], weight : Real[Fin n], sd : Real) : Real[Fin n] * LogWeight !{} =
+    handle score with weights.weigh in
+        iid_law[n](residual, weight, 2.0 * sd)
+
 export module Iid
     export family Parameters : Type = Real
 
@@ -48,8 +59,9 @@ export module Iid
 
     export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
         let present = select(observed, residual, 0.0)
-        let z = present / p
-        return sum(select(observed, -0.9189385332046727 - log(p) - 0.5 * z * z, 0.0))
+        let weight = select(observed, 1.0, 0.0)
+        let run <- iid_run[n](present, weight, p)
+        return weight_value(run[1])
 
     export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
         log_density[n](p, residual, held_out, first)

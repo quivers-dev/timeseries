@@ -47,11 +47,52 @@ export define gaussian_ar1_log_scores[n : Nat](
     predecessor : Int[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real,
 ) : Real[Fin n] !{} =
     let residual = response - mean
-    let initial = sqrt(1.0 - rho * rho)
-    let delta = residual - rho * residual[predecessor]
-    let innovation = select(first, initial * residual, delta)
-    let z = innovation / innovation_sd
-    return -0.9189385332046727 - log(innovation_sd) - 0.5 * z * z + select(first, log(initial), 0.0)
+    let center = select(first, 0.0, rho * residual[predecessor])
+    let spread = select(first, innovation_sd / sqrt(1.0 - rho * rho), innovation_sd)
+    return for i : Fin n. weight_value(log_prob(Normal(loc=center[i], scale=spread[i]), residual[i]))
+```
+
+## The autoregression as a marginalized chain
+
+The same law is a Gaussian chain over the latent residuals, and the module scores it as one. `ar1_cell` draws each residual from $\mathcal{N}(c\,x_{i-1}, s^2)$, where an entry gives the coefficient $c$, the spread $s$, and the weight of the observation: at a segment start $c = 0$ and $s$ is the stationary deviation, and otherwise $c = \rho$ and $s = \sigma$. The residual is then observed exactly, by a normal observation of spread zero around the latent value, whose weight is zero for a missing sample. Marginalizing the latent value with a Gaussian message carries the prediction $(m_i, V_i)$ of the next section from sample to sample, so the weight of `ar1_law` is the log density of the observed residuals with every missing one integrated out. `ar1_entries` builds the entries from the masks and the parameters, and `iid_law` is the independent case as a plate, each residual observed with weight one or zero. `gaussian_ar1`, `gaussian_iid` and `Ar1.log_density` return these weights.
+
+```qvr
+object Ar1Entry : Real 3
+object Ar1Level : Real 1
+
+# Entry columns: the coefficient on the previous level, the spread of the new
+# level, and the weight of its observation (zero for a missing sample).
+program ar1_cell(entry, previous) : Ar1Entry * Ar1Level -> Ar1Level
+    let center = entry[0] * previous
+    let spread = entry[1]
+    let weight = entry[2]
+    marginalize level : Ar1Level <- Normal(loc=center, scale=spread)
+        observe residual <- Normal(loc=level, scale=0.0) [weights=weight]
+    return level
+
+define ar1_chain = scan(ar1_cell, init=start)
+
+program ar1_law(start : Real) : Ar1Entry -> Ar1Level
+    let path <- apply ar1_chain [start]
+    return start
+
+export ar1_law
+
+export define ar1_entries[n : Nat](observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real[Fin n, Fin 3] !{} =
+    let stationary = innovation_sd / sqrt(1.0 - rho * rho)
+    let restart = for i : Fin n. first[i] || int(i) == 0
+    return for i : Fin n, j : Fin 3. select(j == 0, select(restart[i], 0.0, rho), select(j == 1, select(restart[i], stationary, innovation_sd), select(observed[i], 1.0, 0.0)))
+
+define ar1_run[n : Nat](entries : Real[Fin n, Fin 3], residual : Real[Fin n, Fin 1]) : Real * LogWeight !{} =
+    handle score with weights.weigh in
+        ar1_law(entries, 0.0, residual)
+
+define ar1_chain_log_density[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real !{} =
+    let entries <- ar1_entries[n](observed, first, innovation_sd, rho)
+    let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
+    let run <- ar1_run[n](entries, present)
+    return weight_value(run[1])
+
 ```
 
 ## Missing samples
@@ -114,7 +155,7 @@ export define gaussian_ar1[n : Nat](
             return D.Err(O.InvalidObservation)
         else
             let residual = select(observed, response - mean, 0.0)
-            let score <- ar1_score[n](residual, observed, first, innovation_sd, rho, gaussian_innovation)
+            let score <- ar1_chain_log_density[n](residual, observed, first, innovation_sd, rho)
             return D.Ok(score)
     else
         return D.Err(O.InvalidParameters)
@@ -122,64 +163,17 @@ export define gaussian_ar1[n : Nat](
 export define gaussian_iid[n : Nat](
     response : Real[Fin n], mean : Real[Fin n], observed : Bool[Fin n], sd : Real,
 ) : D.Result[O.Problem, Real] !{} =
-    let first = for i : Fin n. true
-    gaussian_ar1[n](response, mean, observed, first, sd, 0.0)
-```
-
-## The autoregression as a marginalized chain
-
-```qvr
-object Ar1Entry : Real 3
-object Ar1Level : Real 1
-
-# Entry columns: the coefficient on the previous level, the spread of the new
-# level, and the weight of its observation (zero for a missing sample).
-program ar1_cell(entry, previous) : Ar1Entry * Ar1Level -> Ar1Level
-    let center = entry[0] * previous
-    let spread = entry[1]
-    let weight = entry[2]
-    marginalize level : Ar1Level <- Normal(loc=center, scale=spread)
-        observe residual <- Normal(loc=level, scale=0.0) [weights=weight]
-    return level
-
-define ar1_chain = scan(ar1_cell, init=start)
-
-program ar1_law(start : Real) : Ar1Entry -> Ar1Level
-    let path <- apply ar1_chain [start]
-    return start
-
-export ar1_law
-
-export define ar1_entries[n : Nat](observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real[Fin n, Fin 3] !{} =
-    let stationary = innovation_sd / sqrt(1.0 - rho * rho)
-    let restart = for i : Fin n. first[i] || int(i) == 0
-    return for i : Fin n, j : Fin 3. select(j == 0, select(restart[i], 0.0, rho), select(j == 1, select(restart[i], stationary, innovation_sd), select(observed[i], 1.0, 0.0)))
-
-export define ar1_chain_log_density[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real !{} =
-    let entries <- ar1_entries[n](observed, first, innovation_sd, rho)
-    let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
-    let run <- ar1_run[n](entries, present)
-    return weight_value(run[1])
-
-define ar1_run[n : Nat](entries : Real[Fin n, Fin 3], residual : Real[Fin n, Fin 1]) : Real * LogWeight !{} =
-    handle score with weights.weigh in
-        ar1_law(entries, 0.0, residual)
-
-program iid_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], sd : Real) : Row -> Row
-    observe residual : Row <- Normal(loc=0.0, scale=sd) [weights=weight]
-    return residual
-
-export iid_law
-
-export define iid_log_density[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], sd : Real) : Real !{} =
-    let present = select(observed, residual, 0.0)
-    let weight = select(observed, 1.0, 0.0)
-    let run <- iid_run[n](present, weight, sd)
-    return weight_value(run[1])
-
-define iid_run[n : Nat](residual : Real[Fin n], weight : Real[Fin n], sd : Real) : Real[Fin n] * LogWeight !{} =
-    handle score with weights.weigh in
-        iid_law[n](residual, weight, sd)
+    let valid <- valid_ar1(sd, 0.0)
+    if valid then
+        let bound <- Math.inf()
+        let unusable = sum(select(observed, select(abs(response) < bound && abs(mean) < bound, 0, 1), 0))
+        if unusable > 0 then
+            return D.Err(O.InvalidObservation)
+        else
+            let score <- Iid.log_density[n](sd, select(observed, response - mean, 0.0), observed, observed)
+            return D.Ok(score)
+    else
+        return D.Err(O.InvalidParameters)
 ```
 
 ## The series noise interface
@@ -194,7 +188,7 @@ export module Ar1
         valid_ar1(p.innovation_sd, p.rho)
 
     export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        ar1_score[n](residual, observed, first, p.innovation_sd, p.rho, gaussian_innovation)
+        ar1_chain_log_density[n](residual, observed, first, p.innovation_sd, p.rho)
 
     export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
         conditional_from_marginals[n](residual, conditioning, held_out, marginal)
@@ -309,13 +303,18 @@ test "the large-df Student score converges to the Gaussian one" [numbers=float64
 
 define chain_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], rho : Real) : Bool !{} =
     let p : Ar1.Parameters = {innovation_sd = 1.5, rho = rho}
-    let closed <- Ar1.log_density[4](p, select(observed, residual, 0.0), observed, first)
-    let chained <- ar1_chain_log_density[4](residual, observed, first, 1.5, rho)
-    let plated <- iid_log_density[4](residual, observed, 1.5)
-    let independent <- Iid.log_density[4](1.5, select(observed, residual, 0.0), observed, first)
-    return abs(chained - closed) <= 1e-10 * (1.0 + abs(closed)) && abs(plated - independent) <= 1e-10 * (1.0 + abs(independent))
+    let closed <- ar1_score[4](select(observed, residual, 0.0), observed, first, 1.5, rho, gaussian_innovation)
+    let chained <- Ar1.log_density[4](p, select(observed, residual, 0.0), observed, first)
+    let plated <- gaussian_iid[4](residual, [0.0, 0.0, 0.0, 0.0], observed, 1.5)
+    let terms <- traverse(residual, r -> normal(r, 0.0, 1.5))
+    let independent = sum(select(observed, terms, 0.0))
+    case plated
+        D.Ok(value) =>
+            return abs(chained - closed) <= 1e-10 * (1.0 + abs(closed)) && abs(value - independent) <= 1e-10 * (1.0 + abs(independent))
+        D.Err(_) =>
+            return false
 
-property "the marginalized chain and the plate have the recursive scores as their weights" [numbers=float64, cases=40, seed=41] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true], [false, false, false, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false], [false, true, false, false]], rho : Real in [-9/10, 0, 1/2]) =
+property "the marginalized chain and the plate agree with the prediction recursion and the independent sum" [numbers=float64, cases=40, seed=41] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true], [false, false, false, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false], [false, true, false, false]], rho : Real in [-9/10, 0, 1/2]) =
     expect chain_agrees(residual, observed, first, rho)
 
 define chain_mask() : Bool !{} =
@@ -326,4 +325,79 @@ define chain_mask() : Bool !{} =
 
 test "the chain integrates a missing sample and restarts from the stationary law" [numbers=float64] =
     expect chain_mask()
+
+define chain_boundary(rho : Real) : Bool !{} =
+    let residual = [0.4, -1.2, 0.9, 0.3]
+    let observed = [true, true, false, true]
+    let first = [true, false, false, false]
+    let nothing = [false, false, false, false]
+    let p : Ar1.Parameters = {innovation_sd = 0.5, rho = rho}
+    let chained <- Ar1.log_density[4](p, select(observed, residual, 0.0), observed, first)
+    let closed <- ar1_score[4](select(observed, residual, 0.0), observed, first, 0.5, rho, gaussian_innovation)
+    let empty <- Ar1.log_density[4](p, [0.0, 0.0, 0.0, 0.0], nothing, first)
+    return abs(chained - closed) <= 1e-9 * (1.0 + abs(closed)) && empty == 0.0
+
+property "the exact observation of the chain holds near a unit root and with every sample missing" [numbers=float64] forall (rho : Real in [-999/1000, -1/2, 0, 999/1000]) =
+    expect chain_boundary(rho)
+```
+
+## Student innovations as a program
+
+Under `Student(Ar1)`, each observed residual is scored by a Student law around the Gaussian prediction of the autoregression: its location is the predicted mean $m_i$ and its scale is the predicted standard deviation $\sqrt{V_i}$ of the recursion in the section on missing samples. `ar1_moments` computes the two moments for every sample with a scan over the residuals, and `student_ar1_law` observes the residuals at the recorded samples under `StudentT` with those moments as its location and scale. The property below checks that the weight of the program is the score of `Student(Ar1)`, and that the same plate with a `Normal` law in place of `StudentT` has the weight of the marginalized chain.
+
+```qvr
+# Columns: the predicted mean and variance of the sample, then the mean and
+# variance predicted for the next one.
+define ar1_moments[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real[Fin n, Fin 4] !{} =
+    let innovation = innovation_sd * innovation_sd
+    let stationary = innovation / (1.0 - rho * rho)
+    let rows = for i : Fin n, j : Fin 3. select(j == 0, residual[i], select(j == 1, select(observed[i], 1.0, 0.0), select(first[i], 1.0, 0.0)))
+    let start : Real[Fin 4] = [0.0, stationary, 0.0, stationary]
+    scan(rows, start, previous -> row -> moments(previous, row))
+where
+    define moments(previous : Real[Fin 4], row : Real[Fin 3]) : Real[Fin 4] !{} =
+        let innovation = innovation_sd * innovation_sd
+        let stationary = innovation / (1.0 - rho * rho)
+        let mean = select(row[2] > 0.5, 0.0, previous[2])
+        let variance = select(row[2] > 0.5, stationary, previous[3])
+        let next_mean = select(row[1] > 0.5, rho * row[0], rho * mean)
+        let next_variance = select(row[1] > 0.5, innovation, innovation + rho * rho * variance)
+        return [mean, variance, next_mean, next_variance]
+
+program student_ar1_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], center : Real[Fin Row], spread : Real[Fin Row], df : Real) : Row -> Row
+    observe residual : Row <- StudentT(df=df, loc=center, scale=spread) [weights=weight]
+    return residual
+
+export student_ar1_law
+
+program gaussian_ar1_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], center : Real[Fin Row], spread : Real[Fin Row]) : Row -> Row
+    observe residual : Row <- Normal(loc=center, scale=spread) [weights=weight]
+    return residual
+
+define student_run[n : Nat](residual : Real[Fin n], weight : Real[Fin n], center : Real[Fin n], spread : Real[Fin n], df : Real) : Real[Fin n] * LogWeight !{} =
+    handle score with weights.weigh in
+        student_ar1_law[n](residual, weight, center, spread, df)
+
+define gaussian_run[n : Nat](residual : Real[Fin n], weight : Real[Fin n], center : Real[Fin n], spread : Real[Fin n]) : Real[Fin n] * LogWeight !{} =
+    handle score with weights.weigh in
+        gaussian_ar1_law[n](residual, weight, center, spread)
+
+define student_program(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], rho : Real, df : Real) : Bool !{} =
+    let present = select(observed, residual, 0.0)
+    let weight = select(observed, 1.0, 0.0)
+    let moments <- ar1_moments[4](present, observed, first, 1.5, rho)
+    let center = for i : Fin 4. moments[i, 0]
+    let spread = for i : Fin 4. sqrt(moments[i, 1])
+    let student <- student_run[4](present, weight, center, spread, df)
+    let gaussian <- gaussian_run[4](present, weight, center, spread)
+    let ar1 : Ar1.Parameters = {innovation_sd = 1.5, rho = rho}
+    let robust : StudentAr1.Parameters = {base = ar1, df = df}
+    let expected <- StudentAr1.log_density[4](robust, present, observed, first)
+    let chained <- Ar1.log_density[4](ar1, present, observed, first)
+    let s = weight_value(student[1])
+    let g = weight_value(gaussian[1])
+    return abs(s - expected) <= 1e-10 * (1.0 + abs(expected)) && abs(g - chained) <= 1e-10 * (1.0 + abs(chained))
+
+property "the Student program scores the autoregression's prediction errors" [numbers=float64, cases=30, seed=43] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], rho : Real in [-9/10, 0, 1/2], df : Real in [1, 3, 30]) =
+    expect student_program(residual, observed, first, rho, df)
 ```
