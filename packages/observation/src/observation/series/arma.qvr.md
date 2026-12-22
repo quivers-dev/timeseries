@@ -46,6 +46,7 @@ import observation.series as S
 import observation.series.interface as I
 import std.data as D
 import std.math as Math
+import std.weights as weights
 
 family Filter : Type
     constructor Predict : Real * Real * (Real * Bool -> Filter !{}) -> Filter
@@ -154,6 +155,50 @@ export module Ar
                 let infinity <- Math.inf()
                 return -infinity
 
+object ArmaEntry : Real 9
+object ArmaState : Real 2
+
+# Entry columns: the transition by rows, the lower Cholesky factor of the
+# state noise by rows, and the weight of the observation.
+program arma_cell(entry, previous) : ArmaEntry * ArmaState -> ArmaState
+    let transition = [[entry[0], entry[1]], [entry[2], entry[3]]]
+    let noise = [[entry[4], entry[5]], [entry[6], entry[7]]]
+    let weight = entry[8]
+    let center = matmul(transition, previous)
+    marginalize state : ArmaState <- MultivariateNormal(loc=center, scale_tril=noise)
+        let level = state[0]
+        observe residual <- Normal(loc=level, scale=0.0) [weights=weight]
+    return state
+
+define arma_chain = scan(arma_cell, init=start)
+
+program arma_law(start : Real[Fin 2]) : ArmaEntry -> ArmaState
+    let path <- apply arma_chain [start]
+    return start
+
+export arma_law
+
+export define arma_entries[n : Nat](observed : Bool[Fin n], first : Bool[Fin n], sd : Real, ar : Real, ma : Real) : Real[Fin n, Fin 9] !{} =
+    let variance = sd * sd
+    let marginal = variance * (1.0 + 2.0 * ar * ma + ma * ma) / (1.0 - ar * ar)
+    let l11 = sqrt(marginal)
+    let l21 = variance / l11
+    let l22 = sqrt(max(0.0, variance - l21 * l21))
+    let restart = for i : Fin n. first[i] || int(i) == 0
+    let stationary = [0.0, 0.0, 0.0, 0.0, l11, 0.0, l21, l22]
+    let moving = [ar, ma, 0.0, 0.0, sd, 0.0, sd, 0.0]
+    return for i : Fin n, j : Fin 9. select(j == 8, select(observed[i], 1.0, 0.0), select(restart[i], stationary[min(int(j), 7)], moving[min(int(j), 7)]))
+
+define arma_run[n : Nat](entries : Real[Fin n, Fin 9], residual : Real[Fin n]) : Real[Fin 2] * LogWeight !{} =
+    handle score with weights.weigh in
+        arma_law(entries, [0.0, 0.0], residual)
+
+define arma_chain_log_density[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], sd : Real, ar : Real, ma : Real) : Real !{} =
+    let entries <- arma_entries[n](observed, first, sd, ar, ma)
+    let present = select(observed, residual, 0.0)
+    let run <- arma_run[n](entries, present)
+    return weight_value(run[1])
+
 export module Arma11
     export family Parameters : Type = {innovation_sd : Real, ar : Real, ma : Real}
 
@@ -167,7 +212,7 @@ export module Arma11
             return false
 
     export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        score_innovations[n](p, residual, observed, first, S.gaussian_innovation)
+        arma_chain_log_density[n](residual, observed, first, p.innovation_sd, p.ar, p.ma)
 
     export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
         I.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
@@ -260,6 +305,17 @@ define stationarity_examples() : Bool !{} =
 
 test "stationarity is checked at every order" [numbers=float64] =
     expect stationarity_examples()
+```
+
+```qvr
+define chain_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real, ma : Real) : Bool !{} =
+    let p : Arma11.Parameters = {innovation_sd = 1.5, ar = ar, ma = ma}
+    let chain <- Arma11.log_density[4](p, residual, observed, first)
+    let filtered <- Arma11.score_innovations[4](p, residual, observed, first, S.gaussian_innovation)
+    return abs(chain - filtered) <= 1e-9 * (1.0 + abs(filtered))
+
+property "the ARMA(1,1) chain has the score of the companion filter" [numbers=float64, cases=40, seed=29] forall (residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real in [-4/5, 0, 1/2], ma : Real in [-7/10, 1/4, 3/2]) =
+    expect chain_agrees(residual, observed, first, ar, ma)
 ```
 
 ## References
