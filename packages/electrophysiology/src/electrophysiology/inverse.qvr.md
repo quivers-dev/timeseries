@@ -26,6 +26,8 @@ When $Q$ is a multiple of the identity, the penalty is a multiple of the squared
 Neither function checks that $V$ is invertible either. A singular $V$ can arise when a reference or a projection has made $R$ singular, and the linear solve then fails. In that case, reduce the channels to the retained coordinates with [`preprocess`](preprocess.qvr.md) before estimating.
 
 ```qvr
+import observation as O
+
 export define posterior_mean[Source : Nat, Channel : Nat](
     field : Real[Fin Source, Fin Channel], source_prior : Real[Fin Source, Fin Source],
     noise : Real[Fin Channel, Fin Channel], observed : Real[Fin Channel],
@@ -86,6 +88,49 @@ define information_form(
 
 property "the posterior agrees with the information form" [numbers=float64, cases=50, seed=17, size=5] forall (a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 2], field : Real[Fin 2, Fin 2], observed : Real[Fin 2]) =
     expect information_form(a, b, field, observed)
+```
+
+
+## The sources as a program
+
+`source_joint` states the model behind the posterior: the sources are drawn from $\mathcal{N}(0, \Sigma)$ and the channels are observed around $L^{\mathsf T}s$ with noise covariance $N$. Run with the sources given, its weight is the joint log density $\log p(s) + \log p(y \mid s)$. By Bayes' rule, subtracting the log posterior density of $s$ leaves $\log p(y)$, which does not depend on $s$. The property below checks that the posterior of `posterior_mean` and `posterior_covariance` does this at two source vectors, and that the constant is the Gaussian log density of $y$ under $L^{\mathsf T}\Sigma L + N$.
+
+```qvr
+object Recording : FinSet 1
+
+program source_joint[Source : Nat, Channel : Nat](sources : Real[Fin Source], observed : Real[Fin Channel], field : Real[Fin Source, Fin Channel], source_prior : Real[Fin Source, Fin Source], noise : Real[Fin Channel, Fin Channel]) : Recording -> Recording
+    let origin = 0.0 * sources
+    observe sources <- MultivariateNormal(loc=origin, covariance_matrix=source_prior)
+    let center = matmul(sources, field)
+    observe observed <- MultivariateNormal(loc=center, covariance_matrix=noise)
+    return sources
+
+export source_joint
+
+define joint_run[Source : Nat, Channel : Nat](sources : Real[Fin Source], observed : Real[Fin Channel], field : Real[Fin Source, Fin Channel], source_prior : Real[Fin Source, Fin Source], noise : Real[Fin Channel, Fin Channel]) : Real[Fin Source] * Real !{} =
+    handle score with O.weigh[Real[Fin Source]](0.0) in
+        source_joint[Source, Channel](sources, observed, field, source_prior, noise)
+
+define evidence_through(sources : Real[Fin 2], observed : Real[Fin 2], field : Real[Fin 2, Fin 2], prior : Real[Fin 2, Fin 2], noise : Real[Fin 2, Fin 2]) : Real !{} =
+    let mean <- posterior_mean[2, 2](field, prior, noise, observed)
+    let covariance <- posterior_covariance[2, 2](field, prior, noise)
+    let symmetric = 0.5 * (covariance + transpose(covariance))
+    let joint <- joint_run[2, 2](sources, observed, field, prior, noise)
+    return joint[1] - weight_value(log_prob(MultivariateNormal(loc=mean, covariance_matrix=symmetric), sources))
+
+define bayes_rule(a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 2], field : Real[Fin 2, Fin 2], observed : Real[Fin 2], first : Real[Fin 2], second : Real[Fin 2]) : Bool !{} =
+    let identity = [[1.0, 0.0], [0.0, 1.0]]
+    let prior = matmul(a, transpose(a)) + identity
+    let noise = matmul(b, transpose(b)) + identity
+    let at_first <- evidence_through(first, observed, field, prior, noise)
+    let at_second <- evidence_through(second, observed, field, prior, noise)
+    let marginal = matmul(matmul(transpose(field), prior), field) + noise
+    let expected = weight_value(log_prob(MultivariateNormal(loc=0.0 * observed, covariance_matrix=marginal), observed))
+    let size = 1.0 + abs(expected) + sum(abs(first)) + sum(abs(second))
+    return abs(at_first - expected) <= 1e-8 * size && abs(at_second - expected) <= 1e-8 * size
+
+property "the joint density over the posterior density is the evidence at every source vector" [numbers=float64, cases=40, seed=23, size=3] forall (a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 2], field : Real[Fin 2, Fin 2], observed : Real[Fin 2], first : Real[Fin 2], second : Real[Fin 2]) =
+    expect bayes_rule(a, b, field, observed, first, second)
 ```
 
 ## References
