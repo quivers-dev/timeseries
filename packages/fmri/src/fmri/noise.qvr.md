@@ -32,19 +32,54 @@ Since the two representations have the same joint Gaussian law, the masked log d
 ```qvr
 import observation.series as S
 import observation.series.arma as Arma
+import std.weights as weights
+
+object NoiseEntry : Real 3
+object Slow : Real 1
+
+# Entry columns: the coefficient on the previous slow value, the spread of the
+# new one, and the weight of the residual (zero for a missing volume).
+program slow_cell(entry, previous) : NoiseEntry * Slow -> Slow
+    let center = entry[0] * previous
+    let spread = entry[1]
+    let weight = entry[2]
+    marginalize slow : Slow <- Normal(loc=center, scale=spread)
+        observe residual <- Normal(loc=slow, scale=white) [weights=weight]
+    return slow
+
+define slow_chain = scan(slow_cell, init=start)
+
+program ar_plus_white(start : Real, white : Real) : NoiseEntry -> Slow
+    let path <- apply slow_chain [start, white]
+    return start
+
+export ar_plus_white
+
+define chain_run[n : Nat](entries : Real[Fin n, Fin 3], white : Real, residual : Real[Fin n, Fin 1]) : Real * LogWeight !{} =
+    handle score with weights.weigh in
+        ar_plus_white(entries, 0.0, white, residual)
+
+define chain_log_density[n : Nat](innovation_sd : Real, white_sd : Real, rho : Real, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+    let entries <- S.ar1_entries[n](observed, first, innovation_sd, rho)
+    let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
+    let run <- chain_run[n](entries, white_sd, present)
+    return weight_value(run[1])
+
+define arma_equivalent(innovation_sd : Real, white_sd : Real, rho : Real) : Arma.Arma11.Parameters !{} =
+    let state = innovation_sd * innovation_sd
+    let white = white_sd * white_sd
+    let lower = 1.0 - abs(rho)
+    let upper = 1.0 + abs(rho)
+    let small = state + white * lower * lower
+    let large = state + white * upper * upper
+    let variance = 0.25 * small + 0.25 * large + 0.5 * sqrt(small) * sqrt(large)
+    return {innovation_sd = sqrt(variance), ar = rho, ma = -rho * white / variance}
 
 export module ArPlusWhite : S.ConditionalSeriesNoise
     export family Parameters : Type = {innovation_sd : Real, white_sd : Real, rho : Real}
 
     define equivalent(p : Parameters) : Arma.Arma11.Parameters !{} =
-        let state = p.innovation_sd * p.innovation_sd
-        let white = p.white_sd * p.white_sd
-        let lower = 1.0 - abs(p.rho)
-        let upper = 1.0 + abs(p.rho)
-        let small = state + white * lower * lower
-        let large = state + white * upper * upper
-        let variance = 0.25 * small + 0.25 * large + 0.5 * sqrt(small) * sqrt(large)
-        return {innovation_sd = sqrt(variance), ar = p.rho, ma = -p.rho * white / variance}
+        arma_equivalent(p.innovation_sd, p.white_sd, p.rho)
 
     export define valid(p : Parameters) : Bool !{} =
         if not (p.innovation_sd >= 0.0 && p.white_sd >= 0.0 && abs(p.rho) < 1.0) then
@@ -60,14 +95,7 @@ export module ArPlusWhite : S.ConditionalSeriesNoise
                     Arma.Arma11.valid(arma)
 
     export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        if p.innovation_sd == 0.0 then
-            S.Iid.log_density[n](p.white_sd, residual, observed, first)
-        else
-            if p.white_sd == 0.0 then
-                S.Ar1.log_density[n]({innovation_sd = p.innovation_sd, rho = p.rho}, residual, observed, first)
-            else
-                let arma <- equivalent(p)
-                Arma.Arma11.log_density[n](arma, residual, observed, first)
+        chain_log_density[n](p.innovation_sd, p.white_sd, p.rho, residual, observed, first)
 
     export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
         S.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
@@ -135,3 +163,31 @@ test "conditional AR plus white noise agrees with the dense covariance through a
 ## References
 
 - Purdon, P. L., & Weisskoff, R. M. (1998). Effect of temporal autocorrelation due to physiological noise and stimulus paradigm on voxel-level false-positive rates in fMRI. *Human Brain Mapping*, 6(4), 239–249. [doi:10.1002/(SICI)1097-0193(1998)6:4<239::AID-HBM4>3.0.CO;2-4](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)
+
+## The chain and the ARMA recursion
+
+The score above is the weight of `ar_plus_white`, the marginalized chain that draws each slow value from its predecessor and observes the residual around it. The property below compares it with the ARMA(1,1) recursion of the equivalent process at generated residuals, with missing volumes and restarts, and with each of the two noise sources switched off in turn: without the slow process it is the independent score, and without white noise the first-order autoregression.
+
+```qvr
+define arma_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], innovation_sd : Real, white_sd : Real, rho : Real) : Bool !{} =
+    let chain <- chain_log_density[4](innovation_sd, white_sd, rho, residual, observed, first)
+    let size = 1.0 + abs(chain)
+    if innovation_sd == 0.0 then
+        let iid <- S.Iid.log_density[4](white_sd, residual, observed, first)
+        return abs(chain - iid) <= 1e-10 * size
+    else
+        if white_sd == 0.0 then
+            let ar <- S.Ar1.log_density[4]({innovation_sd = innovation_sd, rho = rho}, residual, observed, first)
+            return abs(chain - ar) <= 1e-10 * size
+        else
+            let arma <- arma_equivalent(innovation_sd, white_sd, rho)
+            let recursion <- Arma.Arma11.log_density[4](arma, residual, observed, first)
+            return abs(chain - recursion) <= 1e-10 * size
+
+property "the chain scores what the equivalent ARMA recursion scores" [numbers=float64, cases=60, seed=43] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, true, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], innovation_sd : Real in [0, 1/2, 1], white_sd : Real in [1/4, 2], rho : Real in [-4/5, 0, 1/2]) =
+    expect arma_agrees(residual, observed, first, innovation_sd, white_sd, rho)
+
+property "without white noise the chain scores the first-order autoregression" [numbers=float64, cases=30, seed=47] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, true, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], innovation_sd : Real in [1/2, 1], rho : Real in [-4/5, 0, 1/2]) =
+    expect arma_agrees(residual, observed, first, innovation_sd, 0.0, rho)
+```
+
