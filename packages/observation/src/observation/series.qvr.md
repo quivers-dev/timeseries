@@ -27,11 +27,11 @@ The rest of the module uses two helpers. The same block defines `normal(value, m
 
 ```qvr
 import observation as O
-import std.weights as weights
 export import observation.series.interface
 export import observation.series.student
 import std.data as D
 import std.math as Math
+import std.statespace as SS
 open observation.series.interface
 open observation.series.student
 
@@ -83,16 +83,34 @@ export define ar1_entries[n : Nat](observed : Bool[Fin n], first : Bool[Fin n], 
     let restart = for i : Fin n. first[i] || int(i) == 0
     return for i : Fin n, j : Fin 3. select(j == 0, select(restart[i], 0.0, rho), select(j == 1, select(restart[i], stationary, innovation_sd), select(observed[i], 1.0, 0.0)))
 
-define ar1_run[n : Nat](entries : Real[Fin n, Fin 3], residual : Real[Fin n, Fin 1]) : Real * LogWeight !{} =
-    handle score with weights.weigh in
-        ar1_law(entries, 0.0, residual)
+define valid_ar1(innovation_sd : Real, rho : Real) : Bool !{} =
+    let scale_ok <- positive_sd(innovation_sd)
+    let variance = innovation_sd * innovation_sd
+    if scale_ok && variance > 0.0 && abs(rho) < 1.0 then
+        positive_sd(variance / (1.0 - rho * rho))
+    else
+        return false
 
-define ar1_chain_log_density[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real !{} =
-    let entries <- ar1_entries[n](observed, first, innovation_sd, rho)
-    let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
-    let run <- ar1_run[n](entries, present)
-    return weight_value(run[1])
+export module Ar1
+    export family Parameters : Type = {innovation_sd : Real, rho : Real}
 
+    export define valid(p : Parameters) : Bool !{} =
+        valid_ar1(p.innovation_sd, p.rho)
+
+    export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
+        let entries <- ar1_entries[n](observed, first, p.innovation_sd, p.rho)
+        let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
+        let level <- ar1_law(entries, 0.0, present)
+        return residual
+
+    # The prediction recursion of the same entries: a restart moves by zero and
+    # adds the stationary variance, any other sample moves by rho and adds the
+    # innovation variance.
+    export define predictions[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n, Fin 2] !{} =
+        let entries <- ar1_entries[n](observed, first, p.innovation_sd, p.rho)
+        let transitions = for t : Fin n, i : Fin 1, j : Fin 1. entries[t, 0]
+        let noises = for t : Fin n, i : Fin 1, j : Fin 1. entries[t, 1] * entries[t, 1]
+        kalman_predictions[1, n](transitions, noises, 0.0, select(observed, residual, 0.0), observed)
 ```
 
 ## Missing samples
@@ -112,35 +130,6 @@ Only observed samples contribute a factor. As a gap grows, the prediction approa
 The function reports `InvalidParameters` unless `innovation_sd` is positive and finite, $|\rho| < 1$ and the stationary variance is finite. It then reports `InvalidObservation` if an observed response or its mean is infinite or not a number. The values at unobserved positions do not enter the score, so they may be anything, including NaN. A series with no samples scores zero. `gaussian_iid` is the case $\rho = 0$ with every row starting a segment, and `gaussian_innovation(error, sd)` is the centered normal log density that these functions pass to the fold.
 
 ```qvr
-record Ar1State {position : Int, mean : Real, variance : Real, score : Real}
-
-define ar1_step(state : Ar1State, residual : Real, observed : Bool, first : Bool, innovation : Real, rho : Real, stationary : Real, density : Real * Real -> Real !{}) : Ar1State !{} =
-    let mean = select(first, 0.0, state.mean)
-    let variance = select(first, stationary, state.variance)
-    if observed then
-        let term <- density(residual - mean, sqrt(variance))
-        return {position = state.position + 1, mean = rho * residual, variance = innovation, score = state.score + term}
-    else
-        return {position = state.position + 1, mean = rho * mean, variance = innovation + rho * rho * variance, score = state.score}
-
-define ar1_score[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real, density : Real * Real -> Real !{}) : Real !{} =
-    let innovation = innovation_sd * innovation_sd
-    let stationary = innovation / (1.0 - rho * rho)
-    let initial : Ar1State = {position = 0, mean = 0.0, variance = stationary, score = 0.0}
-    let final <- fold(residual, initial, s -> r -> ar1_step(s, r, observed[s.position], first[s.position], innovation, rho, stationary, density))
-    return final.score
-
-define valid_ar1(innovation_sd : Real, rho : Real) : Bool !{} =
-    let scale_ok <- positive_sd(innovation_sd)
-    let variance = innovation_sd * innovation_sd
-    if scale_ok && variance > 0.0 && abs(rho) < 1.0 then
-        positive_sd(variance / (1.0 - rho * rho))
-    else
-        return false
-
-export define gaussian_innovation(error : Real, sd : Real) : Real !{} =
-    normal(error, 0.0, sd)
-
 # A missing row advances the process and integrates over that sample, retaining
 # the later correlation. A row with first set restarts from the stationary law.
 export define gaussian_ar1[n : Nat](
@@ -154,8 +143,8 @@ export define gaussian_ar1[n : Nat](
         if unusable > 0 then
             return D.Err(O.InvalidObservation)
         else
-            let residual = select(observed, response - mean, 0.0)
-            let score <- ar1_chain_log_density[n](residual, observed, first, innovation_sd, rho)
+            let p : Ar1.Parameters = {innovation_sd = innovation_sd, rho = rho}
+            let score <- log_density[n](Ar1, p, select(observed, response - mean, 0.0), observed, first)
             return D.Ok(score)
     else
         return D.Err(O.InvalidParameters)
@@ -170,7 +159,7 @@ export define gaussian_iid[n : Nat](
         if unusable > 0 then
             return D.Err(O.InvalidObservation)
         else
-            let score <- Iid.log_density[n](sd, select(observed, response - mean, 0.0), observed, observed)
+            let score <- log_density[n](Iid, sd, select(observed, response - mean, 0.0), observed, observed)
             return D.Ok(score)
     else
         return D.Err(O.InvalidParameters)
@@ -180,25 +169,6 @@ export define gaussian_iid[n : Nat](
 
 `Ar1` implements the three signatures of [`observation.series.interface`](series/interface.qvr.md) with the recursion above. Its parameters are `innovation_sd` and `rho`, and `valid` applies the conditions that `gaussian_ar1` reports as `InvalidParameters`. The masked densities of a Gaussian AR(1) process are marginals of one joint law, and so its conditional density is the difference that `conditional_from_marginals` computes. `score_innovations` runs the same recursion with a density that the caller provides for each prediction error.
 
-```qvr
-export module Ar1
-    export family Parameters : Type = {innovation_sd : Real, rho : Real}
-
-    export define valid(p : Parameters) : Bool !{} =
-        valid_ar1(p.innovation_sd, p.rho)
-
-    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        ar1_chain_log_density[n](residual, observed, first, p.innovation_sd, p.rho)
-
-    export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        conditional_from_marginals[n](residual, conditioning, held_out, marginal)
-    where
-        define marginal(values : Real[Fin n], mask : Bool[Fin n]) : Real !{} =
-            log_density[n](p, values, mask, first)
-
-    export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
-        ar1_score[n](residual, observed, first, p.innovation_sd, p.rho, density)
-```
 
 ## Tests
 
@@ -271,14 +241,11 @@ define gaussian_problems() : Bool !{} =
 test "parameters are checked before observed values, and an empty series scores zero" [numbers=float64] =
     expect gaussian_problems()
 
-define score[n : Nat](module E : SeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-    E.log_density[n](p, residual, observed, first)
-
 define noise_instances() : Bool !{} =
-    let iid <- score[3](Iid, 2.0, [1.0, 5.0, 0.0], [true, false, true], [true, false, false])
+    let iid <- log_density[3](Iid, 2.0, [1.0, 5.0, 0.0], [true, false, true], [true, false, false])
     let p : Ar1.Parameters = {innovation_sd = 1.0, rho = 0.5}
-    let ar <- score[3](Ar1, p, [0.0, 1.0, 1.0], [true, true, true], [true, false, true])
-    let masked <- score[3](Ar1, p, [2.0, 5.0, 0.5], [true, false, true], [true, false, false])
+    let ar <- log_density[3](Ar1, p, [0.0, 1.0, 1.0], [true, true, true], [true, false, true])
+    let masked <- log_density[3](Ar1, p, [2.0, 5.0, 0.5], [true, false, true], [true, false, false])
     let before <- normal(2.0, 0.0, sqrt(4.0 / 3.0))
     let after <- normal(0.5, 0.5, sqrt(1.25))
     return abs(iid + 3.349171427529236) < 1e-12 && abs(ar + 3.919497672065799) < 1e-12 && abs(masked - before - after) < 1e-12
@@ -294,31 +261,44 @@ define student_limit() : Bool !{} =
     let first = [true, false, false, true]
     let ar1 : Ar1.Parameters = {innovation_sd = 1.0, rho = 0.5}
     let student : StudentAr1.Parameters = {base = ar1, df = 100000000.0}
-    let expected <- score[4](Ar1, ar1, residual, observed, first)
-    let robust <- score[4](StudentAr1, student, residual, observed, first)
+    let expected <- log_density[4](Ar1, ar1, residual, observed, first)
+    let robust <- log_density[4](StudentAr1, student, residual, observed, first)
     return abs(robust - expected) < 1e-6
 
 test "the large-df Student score converges to the Gaussian one" [numbers=float64] =
     expect student_limit()
 
+# The chain against the standard library's Kalman filter over the same entries,
+# and the plate against the sum of independent normal densities.
+define statespace_ar1[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real !{} =
+    let entries <- ar1_entries[n](observed, first, innovation_sd, rho)
+    let transitions = for t : Fin n, i : Fin 1, j : Fin 1. entries[t, 0]
+    let noises = for t : Fin n, i : Fin 1, j : Fin 1. entries[t, 1] * entries[t, 1]
+    let offsets = for t : Fin n, i : Fin 1. 0.0
+    let loadings = for t : Fin n, i : Fin 1, j : Fin 1. 1.0
+    let observation_noises = for t : Fin n, i : Fin 1, j : Fin 1. 0.0
+    let ys = for t : Fin n, i : Fin 1. select(observed[t], residual[t], 0.0)
+    SS.log_likelihood_varying[1, 1, n](transitions, offsets, noises, loadings, offsets, observation_noises, [0.0], [[0.0]], ys, select(observed, 1.0, 0.0))
+
 define chain_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], rho : Real) : Bool !{} =
     let p : Ar1.Parameters = {innovation_sd = 1.5, rho = rho}
-    let closed <- ar1_score[4](select(observed, residual, 0.0), observed, first, 1.5, rho, gaussian_innovation)
-    let chained <- Ar1.log_density[4](p, select(observed, residual, 0.0), observed, first)
+    let filtered <- statespace_ar1[4](residual, observed, first, 1.5, rho)
+    let chained <- log_density[4](Ar1, p, select(observed, residual, 0.0), observed, first)
     let plated <- gaussian_iid[4](residual, [0.0, 0.0, 0.0, 0.0], observed, 1.5)
     let terms <- traverse(residual, r -> normal(r, 0.0, 1.5))
     let independent = sum(select(observed, terms, 0.0))
     case plated
         D.Ok(value) =>
-            return abs(chained - closed) <= 1e-10 * (1.0 + abs(closed)) && abs(value - independent) <= 1e-10 * (1.0 + abs(independent))
+            return abs(chained - filtered) <= 1e-10 * (1.0 + abs(filtered)) && abs(value - independent) <= 1e-10 * (1.0 + abs(independent))
         D.Err(_) =>
             return false
 
-property "the marginalized chain and the plate agree with the prediction recursion and the independent sum" [numbers=float64, cases=40, seed=41] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true], [false, false, false, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false], [false, true, false, false]], rho : Real in [-9/10, 0, 1/2]) =
+property "the marginalized chain and the plate agree with the Kalman filter and the independent sum" [numbers=float64, cases=40, seed=41] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true], [false, false, false, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false], [false, true, false, false]], rho : Real in [-9/10, 0, 1/2]) =
     expect chain_agrees(residual, observed, first, rho)
 
 define chain_mask() : Bool !{} =
-    let chained <- ar1_chain_log_density[3]([2.0, 0.0, 0.5], [true, false, true], [true, false, false], 1.0, 0.5)
+    let p : Ar1.Parameters = {innovation_sd = 1.0, rho = 0.5}
+    let chained <- log_density[3](Ar1, p, [2.0, 0.0, 0.5], [true, false, true], [true, false, false])
     let a <- normal(2.0, 0.0, sqrt(4.0 / 3.0))
     let b <- normal(0.5, 0.5, sqrt(1.25))
     return abs(chained - a - b) < 1e-12
@@ -332,10 +312,10 @@ define chain_boundary(rho : Real) : Bool !{} =
     let first = [true, false, false, false]
     let nothing = [false, false, false, false]
     let p : Ar1.Parameters = {innovation_sd = 0.5, rho = rho}
-    let chained <- Ar1.log_density[4](p, select(observed, residual, 0.0), observed, first)
-    let closed <- ar1_score[4](select(observed, residual, 0.0), observed, first, 0.5, rho, gaussian_innovation)
-    let empty <- Ar1.log_density[4](p, [0.0, 0.0, 0.0, 0.0], nothing, first)
-    return abs(chained - closed) <= 1e-9 * (1.0 + abs(closed)) && empty == 0.0
+    let chained <- log_density[4](Ar1, p, select(observed, residual, 0.0), observed, first)
+    let filtered <- statespace_ar1[4](residual, observed, first, 0.5, rho)
+    let empty <- log_density[4](Ar1, p, [0.0, 0.0, 0.0, 0.0], nothing, first)
+    return abs(chained - filtered) <= 1e-9 * (1.0 + abs(filtered)) && empty == 0.0
 
 property "the exact observation of the chain holds near a unit root and with every sample missing" [numbers=float64] forall (rho : Real in [-999/1000, -1/2, 0, 999/1000]) =
     expect chain_boundary(rho)
@@ -346,58 +326,47 @@ property "the exact observation of the chain holds near a unit root and with eve
 Under `Student(Ar1)`, each observed residual is scored by a Student law around the Gaussian prediction of the autoregression: its location is the predicted mean $m_i$ and its scale is the predicted standard deviation $\sqrt{V_i}$ of the recursion in the section on missing samples. `ar1_moments` computes the two moments for every sample with a scan over the residuals, and `student_ar1_law` observes the residuals at the recorded samples under `StudentT` with those moments as its location and scale. The property below checks that the weight of the program is the score of `Student(Ar1)`, and that the same plate with a `Normal` law in place of `StudentT` has the weight of the marginalized chain.
 
 ```qvr
-# Columns: the predicted mean and variance of the sample, then the mean and
-# variance predicted for the next one.
-define ar1_moments[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real[Fin n, Fin 4] !{} =
-    let innovation = innovation_sd * innovation_sd
-    let stationary = innovation / (1.0 - rho * rho)
-    let rows = for i : Fin n, j : Fin 3. select(j == 0, residual[i], select(j == 1, select(observed[i], 1.0, 0.0), select(first[i], 1.0, 0.0)))
-    let start : Real[Fin 4] = [0.0, stationary, 0.0, stationary]
-    scan(rows, start, previous -> row -> moments(previous, row))
-where
-    define moments(previous : Real[Fin 4], row : Real[Fin 3]) : Real[Fin 4] !{} =
-        let innovation = innovation_sd * innovation_sd
-        let stationary = innovation / (1.0 - rho * rho)
-        let mean = select(row[2] > 0.5, 0.0, previous[2])
-        let variance = select(row[2] > 0.5, stationary, previous[3])
-        let next_mean = select(row[1] > 0.5, rho * row[0], rho * mean)
-        let next_variance = select(row[1] > 0.5, innovation, innovation + rho * rho * variance)
-        return [mean, variance, next_mean, next_variance]
+# A Gaussian law is the product of its one-step predictive densities, so its
+# weight must equal the sum of the normal densities of the predictions.
+define factorizes[n : Nat](module E : GaussianSeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Bool !{} =
+    let present = select(observed, residual, 0.0)
+    let weight <- log_density[n](E, p, present, observed, first)
+    let moments <- E.predictions[n](p, present, observed, first)
+    let z = for i : Fin n. (present[i] - moments[i, 0]) / moments[i, 1]
+    let terms = for i : Fin n. select(observed[i], -0.9189385332046727 - log(moments[i, 1]) - 0.5 * z[i] * z[i], 0.0)
+    let product = sum(terms)
+    return abs(weight - product) <= 1e-10 * (1.0 + abs(product))
 
-program student_ar1_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], center : Real[Fin Row], spread : Real[Fin Row], df : Real) : Row -> Row
-    observe residual : Row <- StudentT(df=df, loc=center, scale=spread) [weights=weight]
-    return residual
+define gaussian_laws(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], rho : Real) : Bool !{} =
+    let p : Ar1.Parameters = {innovation_sd = 1.5, rho = rho}
+    let ar <- factorizes[4](Ar1, p, residual, observed, first)
+    let iid <- factorizes[4](Iid, 1.5, residual, observed, first)
+    return ar && iid
 
-export student_ar1_law
+property "each Gaussian series law is the product of its one-step predictions" [numbers=float64, cases=30, seed=43] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], rho : Real in [-9/10, 0, 1/2]) =
+    expect gaussian_laws(residual, observed, first, rho)
 
-program gaussian_ar1_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], center : Real[Fin Row], spread : Real[Fin Row]) : Row -> Row
-    observe residual : Row <- Normal(loc=center, scale=spread) [weights=weight]
-    return residual
-
-define student_run[n : Nat](residual : Real[Fin n], weight : Real[Fin n], center : Real[Fin n], spread : Real[Fin n], df : Real) : Real[Fin n] * LogWeight !{} =
-    handle score with weights.weigh in
-        student_ar1_law[n](residual, weight, center, spread, df)
-
-define gaussian_run[n : Nat](residual : Real[Fin n], weight : Real[Fin n], center : Real[Fin n], spread : Real[Fin n]) : Real[Fin n] * LogWeight !{} =
-    handle score with weights.weigh in
-        gaussian_ar1_law[n](residual, weight, center, spread)
+# Under Student(Ar1) each recorded residual is a Student variate around the
+# prediction of the autoregression, with the density written out from lgamma.
+define student_density(error : Real, scale : Real, df : Real) : Real !{} =
+    let z = error / scale
+    return lgamma((df + 1.0) / 2.0) - lgamma(df / 2.0) - 0.5 * log(3.141592653589793 * df) - log(scale) - 0.5 * (df + 1.0) * log1p(z * z / df)
 
 define student_program(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], rho : Real, df : Real) : Bool !{} =
     let present = select(observed, residual, 0.0)
-    let weight = select(observed, 1.0, 0.0)
-    let moments <- ar1_moments[4](present, observed, first, 1.5, rho)
-    let center = for i : Fin 4. moments[i, 0]
-    let spread = for i : Fin 4. sqrt(moments[i, 1])
-    let student <- student_run[4](present, weight, center, spread, df)
-    let gaussian <- gaussian_run[4](present, weight, center, spread)
     let ar1 : Ar1.Parameters = {innovation_sd = 1.5, rho = rho}
     let robust : StudentAr1.Parameters = {base = ar1, df = df}
-    let expected <- StudentAr1.log_density[4](robust, present, observed, first)
-    let chained <- Ar1.log_density[4](ar1, present, observed, first)
-    let s = weight_value(student[1])
-    let g = weight_value(gaussian[1])
-    return abs(s - expected) <= 1e-10 * (1.0 + abs(expected)) && abs(g - chained) <= 1e-10 * (1.0 + abs(chained))
+    let weight <- log_density[4](StudentAr1, robust, present, observed, first)
+    let moments <- Ar1.predictions[4](ar1, present, observed, first)
+    let rows = for i : Fin 4, j : Fin 3. select(j == 0, present[i] - moments[i, 0], select(j == 1, moments[i, 1], select(observed[i], 1.0, 0.0)))
+    let terms <- traverse(rows, row -> student_term(row, df))
+    let expected = sum(terms)
+    return abs(weight - expected) <= 1e-10 * (1.0 + abs(expected))
+where
+    define student_term(row : Real[Fin 3], degrees : Real) : Real !{} =
+        let value <- student_density(row[0], row[1], degrees)
+        return select(row[2] > 0.5, value, 0.0)
 
-property "the Student program scores the autoregression's prediction errors" [numbers=float64, cases=30, seed=43] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], rho : Real in [-9/10, 0, 1/2], df : Real in [1, 3, 30]) =
+property "the Student law scores the autoregression's prediction errors" [numbers=float64, cases=30, seed=43] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], rho : Real in [-9/10, 0, 1/2], df : Real in [1, 3, 30]) =
     expect student_program(residual, observed, first, rho, df)
 ```

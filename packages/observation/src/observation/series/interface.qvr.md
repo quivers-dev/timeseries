@@ -17,29 +17,55 @@ export define positive_sd(sd : Real) : Bool !{} =
     let valid <- Math.finite(sd)
     return valid && sd > 0.0
 
+# The law of a residual series, stated as the run of a program that scores the
+# residuals at the recorded samples, starting afresh at each segment start.
 export signature SeriesNoise
     family Parameters : Type
     define valid(p : Parameters) : Bool !{}
-    define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{}
+    define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score}
 
-export signature ConditionalSeriesNoise
+# A Gaussian series law with its one-step predictions: column 0 is the mean and
+# column 1 the standard deviation of each sample given the recorded samples
+# before it in its segment. A Gaussian law is the product of these predictive
+# densities, and its masked densities are marginals of one joint law.
+export signature GaussianSeriesNoise
     include SeriesNoise
-    define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{}
+    define predictions[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n, Fin 2] !{}
 
-#! The log-density ratio for two masks that select marginals of one joint law.
-export define conditional_from_marginals[n : Nat](
-    residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n],
-    marginal_log_density : Real[Fin n] * Bool[Fin n] -> Real !{},
-) : Real !{} =
+define weighed[n : Nat](module E : SeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] * LogWeight !{} =
+    handle score with weights.weigh in
+        E.law[n](p, residual, observed, first)
+
+# The log density of the recorded residuals: the weight of the law's program.
+export define log_density[n : Nat](module E : SeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
+    let run <- weighed[n](E, p, residual, observed, first)
+    return weight_value(run[1])
+
+# The joint log density of the held-out residuals given the conditioning
+# ones: the difference of two masked densities of one joint law.
+export define conditional_log_density[n : Nat](module E : GaussianSeriesNoise, p : E.Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
     let together = for i : Fin n. conditioning[i] || held_out[i]
-    let joint <- marginal_log_density(select(together, residual, 0.0), together)
-    let given <- marginal_log_density(select(conditioning, residual, 0.0), conditioning)
+    let joint <- log_density[n](E, p, select(together, residual, 0.0), together, first)
+    let given <- log_density[n](E, p, select(conditioning, residual, 0.0), conditioning, first)
     return joint - given
 
-export signature Innovations
-    family Parameters : Type
-    define valid(p : Parameters) : Bool !{}
-    define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{}
+# The one-step predictions of a Gaussian state space series whose first state
+# coordinate is the noise: position t moves the state by transitions[t] and
+# adds noise of covariance noises[t], and the residual is that coordinate plus
+# measurement noise of variance `measurement`. A restart is a position whose
+# transition is zero and whose noise is the stationary covariance.
+export define kalman_predictions[p : Nat, n : Nat](transitions : Real[Fin n, Fin p, Fin p], noises : Real[Fin n, Fin p, Fin p], measurement : Real, residual : Real[Fin n], observed : Bool[Fin n]) : Real[Fin n, Fin 2] !{} =
+    let start = {covariance = for i : Fin p. for j : Fin p. 0.0, mean = for i : Fin p. 0.0, position = 0, predicted_mean = 0.0, predicted_variance = 0.0}
+    let steps <- scan(residual, start, s -> r -> advance(s, r))
+    return for i : Fin n, j : Fin 2. select(j == 0, steps[i].predicted_mean, sqrt(steps[i].predicted_variance))
+where
+    define advance(s : {covariance : Real[Fin p, Fin p], mean : Real[Fin p], position : Int, predicted_mean : Real, predicted_variance : Real}, r : Real) : {covariance : Real[Fin p, Fin p], mean : Real[Fin p], position : Int, predicted_mean : Real, predicted_variance : Real} !{} =
+        let zero = for i : Fin p. 0.0
+        let loading = for i : Fin 1. for j : Fin p. select(j == 0, 1.0, 0.0)
+        let predicted = kalman_predict(s.mean, s.covariance, transitions[s.position], zero, noises[s.position])
+        let weight = select(observed[s.position], 1.0, 0.0)
+        let updated = kalman_update(predicted.mean, predicted.covariance, [r], loading, [0.0], [[measurement]], weight)
+        return {covariance = updated.covariance, mean = updated.mean, position = s.position + 1, predicted_mean = predicted.mean[0], predicted_variance = predicted.covariance[0, 0] + measurement}
 
 program iid_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], sd : Real) : Row -> Row
     observe residual : Row <- Normal(loc=0.0, scale=sd) [weights=weight]
@@ -47,27 +73,15 @@ program iid_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], sd 
 
 export iid_law
 
-define iid_run[n : Nat](residual : Real[Fin n], weight : Real[Fin n], sd : Real) : Real[Fin n] * LogWeight !{} =
-    handle score with weights.weigh in
-        iid_law[n](residual, weight, sd)
-
 export module Iid
     export family Parameters : Type = Real
 
     export define valid(p : Parameters) : Bool !{} =
         positive_sd(p)
 
-    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        let present = select(observed, residual, 0.0)
-        let weight = select(observed, 1.0, 0.0)
-        let run <- iid_run[n](present, weight, p)
-        return weight_value(run[1])
+    export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
+        iid_law[n](select(observed, residual, 0.0), select(observed, 1.0, 0.0), p)
 
-    export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        log_density[n](p, residual, held_out, first)
-
-    export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
-        let present = select(observed, residual, 0.0)
-        let values <- traverse(present, r -> density(r, p))
-        return sum(select(observed, values, 0.0))
+    export define predictions[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n, Fin 2] !{} =
+        return for i : Fin n, j : Fin 2. select(j == 0, 0.0, p)
 ```

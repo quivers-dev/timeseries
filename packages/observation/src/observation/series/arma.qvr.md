@@ -46,47 +46,7 @@ import observation.series as S
 import observation.series.interface as I
 import std.data as D
 import std.math as Math
-import std.weights as weights
-
-family Filter : Type
-    constructor Predict : Real * Real * (Real * Bool -> Filter !{}) -> Filter
-
-record FilterRun {position : Int, next : Filter, score : Real}
-
-define predict[p : Nat](transition : Real[Fin p, Fin p], noise : Real[Fin p, Fin p], mean : Real[Fin p], covariance : Real[Fin p, Fin p]) : Filter !{} =
-    return Predict(mean[0], covariance[0, 0], advance)
-where
-    define advance(value : Real, keep : Bool) : Filter !{} =
-        let loading = for i : Fin 1. for j : Fin p. select(j == 0, 1.0, 0.0)
-        let conditioned = kalman_update(mean, covariance, [value], loading, [0.0], [[0.0]], select(keep, 1.0, 0.0))
-        propagate[p](transition, noise, conditioned.mean, conditioned.covariance)
-
-define propagate[p : Nat](transition : Real[Fin p, Fin p], noise : Real[Fin p, Fin p], mean : Real[Fin p], covariance : Real[Fin p, Fin p]) : Filter !{} =
-    let zero = for i : Fin p. 0.0
-    let predicted = kalman_predict(mean, covariance, transition, zero, noise)
-    predict[p](transition, noise, predicted.mean, predicted.covariance)
-
-define filter_step(state : FilterRun, initial : Filter, residual : Real, observed : Bool, first : Bool, density : Real * Real -> Real !{}) : FilterRun !{} =
-    if first then
-        filter_observe(state, initial, residual, observed, density)
-    else
-        filter_observe(state, state.next, residual, observed, density)
-
-define filter_observe(state : FilterRun, prediction : Filter, residual : Real, observed : Bool, density : Real * Real -> Real !{}) : FilterRun !{} =
-    case prediction
-        Predict(mean, variance, advance) =>
-            if observed then
-                let term <- density(residual - mean, sqrt(variance))
-                let updated <- advance(residual, true)
-                return {position = state.position + 1, next = updated, score = state.score + term}
-            else
-                let updated <- advance(0.0, false)
-                return {position = state.position + 1, next = updated, score = state.score}
-
-define filter_score[n : Nat](initial : Filter, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
-    let start : FilterRun = {position = 0, next = initial, score = 0.0}
-    let final <- fold(residual, start, state -> value -> filter_step(state, initial, value, observed[state.position], first[state.position], density))
-    return final.score
+import std.statespace as SS
 
 # Step k lowers the order from p - k to p - k - 1. The coefficients past the
 # current order are zero, and an index below zero reads entry zero, whose
@@ -106,54 +66,76 @@ define lower_order[p : Nat](coefficients : Real[Fin p], stable : Bool, current :
     else
         return (coefficients, false)
 
-define ar_filter[p : Nat](coefficients : Real[Fin p], scale : Real) : Filter !{} =
-    let order = length(coefficients)
-    let transition = for i : Fin p. for j : Fin p. select(i == 0, coefficients[j], select(i == j + 1, 1.0, 0.0))
-    let variance = scale * scale
-    let noise = for i : Fin p. for j : Fin p. select(i == 0 && j == 0, variance, 0.0)
+# The stationary covariance P = A P A^T + Q of the companion state, from the
+# linear system in the p^2 entries of P.
+define stationary_covariance[p : Nat](transition : Real[Fin p, Fin p], variance : Real) : Real[Fin p, Fin p] !{} =
+    let order = length(transition)
     let operator = for u : Fin nat_mul(p, p). for v : Fin nat_mul(p, p). select(u == v, 1.0, 0.0) - transition[int(floor(real(u) / real(order))), int(floor(real(v) / real(order)))] * transition[u % order, v % order]
     let rhs = for i : Fin nat_mul(p, p). select(i == 0, variance, 0.0)
     let solved = solve(operator, rhs)
-    let covariance = for i : Fin p. for j : Fin p. 0.5 * (solved[i * order + j] + solved[j * order + i])
+    return for i : Fin p. for j : Fin p. 0.5 * (solved[i * order + j] + solved[j * order + i])
+
+# The companion transition and innovation covariance at every position; a
+# segment start moves by zero and adds the stationary covariance.
+define ar_matrices[p : Nat, n : Nat](coefficients : Real[Fin p], scale : Real, first : Bool[Fin n]) : (Real[Fin n, Fin p, Fin p]) * (Real[Fin n, Fin p, Fin p]) !{} =
+    let transition = for i : Fin p. for j : Fin p. select(i == 0, coefficients[j], select(i == j + 1, 1.0, 0.0))
+    let variance = scale * scale
+    let start <- stationary_covariance[p](transition, variance)
+    let restart = for t : Fin n. first[t] || int(t) == 0
+    let transitions = for t : Fin n, i : Fin p, j : Fin p. select(restart[t], 0.0, transition[i, j])
+    let noises = for t : Fin n, i : Fin p, j : Fin p. select(restart[t], start[i, j], select(i == 0 && j == 0, variance, 0.0))
+    return (transitions, noises)
+
+# The rest of the state space model: the residual is the first state coordinate
+# with no measurement noise, and the state starts at zero with no spread, so the
+# first transition, a restart, sets its law.
+define ar_observation[n : Nat, p : Nat](transitions : Real[Fin n, Fin p, Fin p], residual : Real[Fin n]) : {offsets : Real[Fin n, Fin p], loadings : Real[Fin n, Fin 1, Fin p], observation_offsets : Real[Fin n, Fin 1], observation_noises : Real[Fin n, Fin 1, Fin 1], ys : Real[Fin n, Fin 1], mean : Real[Fin p], covariance : Real[Fin p, Fin p]} !{} =
+    let offsets = for t : Fin n, i : Fin p. 0.0
+    let loadings = for t : Fin n, i : Fin 1, j : Fin p. select(j == 0, 1.0, 0.0)
+    let observation_offsets = for t : Fin n, i : Fin 1. 0.0
+    let observation_noises = for t : Fin n, i : Fin 1, j : Fin 1. 0.0
+    let ys = for t : Fin n, i : Fin 1. residual[t]
     let mean = for i : Fin p. 0.0
-    predict[p](transition, noise, mean, covariance)
+    let covariance = for i : Fin p, j : Fin p. 0.0
+    return {offsets = offsets, loadings = loadings, observation_offsets = observation_offsets, observation_noises = observation_noises, ys = ys, mean = mean, covariance = covariance}
+
+# The autoregression as a linear Gaussian state space model whose state is
+# marginalized by the Kalman filter of the standard library.
+program ar_law[Row : Nat, Order : Nat](transitions : Real[Fin Row, Fin Order, Fin Order], noises : Real[Fin Row, Fin Order, Fin Order], residual : Real[Fin Row], weight : Real[Fin Row]) : Row -> Row
+    let model <- ar_observation(transitions, residual)
+    let total <- SS.log_likelihood_varying(transitions, model.offsets, noises, model.loadings, model.observation_offsets, model.observation_noises, model.mean, model.covariance, model.ys, weight)
+    score likelihood = total
+    return residual
+
+export ar_law
+
+export family ArModel : Type
+    constructor Stationary[p : Nat] : Real * Real[Fin p] -> ArModel
 
 export module Ar
-    export family Parameters : Type = D.Option[Filter]
+    export family Parameters : Type = ArModel
 
     export define parameters[p : Nat](innovation_sd : Real, coefficients : Real[Fin p]) : Parameters !{} =
-        let order = length(coefficients)
-        let scale_ok <- I.positive_sd(innovation_sd)
-        let stationary <- stable_ar[p](coefficients)
-        if scale_ok && innovation_sd * innovation_sd > 0.0 && stationary && order > 0 then
-            let filter <- ar_filter[p](coefficients, innovation_sd)
-            return D.Some(filter)
-        else
-            return D.None
+        return Stationary[p](innovation_sd, coefficients)
 
     export define valid(p : Parameters) : Bool !{} =
         case p
-            D.None =>
-                return false
-            D.Some(_) =>
-                return true
+            Stationary[q](innovation_sd, coefficients) =>
+                let scale_ok <- I.positive_sd(innovation_sd)
+                let stationary <- stable_ar[q](coefficients)
+                return scale_ok && innovation_sd * innovation_sd > 0.0 && stationary && length(coefficients) > 0
 
-    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        score_innovations[n](p, residual, observed, first, S.gaussian_innovation)
-
-    export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        I.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
-    where
-        define marginal(values : Real[Fin n], mask : Bool[Fin n]) : Real !{} =
-            log_density[n](p, values, mask, first)
-
-    export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
+    export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
         case p
-            D.Some(filter) =>
-                filter_score[n](filter, residual, observed, first, density)
-            D.None =>
-                let infinity <- Math.inf()
-                return -infinity
+            Stationary[q](innovation_sd, coefficients) =>
+                let matrices <- ar_matrices[q, n](coefficients, innovation_sd, first)
+                ar_law[n, q](matrices[0], matrices[1], select(observed, residual, 0.0), select(observed, 1.0, 0.0))
+
+    export define predictions[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n, Fin 2] !{} =
+        case p
+            Stationary[q](innovation_sd, coefficients) =>
+                let matrices <- ar_matrices[q, n](coefficients, innovation_sd, first)
+                I.kalman_predictions[q, n](matrices[0], matrices[1], 0.0, select(observed, residual, 0.0), observed)
 
 object ArmaEntry : Real 9
 object ArmaState : Real 2
@@ -189,16 +171,6 @@ export define arma_entries[n : Nat](observed : Bool[Fin n], first : Bool[Fin n],
     let moving = [ar, ma, 0.0, 0.0, sd, 0.0, sd, 0.0]
     return for i : Fin n, j : Fin 9. select(j == 8, select(observed[i], 1.0, 0.0), select(restart[i], stationary[min(int(j), 7)], moving[min(int(j), 7)]))
 
-define arma_run[n : Nat](entries : Real[Fin n, Fin 9], residual : Real[Fin n]) : Real[Fin 2] * LogWeight !{} =
-    handle score with weights.weigh in
-        arma_law(entries, [0.0, 0.0], residual)
-
-define arma_chain_log_density[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], sd : Real, ar : Real, ma : Real) : Real !{} =
-    let entries <- arma_entries[n](observed, first, sd, ar, ma)
-    let present = select(observed, residual, 0.0)
-    let run <- arma_run[n](entries, present)
-    return weight_value(run[1])
-
 export module Arma11
     export family Parameters : Type = {innovation_sd : Real, ar : Real, ma : Real}
 
@@ -211,23 +183,19 @@ export module Arma11
         else
             return false
 
-    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        arma_chain_log_density[n](residual, observed, first, p.innovation_sd, p.ar, p.ma)
+    export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
+        let entries <- arma_entries[n](observed, first, p.innovation_sd, p.ar, p.ma)
+        let state <- arma_law(entries, [0.0, 0.0], select(observed, residual, 0.0))
+        return residual
 
-    export define conditional_log_density[n : Nat](p : Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        I.conditional_from_marginals[n](residual, conditioning, held_out, marginal)
-    where
-        define marginal(values : Real[Fin n], mask : Bool[Fin n]) : Real !{} =
-            log_density[n](p, values, mask, first)
-
-    export define score_innovations[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], density : Real * Real -> Real !{}) : Real !{} =
-        let variance = p.innovation_sd * p.innovation_sd
-        let marginal = variance * (1.0 + 2.0 * p.ar * p.ma + p.ma * p.ma) / (1.0 - p.ar * p.ar)
-        let transition = [[p.ar, p.ma], [0.0, 0.0]]
-        let covariance = [[marginal, variance], [variance, variance]]
-        let noise = [[variance, variance], [variance, variance]]
-        let initial <- predict[2](transition, noise, [0.0, 0.0], covariance)
-        filter_score[n](initial, residual, observed, first, density)
+    # The prediction recursion of the same entries, with the state noise
+    # covariance rebuilt from its factor.
+    export define predictions[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n, Fin 2] !{} =
+        let entries <- arma_entries[n](observed, first, p.innovation_sd, p.ar, p.ma)
+        let transitions = for t : Fin n, i : Fin 2, j : Fin 2. entries[t, 2 * int(i) + int(j)]
+        let factors = for t : Fin n, i : Fin 2, j : Fin 2. entries[t, 4 + 2 * int(i) + int(j)]
+        let noises = for t : Fin n, i : Fin 2, j : Fin 2. factors[t, i, 0] * factors[t, j, 0] + factors[t, i, 1] * factors[t, j, 1]
+        I.kalman_predictions[2, n](transitions, noises, 0.0, select(observed, residual, 0.0), observed)
 ```
 
 ## Tests
@@ -237,9 +205,6 @@ With one coefficient, the companion filter reproduces the AR(1) scores of [`obse
 The three tests below make these comparisons to within $10^{-12}$. The first uses a series with a missing sample and a second segment. The others use fully observed starts, and the conditional test leaves the middle sample out of both masks.
 
 ```qvr
-define score[n : Nat](module E : I.SeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-    E.log_density[n](p, residual, observed, first)
-
 define first_order_reductions() : Bool !{} =
     let residual = [2.0, 6.0, 0.5, -0.5]
     let observed = [true, false, true, true]
@@ -247,9 +212,9 @@ define first_order_reductions() : Bool !{} =
     let ar1 : S.Ar1.Parameters = {innovation_sd = 1.0, rho = 0.5}
     let ar <- Ar.parameters[1](1.0, [0.5])
     let arma : Arma11.Parameters = {innovation_sd = 1.0, ar = 0.5, ma = 0.0}
-    let expected <- score[4](S.Ar1, ar1, residual, observed, first)
-    let higher <- score[4](Ar, ar, residual, observed, first)
-    let moving <- score[4](Arma11, arma, residual, observed, first)
+    let expected <- I.log_density[4](S.Ar1, ar1, residual, observed, first)
+    let higher <- I.log_density[4](Ar, ar, residual, observed, first)
+    let moving <- I.log_density[4](Arma11, arma, residual, observed, first)
     return abs(higher - expected) < 1e-12 && abs(moving - expected) < 1e-12
 
 test "the companion filter reduces to AR one" [numbers=float64] =
@@ -257,13 +222,13 @@ test "the companion filter reduces to AR one" [numbers=float64] =
 
 define stationary_examples() : Bool !{} =
     let ar <- Ar.parameters[2](1.0, [0.5, 0.2])
-    let ar_score <- score[3](Ar, ar, [1.0, -0.25, 0.7], [true, true, true], [true, false, false])
+    let ar_score <- I.log_density[3](Ar, ar, [1.0, -0.25, 0.7], [true, true, true], [true, false, false])
     let ar_variance = 1.0 / 0.585
     let ar_start <- S.normal(1.0, 0.0, sqrt(ar_variance))
     let ar_next <- S.normal(-0.25, 0.625, sqrt(ar_variance * (1.0 - 0.625 * 0.625)))
     let ar_last <- S.normal(0.7, 0.075, 1.0)
     let arma : Arma11.Parameters = {innovation_sd = 1.0, ar = 0.5, ma = 0.25}
-    let arma_score <- score[2](Arma11, arma, [2.0, -0.5], [true, true], [true, false])
+    let arma_score <- I.log_density[2](Arma11, arma, [2.0, -0.5], [true, true], [true, false])
     let arma_start <- S.normal(2.0, 0.0, sqrt(1.75))
     let arma_next <- S.normal(-0.5, 2.0 * 1.125 / 1.75, sqrt(1.75 - 1.125 * 1.125 / 1.75))
     return abs(ar_score - ar_start - ar_next - ar_last) < 1e-12 && abs(arma_score - arma_start - arma_next) < 1e-12
@@ -271,8 +236,8 @@ define stationary_examples() : Bool !{} =
 test "AR two and ARMA one-one start from their stationary autocovariances" [numbers=float64] =
     expect stationary_examples()
 
-define conditional_score(module E : I.ConditionalSeriesNoise, p : E.Parameters) : Real !{} =
-    E.conditional_log_density[3](p, [2.0, 5.0, 0.5], [false, false, true], [true, false, false], [true, false, false])
+define conditional_score(module E : I.GaussianSeriesNoise, p : E.Parameters) : Real !{} =
+    I.conditional_log_density[3](E, p, [2.0, 5.0, 0.5], [false, false, true], [true, false, false], [true, false, false])
 
 define backward_prediction() : Bool !{} =
     let ar <- Ar.parameters[2](1.0, [0.5, 0.2])
@@ -308,14 +273,49 @@ test "stationarity is checked at every order" [numbers=float64] =
 ```
 
 ```qvr
+# The ARMA(1,1) chain against the standard library's Kalman filter over the
+# same entries.
+define statespace_arma[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], sd : Real, ar : Real, ma : Real) : Real !{} =
+    let entries <- arma_entries[n](observed, first, sd, ar, ma)
+    let transitions = for t : Fin n, i : Fin 2, j : Fin 2. entries[t, 2 * int(i) + int(j)]
+    let factors = for t : Fin n, i : Fin 2, j : Fin 2. entries[t, 4 + 2 * int(i) + int(j)]
+    let noises = for t : Fin n, i : Fin 2, j : Fin 2. factors[t, i, 0] * factors[t, j, 0] + factors[t, i, 1] * factors[t, j, 1]
+    let offsets = for t : Fin n, i : Fin 2. 0.0
+    let loadings = for t : Fin n, i : Fin 1, j : Fin 2. select(j == 0, 1.0, 0.0)
+    let observation_offsets = for t : Fin n, i : Fin 1. 0.0
+    let observation_noises = for t : Fin n, i : Fin 1, j : Fin 1. 0.0
+    let ys = for t : Fin n, i : Fin 1. select(observed[t], residual[t], 0.0)
+    SS.log_likelihood_varying[2, 1, n](transitions, offsets, noises, loadings, observation_offsets, observation_noises, [0.0, 0.0], [[0.0, 0.0], [0.0, 0.0]], ys, select(observed, 1.0, 0.0))
+
 define chain_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real, ma : Real) : Bool !{} =
     let p : Arma11.Parameters = {innovation_sd = 1.5, ar = ar, ma = ma}
-    let chain <- Arma11.log_density[4](p, residual, observed, first)
-    let filtered <- Arma11.score_innovations[4](p, residual, observed, first, S.gaussian_innovation)
+    let chain <- I.log_density[4](Arma11, p, residual, observed, first)
+    let filtered <- statespace_arma[4](residual, observed, first, 1.5, ar, ma)
     return abs(chain - filtered) <= 1e-9 * (1.0 + abs(filtered))
 
-property "the ARMA(1,1) chain has the score of the companion filter" [numbers=float64, cases=40, seed=29] forall (residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real in [-4/5, 0, 1/2], ma : Real in [-7/10, 1/4, 3/2]) =
+property "the ARMA(1,1) chain has the score of the Kalman filter" [numbers=float64, cases=40, seed=29] forall (residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real in [-4/5, 0, 1/2], ma : Real in [-7/10, 1/4, 3/2]) =
     expect chain_agrees(residual, observed, first, ar, ma)
+
+# A Gaussian law is the product of its one-step predictive densities.
+define factorizes[n : Nat](module E : I.GaussianSeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Bool !{} =
+    let present = select(observed, residual, 0.0)
+    let weight <- I.log_density[n](E, p, present, observed, first)
+    let moments <- E.predictions[n](p, present, observed, first)
+    let z = for i : Fin n. (present[i] - moments[i, 0]) / moments[i, 1]
+    let product = sum(for i : Fin n. select(observed[i], -0.9189385332046727 - log(moments[i, 1]) - 0.5 * z[i] * z[i], 0.0))
+    return abs(weight - product) <= 1e-9 * (1.0 + abs(product))
+
+define higher_order_laws(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real, ma : Real) : Bool !{} =
+    let arma : Arma11.Parameters = {innovation_sd = 1.5, ar = ar, ma = ma}
+    let ar2 <- Ar.parameters[2](1.5, [ar, 0.15])
+    let ar3 <- Ar.parameters[3](1.5, [ar, -0.2, 0.1])
+    let a <- factorizes[4](Arma11, arma, residual, observed, first)
+    let b <- factorizes[4](Ar, ar2, residual, observed, first)
+    let c <- factorizes[4](Ar, ar3, residual, observed, first)
+    return a && b && c
+
+property "the AR(p) and ARMA(1,1) laws are the products of their one-step predictions" [numbers=float64, cases=40, seed=31] forall (residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real in [-4/5, 0, 1/2], ma : Real in [-7/10, 1/4, 3/2]) =
+    expect higher_order_laws(residual, observed, first, ar, ma)
 ```
 
 ## References

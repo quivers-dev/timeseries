@@ -16,16 +16,16 @@ The quantity $s_i$ is the scale of the Student law. The standard deviation of th
 The block below defines the normalizing constant and the functor. Above $\nu = 10^5$ the constant is evaluated by the expansion $-\tfrac12\log 2\pi - 1/(4\nu)$ in place of a difference of two large log-gamma values.
 
 ```qvr
-import observation.series.interface (Innovations, Iid, positive_sd)
+import observation.series.interface (GaussianSeriesNoise, Iid, log_density, positive_sd)
 import std.math as Math
 
-define student_constant(df : Real) : Real !{} =
-    if df > 100000.0 then
-        return -0.9189385332046727 - 0.25 / df
-    else
-        return lgamma((df + 1.0) / 2.0) - lgamma(df / 2.0) - 0.5 * log(3.141592653589793 * df)
+program student_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], center : Real[Fin Row], spread : Real[Fin Row], df : Real) : Row -> Row
+    observe residual : Row <- StudentT(df=df, loc=center, scale=spread) [weights=weight]
+    return residual
 
-export module Student(E : Innovations)
+export student_law
+
+export module Student(E : GaussianSeriesNoise)
     export family Parameters : Type = {base : E.Parameters, df : Real}
 
     export define valid(p : Parameters) : Bool !{} =
@@ -33,13 +33,14 @@ export module Student(E : Innovations)
         let df_ok <- positive_sd(p.df)
         return base_ok && df_ok
 
-    export define log_density[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-        E.score_innovations[n](p.base, residual, observed, first, student_score)
-    where
-        define student_score(error : Real, sd : Real) : Real !{} =
-            let constant <- student_constant(p.df)
-            let z = error / sd
-            return constant - log(sd) - 0.5 * (p.df + 1.0) * log1p(z * z / p.df)
+    # Each recorded residual is a Student variate around the base model's
+    # one-step prediction, with the predicted deviation as its scale.
+    export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
+        let present = select(observed, residual, 0.0)
+        let moments <- E.predictions[n](p.base, present, observed, first)
+        let center = for i : Fin n. moments[i, 0]
+        let spread = for i : Fin n. moments[i, 1]
+        student_law[n](present, select(observed, 1.0, 0.0), center, spread, p.df)
 ```
 
 ## Tests
@@ -56,8 +57,8 @@ define moderate_df() : Bool !{} =
     let first = [true, false, false]
     let cauchy : StudentIid.Parameters = {base = 2.0, df = 1.0}
     let three : StudentIid.Parameters = {base = 2.0, df = 3.0}
-    let a <- StudentIid.log_density[3](cauchy, residual, observed, first)
-    let b <- StudentIid.log_density[3](three, residual, observed, first)
+    let a <- log_density[3](StudentIid, cauchy, residual, observed, first)
+    let b <- log_density[3](StudentIid, three, residual, observed, first)
     let expected_a = (0.0 - log(pi) - log(2.0) - log1p(0.25)) + (0.0 - log(pi) - log(2.0) - log1p(2.25))
     let constant_three = log(2.0 / (pi * sqrt(3.0)))
     let expected_b = (constant_three - log(2.0) - 2.0 * log1p(0.25 / 3.0)) + (constant_three - log(2.0) - 2.0 * log1p(2.25 / 3.0))
@@ -65,15 +66,6 @@ define moderate_df() : Bool !{} =
 
 test "the Student score at one and three degrees of freedom matches the Cauchy and t3 densities" [numbers=float64] =
     expect moderate_df()
-
-define constant_branches() : Bool !{} =
-    let below <- student_constant(100000.0)
-    let above <- student_constant(100000.001)
-    let ten <- student_constant(10.0)
-    return abs(below - above) < 1e-10 && abs(ten - (log(945.0 / 768.0) - 0.5 * log(10.0))) < 1e-12
-
-test "the two branches of the Student constant agree at the switch" [numbers=float64] =
-    expect constant_branches()
 
 define df_validity() : Bool !{} =
     let infinity <- Math.inf()
