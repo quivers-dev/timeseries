@@ -180,7 +180,7 @@ export module Coils(Medium : Conductor) : F.SensorArray
 
 export module LeadField(Medium : Conductor)
     module Array = Coils(Medium)
-    module Shared = F.LeadField(Array)
+    module Shared = F.ArrayField(Array)
 
     export define values[Source : Nat, Sensor : Nat, Point : Nat](
         params : Medium.Params, origins : Real[Fin Source, Fin 3], moments : Real[Fin Source, Fin 3],
