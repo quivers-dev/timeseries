@@ -86,8 +86,10 @@ export define reconstruct[Time : Nat, Sensor : Nat, Internal : Nat, External : N
 ) : Split[Time, Sensor] !{} =
     case spatial
         Spatial(inside, outside, recover_inside, recover_outside) =>
-            let internal = matmul(matmul(data, adjoint(recover_inside)), adjoint(inside))
-            let external = matmul(matmul(data, adjoint(recover_outside)), adjoint(outside))
+            let to_inside : ObliqueProjection.Operator[Time, Sensor, Internal] = {basis = inside, recover = recover_inside}
+            let to_outside : ObliqueProjection.Operator[Time, Sensor, External] = {basis = outside, recover = recover_outside}
+            let internal <- ObliqueProjection.apply[Time, Sensor, Internal](to_inside, data)
+            let external <- ObliqueProjection.apply[Time, Sensor, External](to_outside, data)
             return Split(internal, external, data - (internal + external))
 
 export define reconstruct_at[Time : Nat, Sensor : Nat, Internal : Nat, External : Nat, Target : Nat](
@@ -322,11 +324,62 @@ test "the temporal fit refuses an empty window, a limit or cutoff out of range, 
 ```
 
 
+## Projections
+
+Both separations apply a projection to the data. The spatial fit projects onto the span of one basis along the other, by recovering coefficients with rows of the pseudoinverse and multiplying them by the basis, and the temporal extension removes the span of the selected waveforms. `Projector` is the signature of such an operation: a type of operators indexed by the number of times, of channels, and of the dimension of the span, and `apply`, which maps data with a row for each time to data of the same shape. `ObliqueProjection` and `SharedRejection` are its instances, and `reconstruct` applies the first to each block of the spatial fit. `projection_gap` measures how far an operator is from idempotent on given data, $\lvert P(P(Y)) - P(Y) \rvert$ summed over entries, which is the law every instance owes.
+
+```qvr
+export signature Projector
+    family Operator[Time : Nat, Channel : Nat, Rank : Nat] : Type
+    define apply[Time : Nat, Channel : Nat, Rank : Nat](operator : Operator[Time, Channel, Rank], data : Real[Fin Time, Fin Channel]) : Real[Fin Time, Fin Channel] !{}
+
+export module ObliqueProjection : Projector
+    export family Operator[Time : Nat, Channel : Nat, Rank : Nat] : Type = {basis : Real[Fin Channel, Fin Rank], recover : Real[Fin Rank, Fin Channel]}
+
+    export define apply[Time : Nat, Channel : Nat, Rank : Nat](operator : Operator[Time, Channel, Rank], data : Real[Fin Time, Fin Channel]) : Real[Fin Time, Fin Channel] !{} =
+        return matmul(matmul(data, adjoint(operator.recover)), adjoint(operator.basis))
+
+export module SharedRejection : Projector
+    export family Operator[Time : Nat, Channel : Nat, Rank : Nat] : Type = Temporal[Time, Rank]
+
+    export define apply[Time : Nat, Channel : Nat, Rank : Nat](operator : Operator[Time, Channel, Rank], data : Real[Fin Time, Fin Channel]) : Real[Fin Time, Fin Channel] !{} =
+        reject_shared[Time, Rank, Channel](operator, data)
+
+export define projection_gap[Time : Nat, Channel : Nat, Rank : Nat](
+    module P : Projector, operator : P.Operator[Time, Channel, Rank], data : Real[Fin Time, Fin Channel],
+) : Real !{} =
+    let once <- P.apply[Time, Channel, Rank](operator, data)
+    let twice <- P.apply[Time, Channel, Rank](operator, once)
+    return sum(sum(abs(twice - once)))
+```
+
+The property checks the law for the temporal rejection on generated windows of six times, with two internal and two reference waveforms and three channels of data; the laws of the spatial fit follow below.
+
+```qvr
+define rejection_idempotent(internal : Real[Fin 6, Fin 2], reference : Real[Fin 6, Fin 2], data : Real[Fin 6, Fin 3]) : Bool !{} =
+    let fit <- tsss[6, 2, 2](internal, reference, 0.000001, 0.5)
+    case fit
+        D.Ok(operation) =>
+            let gap <- projection_gap[6, 3, 2](SharedRejection, operation, data)
+            return gap <= 1e-8 * (1.0 + sum(sum(abs(data))))
+        D.Err(_) =>
+            return false
+
+property "rejecting shared waveforms a second time changes nothing" [numbers=float64, cases=40, seed=71, size=3] forall (internal : Real[Fin 6, Fin 2], reference : Real[Fin 6, Fin 2], data : Real[Fin 6, Fin 3]) =
+    expect rejection_idempotent(internal, reference, data)
+```
+
 ## Laws of the separation
 
 The spatial fit is a pair of oblique projections. The property below checks their laws on generated bases of four sensors, one internal and two external functions. A generated basis whose three columns are dependent must be refused with the rank that an independent rank computation finds; for every other basis the internal operator is idempotent, so separating the internal field a second time returns it unchanged; it fixes every internal response and removes every external one; and the internal field, the external field and the residual add up to the data.
 
 ```qvr
+define oblique_part(spatial : Spatial[4, 1, 2]) : ObliqueProjection.Operator[2, 4, 1] !{} =
+    case spatial
+        Spatial(inside, _, recover, _) =>
+            let operator : ObliqueProjection.Operator[2, 4, 1] = {basis = inside, recover = recover}
+            return operator
+
 define projection_laws(inside : Real[Fin 4, Fin 1], outside : Real[Fin 4, Fin 2], data : Real[Fin 2, Fin 4]) : Bool !{} =
     let fit <- sss[4, 1, 2](inside, outside, 1e-8)
     case fit
@@ -338,6 +391,8 @@ define projection_laws(inside : Real[Fin 4, Fin 1], outside : Real[Fin 4, Fin 2]
         D.Ok(spatial) =>
             let operation <- internal_operator[4, 1, 2](spatial)
             let split <- reconstruct[2, 4, 1, 2](spatial, data)
+            let to_inside <- oblique_part(spatial)
+            let generic <- projection_gap[2, 4, 1](ObliqueProjection, to_inside, data)
             let size = (1.0 + sum(sum(abs(operation)))) * (1.0 + sum(sum(abs(data))) + sum(sum(abs(inside))) + sum(sum(abs(outside))))
             let idempotent = sum(sum(abs(matmul(operation, operation) - operation)))
             let keeps = sum(sum(abs(matmul(adjoint(inside), operation) - adjoint(inside))))
@@ -349,7 +404,7 @@ define projection_laws(inside : Real[Fin 4, Fin 1], outside : Real[Fin 4, Fin 2]
                         Split(twice, _, _) =>
                             let parts = sum(sum(abs(internal + external + residual - data)))
                             let stable = sum(sum(abs(twice - internal)))
-                            return idempotent <= 1e-8 * size && keeps <= 1e-8 * size && removes <= 1e-8 * size && parts <= 1e-8 * size && stable <= 1e-8 * size
+                            return generic <= 1e-8 * size && idempotent <= 1e-8 * size && keeps <= 1e-8 * size && removes <= 1e-8 * size && parts <= 1e-8 * size && stable <= 1e-8 * size
 
 property "the internal operator is an idempotent projection that keeps internal and removes external responses" [numbers=float64, cases=40, seed=59, size=3] forall (inside : Real[Fin 4, Fin 1], outside : Real[Fin 4, Fin 2], data : Real[Fin 2, Fin 4]) =
     expect projection_laws(inside, outside, data)

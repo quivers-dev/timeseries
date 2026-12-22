@@ -156,7 +156,10 @@ export module Sphere : Conductor
     export define induction(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Real[Fin 3] !{} =
         sphere_dipole(origin - params.center, moment, point - params.center, params.scale)
 
-export module LeadField(Medium : Conductor)
+export module Coils(Medium : Conductor) : F.SensorArray
+    export family Params : Type = Medium.Params
+    export family Sensors[Count : Nat, Point : Nat] : Type = {points : Real[Fin Count, Fin Point, Fin 3], normals : Real[Fin Count, Fin Point, Fin 3], weights : Real[Fin Count, Fin Point]}
+
     define response[Point : Nat](
         params : Medium.Params, origin : Real[Fin 3], moment : Real[Fin 3],
         points : Real[Fin Point, Fin 3], normals : Real[Fin Point, Fin 3], weights : Real[Fin Point],
@@ -165,23 +168,27 @@ export module LeadField(Medium : Conductor)
         let field <- traverse(indices, k -> Medium.induction(params, origin, moment, points[k]))
         C.respond[Point]({points = points, normals = normals, weights = weights}, field)
 
-    define sensor_row[Sensor : Nat, Point : Nat](
-        params : Medium.Params, origin : Real[Fin 3], moment : Real[Fin 3],
-        points : Real[Fin Sensor, Fin Point, Fin 3], normals : Real[Fin Sensor, Fin Point, Fin 3],
-        weights : Real[Fin Sensor, Fin Point],
-    ) : Real[Fin Sensor] !{} =
-        let indices = for j : Fin Sensor. int(j)
+    export define respond[Count : Nat, Point : Nat](
+        params : Params, origin : Real[Fin 3], moment : Real[Fin 3], sensors : Sensors[Count, Point],
+    ) : Real[Fin Count] !{} =
+        let points = sensors.points
+        let normals = sensors.normals
+        let weights = sensors.weights
+        let indices = for j : Fin Count. int(j)
         let row <- traverse(indices, j -> response(params, origin, moment, points[j], normals[j], weights[j]))
         return row
+
+export module LeadField(Medium : Conductor)
+    module Array = Coils(Medium)
+    module Shared = F.LeadField(Array)
 
     export define values[Source : Nat, Sensor : Nat, Point : Nat](
         params : Medium.Params, origins : Real[Fin Source, Fin 3], moments : Real[Fin Source, Fin 3],
         points : Real[Fin Sensor, Fin Point, Fin 3], normals : Real[Fin Sensor, Fin Point, Fin 3],
         weights : Real[Fin Sensor, Fin Point],
     ) : Real[Fin Source, Fin Sensor] !{} =
-        let indices = for s : Fin Source. int(s)
-        let field <- traverse(indices, s -> sensor_row(params, origins[s], moments[s], points, normals, weights))
-        return field
+        let sensors : Array.Sensors[Sensor, Point] = {points = points, normals = normals, weights = weights}
+        Shared.values[Source, Sensor, Point](params, origins, moments, sensors)
 
 module SphericalField = LeadField(Sphere)
 
@@ -203,27 +210,21 @@ test "the same conductor evaluates signed pickups and screens the radial source"
 
 ## Linearity of the lead field
 
-The magnetic field of a current dipole is linear in its moment, and a coil's response is a weighted sum of the field at its points, so the lead field is linear in the moment as well. The property below checks this for both conductors through the functor, on generated moments and coefficients, with a gradiometer of two points.
+The magnetic field of a current dipole is linear in its moment, and a coil's response is a weighted sum of the field at its points, so the lead field is linear in the moment as well. The property below checks this for both conductors through `superposition_gap`, written once against `SensorArray`, on generated moments and coefficients, with a gradiometer of two points.
 
 ```qvr
-module UnboundedField = LeadField(InfiniteMedium)
+module SphereCoils = Coils(Sphere)
+module UnboundedCoils = Coils(InfiniteMedium)
 
 define linear_in_moment(first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) : Bool !{} =
-    let origins = [[0.1, 0.2, 0.3]]
-    let points = [[[0.0, 0.0, 2.0], [0.0, 0.0, 2.5]], [[1.0, 1.0, 2.0], [1.2, 1.2, 2.4]]]
-    let normals = [[[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]], [[0.0, 0.6, 0.8], [0.0, 0.6, 0.8]]]
-    let weights = [[1.0, -1.0], [1.0, -1.0]]
+    let origin = [0.1, 0.2, 0.3]
+    let gradiometers : SphereCoils.Sensors[2, 2] = {points = [[[0.0, 0.0, 2.0], [0.0, 0.0, 2.5]], [[1.0, 1.0, 2.0], [1.2, 1.2, 2.4]]], normals = [[[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]], [[0.0, 0.6, 0.8], [0.0, 0.6, 0.8]]], weights = [[1.0, -1.0], [1.0, -1.0]]}
     let sphere : Sphere.Params = {center = [0.0, 0.0, 0.0], scale = 1.0}
     let unbounded : InfiniteMedium.Params = {scale = 1.0}
-    let combined = a * first + b * second
-    let s1 <- SphericalField.values[1, 2, 2](sphere, origins, [first], points, normals, weights)
-    let s2 <- SphericalField.values[1, 2, 2](sphere, origins, [second], points, normals, weights)
-    let s3 <- SphericalField.values[1, 2, 2](sphere, origins, [combined], points, normals, weights)
-    let u1 <- UnboundedField.values[1, 2, 2](unbounded, origins, [first], points, normals, weights)
-    let u2 <- UnboundedField.values[1, 2, 2](unbounded, origins, [second], points, normals, weights)
-    let u3 <- UnboundedField.values[1, 2, 2](unbounded, origins, [combined], points, normals, weights)
+    let spherical <- F.superposition_gap[2, 2](SphereCoils, sphere, origin, first, second, a, b, gradiometers)
+    let infinite <- F.superposition_gap[2, 2](UnboundedCoils, unbounded, origin, first, second, a, b, gradiometers)
     let size = (1.0 + abs(a) + abs(b)) * (1.0 + sum(abs(first)) + sum(abs(second)))
-    return sum(sum(abs(s3 - a * s1 - b * s2))) <= 1e-10 * size && sum(sum(abs(u3 - a * u1 - b * u2))) <= 1e-10 * size
+    return spherical <= 1e-10 * size && infinite <= 1e-10 * size
 
 property "the lead field of a combination of moments is the combination of their lead fields" [numbers=float64, cases=40, seed=67] forall (first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) =
     expect linear_in_moment(first, second, a, b)
