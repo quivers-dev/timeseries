@@ -18,6 +18,8 @@ of $n$ observations that the client has already centered. If channels are indepe
 In the block below, `design` is $Z$, `components` is $G$, `noise` is $N$ and `centered` is $y$. The type checker establishes that the shapes conform. Neither function checks that $G$ and $N$ are symmetric or that $V$ is positive definite, which the log determinant and the solve both assume. The constant `0.9189385332046727` is $\tfrac12 \log 2\pi$, added once for each observation.
 
 ```qvr
+import observation as O
+
 export define marginal_covariance[Observation : Nat, Component : Nat](
     design : Real[Fin Observation, Fin Component],
     components : Real[Fin Component, Fin Component],
@@ -69,3 +71,42 @@ test "a nonzero pattern covariance adds the design term and its log determinant"
     expect correlated_covariance()
     expect correlated_fixture() == -2.9837568010233726 within 1e-12
 ```
+
+## The responses as a program
+
+`pattern_joint` states the two lines of the model with the condition responses $u$ given: $u \sim \mathcal{N}(0, G)$, and the observations $y \sim \mathcal{N}(Zu, N)$ around $Zu$. Its weight is the joint log density $\log p(u) + \log p(y \mid u)$. The property below ties `marginal_score` to it through Bayes' rule, $\log p(y) = \log p(y, u) - \log p(u \mid y)$ at any $u$, with the Gaussian posterior of $u$ computed independently: mean $GZ^{\mathsf T}V^{-1}y$ and covariance $G - GZ^{\mathsf T}V^{-1}ZG$.
+
+```qvr
+object Channel : FinSet 1
+
+program pattern_joint[Observation : Nat, Component : Nat](centered : Real[Fin Observation], response : Real[Fin Component], design : Real[Fin Observation, Fin Component], components : Real[Fin Component, Fin Component], noise : Real[Fin Observation, Fin Observation]) : Channel -> Channel
+    let origin = 0.0 * response
+    observe response <- MultivariateNormal(loc=origin, covariance_matrix=components)
+    let center = matmul(design, response)
+    observe centered <- MultivariateNormal(loc=center, covariance_matrix=noise)
+    return response
+
+export pattern_joint
+
+define joint_run[Observation : Nat, Component : Nat](centered : Real[Fin Observation], response : Real[Fin Component], design : Real[Fin Observation, Fin Component], components : Real[Fin Component, Fin Component], noise : Real[Fin Observation, Fin Observation]) : Real[Fin Component] * Real !{} =
+    handle score with O.weigh[Real[Fin Component]](0.0) in
+        pattern_joint[Observation, Component](centered, response, design, components, noise)
+
+define bayes_rule(centered : Real[Fin 3], response : Real[Fin 2], design : Real[Fin 3, Fin 2], a : Real[Fin 2, Fin 2], b : Real[Fin 3, Fin 3]) : Bool !{} =
+    let components = matmul(a, transpose(a)) + [[1.0, 0.0], [0.0, 1.0]]
+    let noise = matmul(b, transpose(b)) + [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let marginal <- marginal_score[3, 2](centered, design, components, noise)
+    let joint <- joint_run[3, 2](centered, response, design, components, noise)
+    let covariance <- marginal_covariance[3, 2](design, components, noise)
+    let gain = matmul(matmul(components, transpose(design)), inverse(covariance))
+    let posterior_mean = matmul(gain, centered)
+    let posterior_covariance = components - matmul(gain, matmul(design, components))
+    let symmetric = 0.5 * (posterior_covariance + transpose(posterior_covariance))
+    let posterior = weight_value(log_prob(MultivariateNormal(loc=posterior_mean, covariance_matrix=symmetric), response))
+    let size = 1.0 + abs(marginal) + abs(joint[1]) + abs(posterior)
+    return abs(joint[1] - posterior - marginal) <= 1e-8 * size
+
+property "the marginal score is the joint density over the posterior density of the responses" [numbers=float64, cases=40, seed=31, size=3] forall (centered : Real[Fin 3], response : Real[Fin 2], design : Real[Fin 3, Fin 2], a : Real[Fin 2, Fin 2], b : Real[Fin 3, Fin 3]) =
+    expect bayes_rule(centered, response, design, a, b)
+```
+

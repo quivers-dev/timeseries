@@ -72,3 +72,37 @@ test "a correlated noise covariance couples the channels and can give a negative
 
 - Kriegeskorte, N., Mur, M., & Bandettini, P. A. (2008). Representational similarity analysis – connecting the branches of systems neuroscience. *Frontiers in Systems Neuroscience*, 2. [doi:10.3389/neuro.06.004.2008](https://doi.org/10.3389/neuro.06.004.2008)
 - Walther, A., Nili, H., Ejaz, N., Alink, A., Kriegeskorte, N., & Diedrichsen, J. (2016). Reliability of dissimilarity measures for multi-voxel pattern analysis. *NeuroImage*, 137, 188–200. [doi:10.1016/j.neuroimage.2015.12.012](https://doi.org/10.1016/j.neuroimage.2015.12.012)
+
+## Laws of the distances
+
+The properties below state how the three distances relate. The Mahalanobis distance under the identity is the Euclidean one, and it is symmetric and zero only on the diagonal pair. The cross-validated distance of a difference with itself is its Mahalanobis distance from zero, and it is symmetric in the two partitions under a symmetric covariance.
+
+```qvr
+define metric_laws(x : Real[Fin 3], y : Real[Fin 3], a : Real[Fin 3, Fin 3]) : Bool !{} =
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let covariance = matmul(a, transpose(a)) + identity
+    let euclidean <- euclidean_squared[3](x, y)
+    let plain <- mahalanobis_squared[3](x, y, identity)
+    let forward <- mahalanobis_squared[3](x, y, covariance)
+    let backward <- mahalanobis_squared[3](y, x, covariance)
+    let same <- mahalanobis_squared[3](x, x, covariance)
+    let size = 1.0 + euclidean + forward
+    return abs(euclidean - plain) <= 1e-10 * size && abs(forward - backward) <= 1e-10 * size && same == 0.0 && forward >= 0.0
+
+property "the Mahalanobis distance generalizes the Euclidean one and is a symmetric squared norm" [numbers=float64, cases=40, seed=37, size=3] forall (x : Real[Fin 3], y : Real[Fin 3], a : Real[Fin 3, Fin 3]) =
+    expect metric_laws(x, y, a)
+
+define cross_laws(first : Real[Fin 3], second : Real[Fin 3], a : Real[Fin 3, Fin 3]) : Bool !{} =
+    let covariance = matmul(a, transpose(a)) + [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+    let zero = 0.0 * first
+    let diagonal_pair <- crossnobis[3](first, first, covariance)
+    let distance <- mahalanobis_squared[3](first, zero, covariance)
+    let forward <- crossnobis[3](first, second, covariance)
+    let backward <- crossnobis[3](second, first, covariance)
+    let size = 1.0 + abs(distance) + abs(forward)
+    return abs(diagonal_pair - distance) <= 1e-10 * size && abs(forward - backward) <= 1e-10 * size
+
+property "the cross-validated distance agrees with the Mahalanobis distance on one partition and is symmetric" [numbers=float64, cases=40, seed=41, size=3] forall (first : Real[Fin 3], second : Real[Fin 3], a : Real[Fin 3, Fin 3]) =
+    expect cross_laws(first, second, a)
+```
+

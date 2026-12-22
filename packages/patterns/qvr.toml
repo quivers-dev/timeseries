@@ -6,3 +6,6 @@ modules = ["patterns", "patterns.distances", "patterns.components", "patterns.in
 description = "Distances between condition patterns, pattern component likelihoods, intersubject correlations, and a check that two designs can be told apart."
 source = "src"
 examples = ["correlation_support"]
+
+[dependencies]
+observation = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/observation" }
