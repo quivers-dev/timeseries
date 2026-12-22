@@ -18,7 +18,7 @@ of $n$ observations that the client has already centered. If channels are indepe
 In the block below, `design` is $Z$, `components` is $G$, `noise` is $N$ and `centered` is $y$. The type checker establishes that the shapes conform. Neither function checks that $G$ and $N$ are symmetric or that $V$ is positive definite, which the log determinant and the solve both assume. The constant `0.9189385332046727` is $\tfrac12 \log 2\pi$, added once for each observation.
 
 ```qvr
-import observation as O
+import std.weights as weights
 
 export define marginal_covariance[Observation : Nat, Component : Nat](
     design : Real[Fin Observation, Fin Component],
@@ -88,8 +88,8 @@ program pattern_joint[Observation : Nat, Component : Nat](centered : Real[Fin Ob
 
 export pattern_joint
 
-define joint_run[Observation : Nat, Component : Nat](centered : Real[Fin Observation], response : Real[Fin Component], design : Real[Fin Observation, Fin Component], components : Real[Fin Component, Fin Component], noise : Real[Fin Observation, Fin Observation]) : Real[Fin Component] * Real !{} =
-    handle score with O.weigh[Real[Fin Component]](0.0) in
+define joint_run[Observation : Nat, Component : Nat](centered : Real[Fin Observation], response : Real[Fin Component], design : Real[Fin Observation, Fin Component], components : Real[Fin Component, Fin Component], noise : Real[Fin Observation, Fin Observation]) : Real[Fin Component] * LogWeight !{} =
+    handle score with weights.weigh in
         pattern_joint[Observation, Component](centered, response, design, components, noise)
 
 define bayes_rule(centered : Real[Fin 3], response : Real[Fin 2], design : Real[Fin 3, Fin 2], a : Real[Fin 2, Fin 2], b : Real[Fin 3, Fin 3]) : Bool !{} =
@@ -103,8 +103,8 @@ define bayes_rule(centered : Real[Fin 3], response : Real[Fin 2], design : Real[
     let posterior_covariance = components - matmul(gain, matmul(design, components))
     let symmetric = 0.5 * (posterior_covariance + transpose(posterior_covariance))
     let posterior = weight_value(log_prob(MultivariateNormal(loc=posterior_mean, covariance_matrix=symmetric), response))
-    let size = 1.0 + abs(marginal) + abs(joint[1]) + abs(posterior)
-    return abs(joint[1] - posterior - marginal) <= 1e-8 * size
+    let size = 1.0 + abs(marginal) + abs(weight_value(joint[1])) + abs(posterior)
+    return abs(weight_value(joint[1]) - posterior - marginal) <= 1e-8 * size
 
 property "the marginal score is the joint density over the posterior density of the responses" [numbers=float64, cases=40, seed=31, size=3] forall (centered : Real[Fin 3], response : Real[Fin 2], design : Real[Fin 3, Fin 2], a : Real[Fin 2, Fin 2], b : Real[Fin 3, Fin 3]) =
     expect bayes_rule(centered, response, design, a, b)
