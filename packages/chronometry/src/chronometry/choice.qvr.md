@@ -83,3 +83,29 @@ define problem_order() : Bool !{} =
 test "positions are checked before logits, and excluded alternatives carry no mass" [numbers=float64] =
     expect problem_order()
 ```
+
+## The declared families and the stable closed forms
+
+```qvr
+define binary_agrees(first : Real, second : Real) : Bool !{} =
+    let closed <- bernoulli_logit[2]([true, false], [first, second])
+    let positive = weight_value(log_prob(Bernoulli(logits=first), true))
+    let negative = weight_value(log_prob(Bernoulli(logits=second), false))
+    return abs(closed[0] - positive) <= 1e-12 * (1.0 + abs(positive)) && abs(closed[1] - negative) <= 1e-12 * (1.0 + abs(negative))
+
+property "the stable closed form is the log probability of the declared Bernoulli family" [numbers=float64] forall (first : Real in [-30, -1, 0, 6/5, 30], second : Real in [-30, 0, 1/2, 30]) =
+    expect binary_agrees(first, second)
+
+define categorical_agrees(first : Real, second : Real, selected : Int) : Bool !{} =
+    let logits = [first, second, -1.0]
+    let result <- choice[3](logits, selected)
+    let declared = weight_value(log_prob(Categorical(logits=logits), selected))
+    case result
+        D.Ok(value) =>
+            return abs(value - declared) <= 1e-12 * (1.0 + abs(declared))
+        D.Err(_) =>
+            return false
+
+property "a choice scores the log probability of the declared Categorical family" [numbers=float64] forall (first : Real in [-30, 0, 6/5, 30], second : Real in [-2, 1/2], selected : Int in [0, 1, 2]) =
+    expect categorical_agrees(first, second, selected)
+```
