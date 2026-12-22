@@ -44,23 +44,13 @@ Two steps are refused. A filter with a tap that is not finite gives `InvalidPara
 A recorded filter stores its taps as a list. Taps beyond the first $n$, for a series of $n$ rows, are dropped, which changes nothing, since tap $j$ only ever multiplies a sample $j$ rows after the start of a segment.
 
 ```qvr
-family TapVector[n : Nat] : Type = {values : Real[Fin n], count : Int}
-
-define filter_list[n : Nat, k : Nat](taps : D.List[Real], phase : S.Phase, x : Real[Fin n, Fin k], first : Bool[Fin n]) : Real[Fin n, Fin k] !{} =
-    let empty : TapVector[n] = {values = for i : Fin n. 0.0, count = 0}
-    let coefficients <- D.fold_left[Real, TapVector[n]](place, empty, taps)
+define filter_channels[n : Nat, k : Nat, q : Nat](taps : Real[Fin q], phase : S.Phase, x : Real[Fin n, Fin k], first : Bool[Fin n]) : Real[Fin n, Fin k] !{} =
     case phase
         S.Causal =>
-            return segmented_fir(x, coefficients.values, first, coefficients.count, axis=0)
+            return segmented_fir(x, taps, first, axis=0)
         S.ZeroPhase =>
-            let forward = segmented_fir(x, coefficients.values, first, coefficients.count, axis=0)
-            return segmented_fir(forward, coefficients.values, first, coefficients.count, axis=0, transpose=true)
-where
-    define place(filled : TapVector[n], tap : Real) : TapVector[n] !{} =
-        if filled.count == length(filled.values) then
-            return filled
-        else
-            return {values = for i : Fin n. select(i == filled.count, tap, filled.values[i]), count = filled.count + 1}
+            let forward = segmented_fir(x, taps, first, axis=0)
+            return segmented_fir(forward, taps, first, axis=0, transpose=true)
 
 define apply_steps[n : Nat, k : Nat](steps : D.List[S.Step], x : Real[Fin n, Fin k], first : Bool[Fin n]) : D.Result[Cv.Problem, Real[Fin n, Fin k]] !{} =
     let start : D.Result[Cv.Problem, Real[Fin n, Fin k]] = D.Ok(x)
@@ -76,10 +66,11 @@ where
                         return state
                     S.Resampled(_, _, _) =>
                         return D.Err(Cv.Unreproducible)
-                    S.Filtered(taps, phase) =>
-                        let valid <- D.all[Real](Math.finite, taps)
-                        if valid then
-                            let next <- filter_list[n, k](taps, phase, current, first)
+                    S.Filtered[q](taps, phase) =>
+                        let infinity <- Math.inf()
+                        let invalid = sum(select(abs(taps) < infinity, 0, 1))
+                        if invalid == 0 then
+                            let next <- filter_channels[n, k, q](taps, phase, current, first)
                             return D.Ok(next)
                         else
                             return D.Err(Cv.InvalidParameters)
@@ -117,7 +108,7 @@ define segmented_channels() : Bool !{} =
     let clock = C.MetricClock(Recording, run, "sampling", 1.0)
     let rate : G.Rate = {numerator = 1, denominator = 1}
     let grid : G.Grid[Recording, 5] = G.Grid(clock, 0.0, rate)
-    let taps = D.Cons(0.5, D.Cons(0.5, D.Nil))
+    let taps = [0.5, 0.5]
     let steps : D.List[S.Step] = D.Cons(S.Filtered(taps, S.Causal), D.Cons(S.Filtered(taps, S.ZeroPhase), D.Nil))
     let x = [[2.0, 10.0], [4.0, 20.0], [6.0, 30.0], [8.0, 40.0], [10.0, 50.0]]
     let reference : S.Series[Recording, 5, 2] = S.Series(grid, x, [[true, true], [true, true], [true, true], [true, true], [true, true]], [true, false, false, true, false], steps)
@@ -138,7 +129,7 @@ define asymmetric_recorded_taps() : Bool !{} =
     let clock = C.MetricClock(Recording, run, "sampling", 1.0)
     let rate : G.Rate = {numerator = 1, denominator = 1}
     let grid : G.Grid[Recording, 5] = G.Grid(clock, 0.0, rate)
-    let taps = D.Cons(0.25, D.Cons(0.75, D.Nil))
+    let taps = [0.25, 0.75]
     let causal : D.List[S.Step] = D.Cons(S.Filtered(taps, S.Causal), D.Nil)
     let zero_phase : D.List[S.Step] = D.Cons(S.Filtered(taps, S.ZeroPhase), D.Nil)
     let x = [[2.0, 10.0], [4.0, 20.0], [6.0, 30.0], [8.0, 40.0], [10.0, 50.0]]
@@ -203,9 +194,9 @@ define composed(a : Real[Fin 2], b : Real[Fin 2], x : Real[Fin 5, Fin 2]) : Bool
     let grid : G.Grid[Recording, 5] = G.Grid(clock, 0.0, rate)
     let observed = [[true, true], [true, true], [true, true], [true, true], [true, true]]
     let starts = [true, false, false, true, false]
-    let first_taps = D.Cons(a[0], D.Cons(a[1], D.Nil))
-    let second_taps = D.Cons(b[0], D.Cons(b[1], D.Nil))
-    let convolved = D.Cons(a[0] * b[0], D.Cons(a[0] * b[1] + a[1] * b[0], D.Cons(a[1] * b[1], D.Nil)))
+    let first_taps = [a[0], a[1]]
+    let second_taps = [b[0], b[1]]
+    let convolved = [a[0] * b[0], a[0] * b[1] + a[1] * b[0], a[1] * b[1]]
     let cascade : D.List[S.Step] = D.Cons(S.Filtered(first_taps, S.Causal), D.Cons(S.Filtered(second_taps, S.Causal), D.Nil))
     let single : D.List[S.Step] = D.Cons(S.Filtered(convolved, S.Causal), D.Nil)
     let twice : S.Series[Recording, 5, 2] = S.Series(grid, x, observed, starts, cascade)

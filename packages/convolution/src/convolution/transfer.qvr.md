@@ -129,8 +129,27 @@ define symmetric_in_both(raw : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : R
     let damped = shrunk - [[1.0, 0.0], [0.0, 1.0]]
     let continuous_ok <- conjugate_symmetric(Continuous, damped, b, c, omega)
     let discrete_ok <- conjugate_symmetric(Discrete, shrunk, b, c, omega)
-    return continuous_ok && discrete_ok
+    let impulse_ok <- impulse_agrees(shrunk, b, c, omega)
+    return continuous_ok && discrete_ok && impulse_ok
 
-property "a real system's transfer function is conjugate symmetric in both time domains" [numbers=float64, cases=30, seed=61, size=3] forall (raw : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real in [1/4, 1, 5/2]) =
+# The law that pins the discrete point: the transfer function at e^{i omega}
+# is the z-transform sum_k C A^(k-1) B e^(-i omega k) of the impulse response
+# of x[t+1] = A x[t] + B u[t], y = C x. With every entry of A at most 0.3 in
+# size the terms past k = 80 are below 0.6^80.
+define impulse_agrees(a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real) : Bool !{} =
+    let lags = for k : Fin 80. k
+    let start = ([[1.0, 0.0], [0.0, 1.0]], [[0.0], [0.0]], [[0.0], [0.0]])
+    let summed <- fold(lags, start, state -> k -> add_lag(state, k))
+    let expected = complex(summed[1], summed[2])
+    let found <- transfer[2, 1, 2](Discrete, a, b, c, omega)
+    let size = 1.0 + sum(sum(abs(found)))
+    return sum(sum(abs(found - expected))) <= 1e-10 * size
+where
+    define add_lag(state : (Real[Fin 2, Fin 2]) * (Real[Fin 2, Fin 1]) * (Real[Fin 2, Fin 1]), k : Int) : (Real[Fin 2, Fin 2]) * (Real[Fin 2, Fin 1]) * (Real[Fin 2, Fin 1]) !{} =
+        let response = matmul(matmul(c, state[0]), b)
+        let angle = omega * real(k + 1)
+        return (matmul(a, state[0]), state[1] + response * cos(angle), state[2] - response * sin(angle))
+
+property "a real system's transfer function is conjugate symmetric in both time domains, and the discrete one is the z-transform of the impulse response" [numbers=float64, cases=30, seed=61, size=3] forall (raw : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real in [1/4, 1, 5/2]) =
     expect symmetric_in_both(raw, b, c, omega)
 ```

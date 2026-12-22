@@ -47,23 +47,40 @@ export define tabulated_value[m : Nat](lags : Real[Fin m], heights : Real[Fin m]
     let pieces <- traverse(indices, i -> table_piece(lags, heights, lag, i))
     return sum(pieces)
 
+# A table of heights at increasing lags, of any length.
+export family TableModel : Type
+    constructor Table[m : Nat] : Real[Fin m] * Real[Fin m] -> TableModel
+
+export module Tabulated : Cv.KernelFamily
+    export family Parameters : Type = TableModel
+    export define valid(p : Parameters) : Bool !{} =
+        case p
+            Table[m](lags, heights) =>
+                let lags_ok <- Cv.finite_array[m](lags)
+                let heights_ok <- Cv.finite_array[m](heights)
+                let ordered <- increasing[m](lags)
+                return length(lags) >= 2 && lags_ok && heights_ok && ordered
+    export define value(p : Parameters, lag : Real) : Real !{} =
+        case p
+            Table[m](lags, heights) =>
+                tabulated_value[m](lags, heights, lag)
+    export define integral(p : Parameters, lag : Real) : Real !{} =
+        case p
+            Table[m](lags, heights) =>
+                let indices = for i : Fin m. i
+                let pieces <- traverse(indices, i -> table_area(lags, heights, lag, i))
+                return sum(pieces)
+    export define low(p : Parameters) : Real !{} =
+        case p
+            Table[m](lags, _) =>
+                return lags[0]
+    export define high(p : Parameters) : Real !{} =
+        case p
+            Table[m](lags, _) =>
+                return lags[length(lags) - 1]
+
 export define tabulated[m : Nat](lags : Real[Fin m], heights : Real[Fin m]) : D.Result[Cv.Problem, Cv.Basis[1]] !{} =
-    let count = length(lags)
-    let lags_ok <- Cv.finite_array[m](lags)
-    let heights_ok <- Cv.finite_array[m](heights)
-    let ordered <- increasing[m](lags)
-    if count >= 2 && lags_ok && heights_ok && ordered then
-        return D.Ok({values = values, integrals = integrals, low = lags[0], high = lags[count - 1]})
-    else
-        return D.Err(Cv.InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin 1] !{} =
-        let at <- tabulated_value[m](lags, heights, lag)
-        return [at]
-    define integrals(lag : Real) : Real[Fin 1] !{} =
-        let indices = for i : Fin m. i
-        let pieces <- traverse(indices, i -> table_area(lags, heights, lag, i))
-        return [sum(pieces)]
+    Cv.single(Tabulated, Table(lags, heights))
 ```
 
 ## B-splines
@@ -140,27 +157,50 @@ define ordered_knots[m : Nat](knots : Real[Fin m]) : Bool !{} =
     let steps = for i : Fin m. i >= last || knots[i] <= knots[min(i + 1, last)]
     return fold(steps, true, valid -> step -> valid && step)
 
+# B-splines of one degree on a nondecreasing knot vector of any length.
+export family SplineModel : Type
+    constructor Knots[m : Nat] : Int * Real[Fin m] -> SplineModel
+
+export module BSpline : Cv.ComponentFamily
+    export family Parameters : Type = SplineModel
+    export define valid(p : Parameters) : Bool !{} =
+        case p
+            Knots[m](degree, knots) =>
+                let count = length(knots)
+                if count >= 2 && degree >= 0 then
+                    let finite <- Cv.finite_array[m](knots)
+                    let ordered <- ordered_knots[m](knots)
+                    return finite && ordered && knots[0] < knots[count - 1]
+                else
+                    return false
+    export define value(p : Parameters, component : Int, lag : Real) : Real !{} =
+        case p
+            Knots[m](degree, knots) =>
+                let row <- spline_row[m](knots, degree, lag)
+                return row[component]
+    export define integral(p : Parameters, component : Int, lag : Real) : Real !{} =
+        case p
+            Knots[m](degree, knots) =>
+                let last = length(knots) - 1
+                let extended = for j : Fin nat_mul(m, 2). knots[min(last, j)]
+                let raised <- spline_row[nat_mul(m, 2)](extended, degree + 1, lag)
+                spline_area[m](knots, raised, degree, lag, component)
+    export define low(p : Parameters, count : Int) : Real !{} =
+        case p
+            Knots[m](_, knots) =>
+                return knots[0]
+    export define high(p : Parameters, count : Int) : Real !{} =
+        case p
+            Knots[m](_, knots) =>
+                return knots[length(knots) - 1]
+
+# A basis of K splines needs K + degree + 1 knots.
 export define bspline[K : Nat, m : Nat](degree : Int, knots : Real[Fin m]) : D.Result[Cv.Problem, Cv.Basis[K]] !{} =
     let indices = for i : Fin K. i
-    let count = length(knots)
-    let finite <- Cv.finite_array[m](knots)
-    let ordered <- ordered_knots[m](knots)
-    if finite && ordered && degree >= 0 && length(indices) > 0 && count == length(indices) + degree + 1 then
-        if knots[0] < knots[count - 1] then
-            return D.Ok({values = values, integrals = integrals, low = knots[0], high = knots[count - 1]})
-        else
-            return D.Err(Cv.InvalidParameters)
+    if length(knots) == length(indices) + degree + 1 then
+        Cv.components[K](BSpline, Knots(degree, knots))
     else
         return D.Err(Cv.InvalidParameters)
-where
-    define values(lag : Real) : Real[Fin K] !{} =
-        bspline_value[K, m](degree, knots, lag)
-    define integrals(lag : Real) : Real[Fin K] !{} =
-        let last = length(knots) - 1
-        let extended = for j : Fin nat_mul(m, 2). knots[min(last, j)]
-        let raised <- spline_row[nat_mul(m, 2)](extended, degree + 1, lag)
-        let indices = for i : Fin K. i
-        traverse(indices, i -> spline_area(knots, raised, degree, lag, i))
 ```
 
 ## Tests

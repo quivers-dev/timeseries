@@ -28,7 +28,7 @@ export family Phase : Type deriving (Eq)
 
 export family Step : Type
     constructor Resampled : G.Rate * G.Rate * String -> Step
-    constructor Filtered : D.List[Real] * Phase -> Step
+    constructor Filtered[q : Nat] : Real[Fin q] * Phase -> Step
     constructor Shifted : Real -> Step
 
 export family Series[C0 : Type, n : Nat, k : Nat] : Type

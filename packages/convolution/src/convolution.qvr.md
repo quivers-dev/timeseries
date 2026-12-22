@@ -328,11 +328,14 @@ export define components[K : Nat](module F : ComponentFamily, p : F.Parameters) 
     let indices = for k : Fin K. k
     let count = length(indices)
     let valid <- F.valid(p)
-    let lower <- F.low(p, count)
-    let upper <- F.high(p, count)
-    let lower_ok <- Math.finite(lower)
-    if valid && count > 0 && lower_ok && upper > lower then
-        return D.Ok({values = values, integrals = integrals, low = lower, high = upper})
+    if valid && count > 0 then
+        let lower <- F.low(p, count)
+        let upper <- F.high(p, count)
+        let lower_ok <- Math.finite(lower)
+        if lower_ok && upper > lower then
+            return D.Ok({values = values, integrals = integrals, low = lower, high = upper})
+        else
+            return D.Err(InvalidParameters)
     else
         return D.Err(InvalidParameters)
 where
