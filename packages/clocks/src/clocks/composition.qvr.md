@@ -190,3 +190,38 @@ define rounded_preimage() : Bool !{} =
 test "a preimage that differs from a knot by rounding is merged with it" [numbers=float64] =
     expect rounded_preimage()
 ```
+
+## Laws
+
+```qvr
+define in_turn(scale : Real, offset : Real, first : Real, rise : Real, time : Real) : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let seconds = C.MetricClock(Acquisition, run, "acquisition", 1.0)
+    let f = M.Affine(seconds, seconds, scale, offset)
+    let built <- M.piecewise[Acquisition, Acquisition, 3](seconds, seconds, [0.0, first, first + 1.0], [0.0, rise, rise + 2.0], D.None)
+    case built
+        D.Ok(g) =>
+            let h = M.Affine(seconds, seconds, 1.0 / scale, -offset)
+            let gf <- compose[Acquisition, Acquisition, Acquisition](g, f)
+            let hg <- compose[Acquisition, Acquisition, Acquisition](h, g)
+            case (gf, hg)
+                (D.Ok(inner), D.Ok(outer)) =>
+                    let left <- compose[Acquisition, Acquisition, Acquisition](h, inner)
+                    let right <- compose[Acquisition, Acquisition, Acquisition](outer, f)
+                    let middle <- M.at[Acquisition, Acquisition](f, time)
+                    let direct <- M.at[Acquisition, Acquisition](g, middle)
+                    let composite <- M.at[Acquisition, Acquisition](inner, time)
+                    case (left, right)
+                        (D.Ok(a), D.Ok(b)) =>
+                            let associative <- agree[Acquisition, Acquisition, 1](a, b, [time], 1.0e-9 * (1.0 + abs(time)))
+                            return associative && abs(composite - direct) <= 1.0e-12 * (1.0 + abs(direct))
+                        _ =>
+                            return false
+                _ =>
+                    return false
+        D.Err(_) =>
+            return false
+
+property "a composite applies its maps in turn, and composition is associative" [numbers=float64] forall (scale : Real in [1/2, 1, 4], offset : Real in [-1, 0, 3/2], first : Real in [1/2, 2], rise : Real in [1/4, 3], time : Real in [-2, 0, 1/3, 1, 5]) =
+    expect in_turn(scale, offset, first, rise, time)
+```

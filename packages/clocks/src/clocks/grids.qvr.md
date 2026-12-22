@@ -335,3 +335,20 @@ define table_tests() : Bool !{} =
 test "a placement table refuses rows out of order" [numbers=float64] =
     expect table_tests()
 ```
+
+## Laws
+
+```qvr
+define ratios_compose(a : Int, b : Int, c : Int, d : Int, e : Int, f : Int) : Bool !{} =
+    let first : Rate = {numerator = a, denominator = b}
+    let second : Rate = {numerator = c, denominator = d}
+    let third : Rate = {numerator = e, denominator = f}
+    let (p, q) <- ratio(first, second)
+    let (r, s) <- ratio(second, third)
+    let (u, v) <- ratio(first, third)
+    let reduced <- gcd(u, v)
+    return p * r * v == u * q * s && reduced == 1 && v > 0 && u * a * f == v * e * b
+
+property "rate quotients are reduced and multiply along a chain of rates" [numbers=exact] forall (a : Int in [1, 6, 1000], b : Int in [1, 4], c : Int in [3, 250], d : Int in [1, 9], e : Int in [2, 500], f : Int in [1, 3]) =
+    expect ratios_compose(a, b, c, d, e, f)
+```

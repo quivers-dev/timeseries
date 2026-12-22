@@ -260,3 +260,37 @@ test "piecewise maps evaluate inside and beyond their knots, and validation refu
 ```
 
 The last test evaluates a piecewise map with the knots $0, 1, 3$ and values $0, 2, 3$ inside and beyond its knots, giving $-2$ at $-1$, $1$ at $0.5$, $2.5$ at $2$, and $4$ at $5$. It accepts the map under a drift bound of $1.5$ and refuses it under $0.6$ with `UnitMismatch`, and it requires `InvalidClockMap` for an infinite knot. It also checks `validate`, which refuses target knots that decrease, a negative affine slope, and a shift by infinity, and which accepts a shift of $0.5$ seconds. No test in this module uses a prefix shorter than its columns. The tests in [`clocks.composition`](composition.qvr.md) and [`clocks.sync`](sync.qvr.md) do so: the former module composes and compares maps, and the latter estimates maps from matched readings of two clocks.
+
+## Laws
+
+```qvr
+define affine_round_trip(scale : Real, offset : Real, time : Real) : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let seconds = C.MetricClock(Acquisition, run, "acquisition", 1.0)
+    let forward = Affine(seconds, seconds, scale, offset)
+    let backward <- invert[Acquisition, Acquisition](forward)
+    let image <- at[Acquisition, Acquisition](forward, time)
+    let source <- at[Acquisition, Acquisition](backward, image)
+    let twice <- invert[Acquisition, Acquisition](backward)
+    let again <- at[Acquisition, Acquisition](twice, time)
+    return abs(source - time) <= 1.0e-12 * (1.0 + abs(time) + abs(offset) / scale) && abs(again - image) <= 1.0e-12 * (1.0 + abs(image))
+
+property "inverting an affine map undoes it, and inverting twice restores it" [numbers=float64] forall (scale : Real in [1/4, 1/2, 1, 2, 1000], offset : Real in [-3, 0, 5/2], time : Real in [-7, 0, 1/3, 12]) =
+    expect affine_round_trip(scale, offset, time)
+
+define piecewise_round_trip(first : Real, second : Real, rise : Real, climb : Real, time : Real) : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let seconds = C.MetricClock(Acquisition, run, "acquisition", 1.0)
+    let built <- piecewise[Acquisition, Acquisition, 3](seconds, seconds, [0.0, first, first + second], [0.0, rise, rise + climb], D.None)
+    case built
+        D.Ok(forward) =>
+            let backward <- invert[Acquisition, Acquisition](forward)
+            let image <- at[Acquisition, Acquisition](forward, time)
+            let source <- at[Acquisition, Acquisition](backward, image)
+            return abs(source - time) <= 1.0e-12 * (1.0 + abs(time))
+        D.Err(_) =>
+            return false
+
+property "inverting a piecewise map undoes it inside and beyond its knots" [numbers=float64] forall (first : Real in [1/2, 1, 3], second : Real in [1/2, 1, 3], rise : Real in [1/4, 2], climb : Real in [1/4, 2], time : Real in [-1, 0, 1/2, 2, 9]) =
+    expect piecewise_round_trip(first, second, rise, climb, time)
+```

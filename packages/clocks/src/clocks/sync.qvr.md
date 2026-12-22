@@ -13,6 +13,7 @@ The first block defines `Fit` and the two private functions that the fits share.
 import clocks as C
 import clocks.grids as G
 import clocks.maps as M
+import observation as O
 import std.data as D
 import std.math as Math
 
@@ -112,6 +113,48 @@ export define fitted[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), targe
     M.affine[C0, C1](source, target, fit.scale, fit.offset, drift_bound)
 ```
 
+## Estimators of a clock map
+
+```qvr
+export signature ClockFit
+    define fit[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{}
+
+export module LeastSquares : ClockFit
+    export define fit[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{} =
+        least_squares[n](x, y)
+
+export module RepeatedMedian : ClockFit
+    export define fit[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{} =
+        repeated_median[n](x, y)
+
+export define from_pairs[C0 : Type, C1 : Type, n : Nat](module E : ClockFit, source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), x : Real[Fin n], y : Real[Fin n], drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
+    let fit <- E.fit[n](x, y)
+    case fit
+        D.Ok(value) =>
+            fitted[C0, C1](source, target, value, drift_bound)
+        D.Err(problem) =>
+            return D.Err(problem)
+```
+
+## Gaussian jitter
+
+```qvr
+program jitter[Pair : Nat](source : Real[Fin Pair], target : Real[Fin Pair], scale : Real, offset : Real, spread : Real) : Pair -> Pair
+    let center = scale * source + offset
+    observe target : Pair <- Normal(loc=center, scale=spread)
+    return target
+
+export jitter
+
+export define jitter_log_likelihood[n : Nat](source : Real[Fin n], target : Real[Fin n], fit : Fit) : Real !{} =
+    let run <- jitter_run[n](source, target, fit)
+    return run[1]
+
+define jitter_run[n : Nat](source : Real[Fin n], target : Real[Fin n], fit : Fit) : Real[Fin n] * Real !{} =
+    handle score with O.weigh[Real[Fin n]](0.0) in
+        jitter[n](source, target, fit.scale, fit.offset, fit.residual_sd)
+```
+
 ## Recorded offsets and drift
 
 Some formats record the relation between two clocks as an offset. The [XDF specification](https://github.com/sccn/xdf/wiki/Specifications#clockoffset-chunk), for instance, gives offsets $o_i$ measured at source readings $x_i$, to be added to the stream's timestamps. Each offset yields the pair $(x_i, x_i + o_i)$, to which `from_offsets` fits a line by least squares. The sum is a target reading only when both clocks use the same unit. `from_offsets` does not compare the units itself, though a drift bound makes `affine` refuse a fitted slope that is far from their ratio.
@@ -124,12 +167,7 @@ so that the offset is expressed in units of the session clock. It applies the ch
 
 ```qvr
 export define from_offsets[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), collected : Real[Fin n], offsets : Real[Fin n], drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
-    let fit <- least_squares[n](collected, collected + offsets)
-    case fit
-        D.Ok(value) =>
-            fitted[C0, C1](source, target, value, drift_bound)
-        D.Err(problem) =>
-            return D.Err(problem)
+    from_pairs[C0, C1, n](LeastSquares, source, target, collected, collected + offsets, drift_bound)
 
 export define from_drift[C0 : Type, C1 : Type](stream : C.Clock[C0](C.Metric), session : C.Clock[C1](C.Metric), offset_nanos : Int, drift_ppb : Int) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
     let stream_seconds <- C.seconds_per_unit[C0](stream)
@@ -365,6 +403,47 @@ define drift_bounds() : Bool !{} =
 
 test "drift bounds apply to fitted slopes and not to the joins between segments" [numbers=float64] =
     expect drift_bounds()
+```
+
+## Laws
+
+```qvr
+define moves_with_line(module E : ClockFit, slope : Real, intercept : Real) : Bool !{} =
+    let x : Real[Fin 5] = [0.0, 1.0, 2.0, 3.0, 4.0]
+    let y : Real[Fin 5] = [0.0, 1.0, 2.0, 3.0, 40.0]
+    let base <- E.fit[5](x, y)
+    let moved <- E.fit[5](x, y + slope * x + intercept)
+    case (base, moved)
+        (D.Ok(a), D.Ok(b)) =>
+            let size = 1.0 + abs(slope) + abs(intercept)
+            return abs(b.scale - a.scale - slope) <= 1.0e-12 * size * 40.0 && abs(b.offset - a.offset - intercept) <= 1.0e-12 * size * 40.0
+        _ =>
+            return false
+
+property "a least-squares fit moves with a line added to the targets" [numbers=float64] forall (slope : Real in [-2, 0, 1/3, 5], intercept : Real in [-10, 0, 7/4]) =
+    expect moves_with_line(LeastSquares, slope, intercept)
+
+property "a repeated-median fit moves with a line added to the targets" [numbers=float64] forall (slope : Real in [-2, 0, 1/3, 5], intercept : Real in [-10, 0, 7/4]) =
+    expect moves_with_line(RepeatedMedian, slope, intercept)
+
+define jitter_at_fit() : Bool !{} =
+    let x : Real[Fin 5] = [0.0, 1.0, 2.0, 3.0, 4.0]
+    let y : Real[Fin 5] = [0.0, 1.0, 2.0, 3.0, 40.0]
+    let fit <- least_squares[5](x, y)
+    case fit
+        D.Ok(f) =>
+            let at_fit <- jitter_log_likelihood[5](x, y, f)
+            let steeper : Fit = {scale = f.scale + 0.01, offset = f.offset, residual_sd = f.residual_sd, worst = f.worst}
+            let higher : Fit = {scale = f.scale, offset = f.offset + 0.01, residual_sd = f.residual_sd, worst = f.worst}
+            let off_slope <- jitter_log_likelihood[5](x, y, steeper)
+            let off_offset <- jitter_log_likelihood[5](x, y, higher)
+            let profile = -2.5 * (1.0 + log(6.283185307179586 * 103.68))
+            return abs(at_fit - profile) < 1.0e-12 && off_slope < at_fit && off_offset < at_fit
+        D.Err(_) =>
+            return false
+
+test "the least-squares fit maximizes the Gaussian jitter likelihood at its residual spread" [numbers=float64] =
+    expect jitter_at_fit()
 ```
 
 ## References
