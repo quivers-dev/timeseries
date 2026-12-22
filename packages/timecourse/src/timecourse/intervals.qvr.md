@@ -464,8 +464,7 @@ define facts() : Allen.WeightedItems !{} =
     let with_points <- D.fold_left(add_point, intervals, points)
     D.fold_left(add_reading, with_points, configurations)
 
-export define composes(first : Relation, second : Relation, result : Relation) : Bool !{} =
-    let known <- facts()
+define composes_in(known : Allen.WeightedItems, first : Relation, second : Relation, result : Relation) : Bool !{} =
     let r <- atom(first)
     let s <- atom(second)
     let t <- atom(result)
@@ -475,6 +474,10 @@ export define composes(first : Relation, second : Relation, result : Relation) :
             return true
         _ =>
             return false
+
+export define composes(first : Relation, second : Relation, result : Relation) : Bool !{} =
+    let known <- facts()
+    composes_in(known, first, second, result)
 ```
 
 The first test checks, for one witness pair of each relation, that `relate` returns the relation, that the deduction derives it and derives the converse for the exchanged pair, and that it derives no other relation for the pair. The second checks the converse law of composition, $(r \circ s)^{\smile} = s^{\smile} \circ r^{\smile}$, at seven entries, and the third checks seven entries of the table.
@@ -555,6 +558,77 @@ test "the composition table follows from endpoint order" [numbers=float64] =
     expect composes(During, Contains, Equals)
     expect composes(During, Contains, Overlaps)
     expect not composes(Starts, Starts, During)
+    expect composes(Before, During, Overlaps)
+    expect not composes(During, Before, Overlaps)
+    expect composes(Starts, FinishedBy, Before)
+    expect not composes(FinishedBy, Starts, Before)
+
+define position(r : Relation) : Int !{} =
+    case r
+        Before =>
+            return 0
+        Meets =>
+            return 1
+        Overlaps =>
+            return 2
+        Starts =>
+            return 3
+        During =>
+            return 4
+        Finishes =>
+            return 5
+        Equals =>
+            return 6
+        After =>
+            return 7
+        MetBy =>
+            return 8
+        OverlappedBy =>
+            return 9
+        StartedBy =>
+            return 10
+        Contains =>
+            return 11
+        FinishedBy =>
+            return 12
+
+# Every t such that three intervals a, b, c with endpoints among 0 to 7 have
+# a r b, b s c and a t c. The relation of each pair is read from the endpoint
+# definitions at the top of this module, not from `classify`, and numbered as
+# `position` numbers it. Eight points are more than the six of the deduction's
+# facts, so agreement also checks that six suffice.
+define realized(r : Relation, s : Relation) : Bool[Fin 13] !{} =
+    let spans : Int[Fin 28, Fin 2] = [[0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], [0, 7], [1, 2], [1, 3], [1, 4], [1, 5], [1, 6], [1, 7], [2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [3, 4], [3, 5], [3, 6], [3, 7], [4, 5], [4, 6], [4, 7], [5, 6], [5, 7], [6, 7]]
+    let lo = for a : Fin 28. spans[a, 0]
+    let hi = for a : Fin 28. spans[a, 1]
+    let relations = for a : Fin 28, b : Fin 28. select(hi[a] < lo[b], 0, select(hi[a] == lo[b], 1, select(hi[b] < lo[a], 7, select(hi[b] == lo[a], 8, select(lo[a] == lo[b], select(hi[a] == hi[b], 6, select(hi[a] < hi[b], 3, 10)), select(hi[a] == hi[b], select(lo[b] < lo[a], 5, 12), select(lo[b] < lo[a], select(hi[a] < hi[b], 4, 9), select(hi[b] < hi[a], 11, 2))))))))
+    let first <- position(r)
+    let second <- position(s)
+    let linked = for a : Fin 28, c : Fin 28. (sum over b : Fin 28. select(relations[a, b] == first && relations[b, c] == second, 1, 0)) > 0
+    return for t : Fin 13. (sum over a : Fin 28. sum over c : Fin 28. select(linked[a, c] && relations[a, c] == int(t), 1, 0)) > 0
+
+# The number of relations t of the list for which the derived entry (r, s, t)
+# differs from the realized one.
+define count_wrong(known : Allen.WeightedItems, r : Relation, s : Relation, expected : Bool[Fin 13], relations : D.List[Relation]) : Int !{} =
+    case relations
+        D.Nil =>
+            return 0
+        D.Cons(t, rest) =>
+            let derived <- composes_in(known, r, s, t)
+            let k <- position(t)
+            let later <- count_wrong(known, r, s, expected, rest)
+            return later + select(derived == expected[k], 0, 1)
+
+# Every entry of row (r, s) of the derived table agrees with the realized one.
+define row_agrees(r : Relation, s : Relation) : Bool !{} =
+    let known <- facts()
+    let expected <- realized(r, s)
+    let relations <- every_relation()
+    let wrong <- count_wrong(known, r, s, expected, relations)
+    return wrong == 0
+
+property "the deduction derives exactly the compositions that three intervals realize" [numbers=float64, fuel=20000000] forall (r : Relation, s : Relation) =
+    expect row_agrees(r, s)
 ```
 
 ## References
