@@ -27,6 +27,7 @@ The rest of the module uses two helpers. The same block defines `normal(value, m
 
 ```qvr
 import observation as O
+import std.weights as weights
 export import observation.series.interface
 export import observation.series.student
 import std.data as D
@@ -123,6 +124,62 @@ export define gaussian_iid[n : Nat](
 ) : D.Result[O.Problem, Real] !{} =
     let first = for i : Fin n. true
     gaussian_ar1[n](response, mean, observed, first, sd, 0.0)
+```
+
+## The autoregression as a marginalized chain
+
+```qvr
+object Ar1Entry : Real 3
+object Ar1Level : Real 1
+
+# Entry columns: the coefficient on the previous level, the spread of the new
+# level, and the weight of its observation (zero for a missing sample).
+program ar1_cell(entry, previous) : Ar1Entry * Ar1Level -> Ar1Level
+    let center = entry[0] * previous
+    let spread = entry[1]
+    let weight = entry[2]
+    marginalize level : Ar1Level <- Normal(loc=center, scale=spread)
+        observe residual <- Normal(loc=level, scale=0.0) [weights=weight]
+    return level
+
+define ar1_chain = scan(ar1_cell, init=start)
+
+program ar1_law(start : Real) : Ar1Entry -> Ar1Level
+    let path <- apply ar1_chain [start]
+    return start
+
+export ar1_law
+
+export define ar1_entries[n : Nat](observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real[Fin n, Fin 3] !{} =
+    let stationary = innovation_sd / sqrt(1.0 - rho * rho)
+    let restart = for i : Fin n. first[i] || int(i) == 0
+    return for i : Fin n, j : Fin 3. select(j == 0, select(restart[i], 0.0, rho), select(j == 1, select(restart[i], stationary, innovation_sd), select(observed[i], 1.0, 0.0)))
+
+export define ar1_chain_log_density[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n], innovation_sd : Real, rho : Real) : Real !{} =
+    let entries <- ar1_entries[n](observed, first, innovation_sd, rho)
+    let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
+    let run <- ar1_run[n](entries, present)
+    return weight_value(run[1])
+
+define ar1_run[n : Nat](entries : Real[Fin n, Fin 3], residual : Real[Fin n, Fin 1]) : Real * LogWeight !{} =
+    handle score with weights.weigh in
+        ar1_law(entries, 0.0, residual)
+
+program iid_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], sd : Real) : Row -> Row
+    observe residual : Row <- Normal(loc=0.0, scale=sd) [weights=weight]
+    return residual
+
+export iid_law
+
+export define iid_log_density[n : Nat](residual : Real[Fin n], observed : Bool[Fin n], sd : Real) : Real !{} =
+    let present = select(observed, residual, 0.0)
+    let weight = select(observed, 1.0, 0.0)
+    let run <- iid_run[n](present, weight, sd)
+    return weight_value(run[1])
+
+define iid_run[n : Nat](residual : Real[Fin n], weight : Real[Fin n], sd : Real) : Real[Fin n] * LogWeight !{} =
+    handle score with weights.weigh in
+        iid_law[n](residual, weight, sd)
 ```
 
 ## The series noise interface
@@ -249,4 +306,24 @@ define student_limit() : Bool !{} =
 
 test "the large-df Student score converges to the Gaussian one" [numbers=float64] =
     expect student_limit()
+
+define chain_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], rho : Real) : Bool !{} =
+    let p : Ar1.Parameters = {innovation_sd = 1.5, rho = rho}
+    let closed <- Ar1.log_density[4](p, select(observed, residual, 0.0), observed, first)
+    let chained <- ar1_chain_log_density[4](residual, observed, first, 1.5, rho)
+    let plated <- iid_log_density[4](residual, observed, 1.5)
+    let independent <- Iid.log_density[4](1.5, select(observed, residual, 0.0), observed, first)
+    return abs(chained - closed) <= 1e-10 * (1.0 + abs(closed)) && abs(plated - independent) <= 1e-10 * (1.0 + abs(independent))
+
+property "the marginalized chain and the plate have the recursive scores as their weights" [numbers=float64, cases=40, seed=41] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true], [false, false, false, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false], [false, true, false, false]], rho : Real in [-9/10, 0, 1/2]) =
+    expect chain_agrees(residual, observed, first, rho)
+
+define chain_mask() : Bool !{} =
+    let chained <- ar1_chain_log_density[3]([2.0, 0.0, 0.5], [true, false, true], [true, false, false], 1.0, 0.5)
+    let a <- normal(2.0, 0.0, sqrt(4.0 / 3.0))
+    let b <- normal(0.5, 0.5, sqrt(1.25))
+    return abs(chained - a - b) < 1e-12
+
+test "the chain integrates a missing sample and restarts from the stationary law" [numbers=float64] =
+    expect chain_mask()
 ```

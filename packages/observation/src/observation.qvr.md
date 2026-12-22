@@ -26,17 +26,12 @@ The block below defines `Problem` and `mixture`.
 ```qvr
 import std.data as D
 import std.math as Math
+import std.weights as weights
 
 export family Problem : Type deriving (Eq)
     constructor InvalidParameters : Problem
     constructor InvalidObservation : Problem
     constructor NoAlternatives : Problem
-
-export handler weigh[A : Type] for Score : A -> A * Real with (total : Real) [coverage=total, forwards=none, implementation=authored]
-    return x =>
-        return (x, total)
-    add(w : LogWeight) resumes 1 =>
-        resume() with (total + weight_value(w))
 
 # Entry a of each vector describes alternative a: its log weight, and the log
 # likelihood of the complete response under it.
@@ -47,8 +42,8 @@ program mixture_law[Alternative : Nat](log_weight : Real[Fin Alternative], log_l
 
 export mixture_law
 
-define mixture_run[m : Nat](log_weight : Real[Fin m], log_likelihood : Real[Fin m]) : Real[Fin m] * Real !{} =
-    handle score with weigh[Real[Fin m]](0.0) in
+define mixture_run[m : Nat](log_weight : Real[Fin m], log_likelihood : Real[Fin m]) : Real[Fin m] * LogWeight !{} =
+    handle score with weights.weigh in
         mixture_law[m](log_weight, log_likelihood)
 
 export define mixture[m : Nat](
@@ -61,7 +56,8 @@ export define mixture[m : Nat](
     else
         let normalizer = logsumexp(log_weight)
         if normalizer > -bound then
-            return D.Ok(logsumexp(log_weight + log_likelihood) - normalizer)
+            let run <- mixture_run[m](log_weight, log_likelihood)
+            return D.Ok(weight_value(run[1]))
         else
             return D.Err(NoAlternatives)
 ```
@@ -180,10 +176,10 @@ property "a common shift of the log weights leaves the mixture unchanged" [numbe
 ```qvr
 define closed_form(log_weight : Real[Fin 3], log_likelihood : Real[Fin 3]) : Bool !{} =
     let result <- mixture[3](log_weight, log_likelihood)
-    let run <- mixture_run[3](log_weight, log_likelihood)
+    let expected = logsumexp(log_weight + log_likelihood) - logsumexp(log_weight)
     case result
         D.Ok(value) =>
-            return abs(run[1] - value) <= 1e-12 * (1.0 + abs(value))
+            return abs(value - expected) <= 1e-12 * (1.0 + abs(expected))
         D.Err(_) =>
             return false
 

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 import torch
+from quivers.continuous import TensorBackend
 from quivers.dsl import loads
 from quivers.packages.workspace import Workspace, package_build
 from quivers.qiec import invoke_entry
@@ -26,6 +27,8 @@ _ROOTS = (
     *(package.module_root() for package in _BUILD.packages if package.source != "builtin"),
 )
 _NUMBERS = NumberDomain(real="float64")
+# The weights of the package's programs are differentiated, so the entries run under the tensor backend.
+_BACKEND = TensorBackend()
 
 
 # The entries unwrap each result to its value, or to NaN with a problem code.
@@ -77,7 +80,7 @@ def _value(run) -> torch.Tensor:
 def test_mixture_matches_logsumexp(entries, weights, likelihoods) -> None:
     w = torch.tensor(weights, dtype=torch.float64, requires_grad=True)
     y = torch.tensor(likelihoods, dtype=torch.float64, requires_grad=True)
-    result = invoke_entry(entries, "mixture", (w, y), static_arguments=(f"m={len(weights)}",), numbers=_NUMBERS)
+    result = invoke_entry(entries, "mixture", (w, y), static_arguments=(f"m={len(weights)}",), numbers=_NUMBERS, distributions=_BACKEND)
     got = _value(result)
     expected = torch.logsumexp(w + y, 0) - torch.logsumexp(w, 0)
     torch.testing.assert_close(got, expected, atol=1e-12, rtol=1e-12)
@@ -89,7 +92,7 @@ def test_mixture_matches_logsumexp(entries, weights, likelihoods) -> None:
 def test_tied_alternatives_share_the_derivative(entries) -> None:
     w = torch.tensor([1000.0, 1000.0], dtype=torch.float64, requires_grad=True)
     y = torch.tensor([log(0.09), log(0.09)], dtype=torch.float64, requires_grad=True)
-    got = _value(invoke_entry(entries, "mixture", (w, y), static_arguments=("m=2",), numbers=_NUMBERS))
+    got = _value(invoke_entry(entries, "mixture", (w, y), static_arguments=("m=2",), numbers=_NUMBERS, distributions=_BACKEND))
     weight_gradient, likelihood_gradient = torch.autograd.grad(got, (w, y))
     torch.testing.assert_close(likelihood_gradient, torch.tensor([0.5, 0.5], dtype=torch.float64), atol=1e-12, rtol=0.0)
     torch.testing.assert_close(weight_gradient, torch.zeros(2, dtype=torch.float64), atol=1e-12, rtol=0.0)
@@ -140,7 +143,7 @@ def _reference_mixture(weights: list[float], likelihoods: list[float]) -> tuple[
 def test_mixture_matches_exact_sums(entries, weights, likelihoods, closed_form) -> None:
     w = torch.tensor(weights, dtype=torch.float64, requires_grad=True)
     y = torch.tensor(likelihoods, dtype=torch.float64, requires_grad=True)
-    result = invoke_entry(entries, "mixture", (w, y), static_arguments=(f"m={len(weights)}",), numbers=_NUMBERS)
+    result = invoke_entry(entries, "mixture", (w, y), static_arguments=(f"m={len(weights)}",), numbers=_NUMBERS, distributions=_BACKEND)
     got = _value(result)
     score, weight_gradient, likelihood_gradient = _reference_mixture(weights, likelihoods)
     if closed_form is not None:
@@ -192,7 +195,7 @@ def test_gaussian_ar1_matches_the_dense_covariance(entries, mask, flags, coeffic
     sd = torch.tensor(1.0, dtype=torch.float64, requires_grad=True)
     rho = torch.tensor(coefficient, dtype=torch.float64, requires_grad=True)
     result = invoke_entry(
-        entries, "gaussian_ar1", (x, mean, observed, first, sd, rho), static_arguments=(f"n={n}",), numbers=_NUMBERS
+        entries, "gaussian_ar1", (x, mean, observed, first, sd, rho), static_arguments=(f"n={n}",), numbers=_NUMBERS, distributions=_BACKEND
     )
     got = _value(result)
     expected = _dense(x, observed, first, sd, rho)
@@ -221,7 +224,7 @@ def test_gaussian_ar1_with_a_mean_matches_the_dense_covariance(entries, mask, fl
     sd = torch.tensor(1.0, dtype=torch.float64, requires_grad=True)
     rho = torch.tensor(coefficient, dtype=torch.float64, requires_grad=True)
     result = invoke_entry(
-        entries, "gaussian_ar1", (x, mean, observed, first, sd, rho), static_arguments=(f"n={n}",), numbers=_NUMBERS
+        entries, "gaussian_ar1", (x, mean, observed, first, sd, rho), static_arguments=(f"n={n}",), numbers=_NUMBERS, distributions=_BACKEND
     )
     got = _value(result)
     expected = _dense(x - mean, observed, first, sd, rho)
