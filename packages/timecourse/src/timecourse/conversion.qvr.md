@@ -15,6 +15,7 @@ Since a valid clock map is increasing, conversion preserves the order of the ent
 
 ```qvr
 import clocks as C
+import clocks.composition as K
 import clocks.maps as M
 import std.data as D
 import timecourse as T
@@ -211,3 +212,48 @@ define conversion_refusals() : Bool !{} =
 test "conversion refuses a foreign clock, an invalid stream, and an invalid map in order" [numbers=float64] =
     expect conversion_refusals()
 ```
+
+## Laws of conversion
+
+Conversion carries the composition of clock maps to the composition of conversions: converting by $f$ and then by $g$ gives the stream that converting once by $g \circ f$ gives, and converting by a map and then by its inverse restores the stream. The property below checks both laws for a held interval under two increasing affine maps of one clock, at listed scales and offsets.
+
+```qvr
+define bounds_of(moved : D.Result[T.Problem, T.Stream[Int, Recording, T.Interval]]) : Real[Fin 2] !{} =
+    case moved
+        D.Ok(T.Stream(_, _, D.Cons(T.Held(a, b, _), D.Nil))) =>
+            return [a, b]
+        _ =>
+            return [-1000000.0, -1000000.0]
+
+define then_convert(mapping : M.ClockMap[Recording, Recording], moved : D.Result[T.Problem, T.Stream[Int, Recording, T.Interval]]) : D.Result[T.Problem, T.Stream[Int, Recording, T.Interval]] !{} =
+    case moved
+        D.Ok(y) =>
+            convert[Int, Recording, Recording, T.Interval](mapping, y)
+        D.Err(problem) =>
+            return D.Err(problem)
+
+define conversion_laws(first_scale : Real, first_offset : Real, second_scale : Real, second_offset : Real) : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let recording = C.MetricClock(Recording, run, "recording", 1.0)
+    let x = T.Stream(recording, T.Undeclared, D.Cons(T.Held(0.5, 2.0, 4), D.Nil))
+    let f = M.Affine(recording, recording, first_scale, first_offset)
+    let g = M.Affine(recording, recording, second_scale, second_offset)
+    let composite <- K.compose[Recording, Recording, Recording](g, f)
+    let once <- convert[Int, Recording, Recording, T.Interval](f, x)
+    let staged <- then_convert(g, once)
+    let inverse <- M.invert[Recording, Recording](f)
+    let undone <- then_convert(inverse, once)
+    let a <- bounds_of(staged)
+    let c <- bounds_of(undone)
+    case composite
+        D.Ok(h) =>
+            let direct <- convert[Int, Recording, Recording, T.Interval](h, x)
+            let b <- bounds_of(direct)
+            return a[0] > -1000000.0 && sum(abs(a - b)) <= 1e-12 * (1.0 + sum(abs(a))) && sum(abs(c - [0.5, 2.0])) <= 1e-12
+        D.Err(_) =>
+            return false
+
+property "conversion respects the composition and inversion of clock maps" [numbers=float64] forall (first_scale : Real in [1/2, 1, 3], first_offset : Real in [-1, 0, 5/2], second_scale : Real in [1/4, 2], second_offset : Real in [-3, 1/3]) =
+    expect conversion_laws(first_scale, first_offset, second_scale, second_offset)
+```
+

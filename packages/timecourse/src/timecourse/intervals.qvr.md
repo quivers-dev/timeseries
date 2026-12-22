@@ -24,6 +24,7 @@ The other six relations are the converses of all but the last, obtained by excha
 ```qvr
 import clocks as C
 import std.data as D
+import std.semiring
 import timecourse as T
 
 export family Relation : Type deriving (Eq)
@@ -77,29 +78,67 @@ define valid(a : Real * Real) : Bool !{} =
             let last <- C.finite(stop)
             return first && last && start < stop
 
-define by_end(a0 : Real, a1 : Real, b0 : Real, b1 : Real) : Relation !{} =
-    if a1 < b0 then
-        return Before
+export family Order : Type deriving (Eq)
+    constructor Lt : Order
+    constructor Same : Order
+    constructor Gt : Order
+
+# The comparisons of a0 with b0, a0 with b1, a1 with b0, and a1 with b1.
+export family Configuration : Type deriving (Eq)
+    constructor Configuration : Order * Order * Order * Order -> Configuration
+
+export family Reading : Type deriving (Eq)
+    constructor Related : Relation -> Reading
+    constructor Unordered : Reading
+
+define compare(x : Real, y : Real) : Order !{} =
+    if x < y then
+        return Lt
     else
-        if a1 == b0 then
-            return Meets
+        if x == y then
+            return Same
         else
-            if a0 == b0 then
-                if a1 < b1 then
-                    return Starts
-                else
-                    if a1 == b1 then
-                        return Equals
-                    else
-                        return StartedBy
-            else
-                if a1 < b1 then
-                    return Overlaps
-                else
-                    if a1 == b1 then
-                        return FinishedBy
-                    else
-                        return Contains
+            return Gt
+
+export define configuration(a : Real * Real, b : Real * Real) : Configuration !{} =
+    case (a, b)
+        ((a0, a1), (b0, b1)) =>
+            let s <- compare(a0, b0)
+            let t <- compare(a0, b1)
+            let u <- compare(a1, b0)
+            let v <- compare(a1, b1)
+            return Configuration(s, t, u, v)
+
+export define classify(c : Configuration) : Reading !{} =
+    case c
+        Configuration(Lt, Lt, Lt, Lt) =>
+            return Related(Before)
+        Configuration(Lt, Lt, Same, Lt) =>
+            return Related(Meets)
+        Configuration(Lt, Lt, Gt, Lt) =>
+            return Related(Overlaps)
+        Configuration(Same, Lt, Gt, Lt) =>
+            return Related(Starts)
+        Configuration(Gt, Lt, Gt, Lt) =>
+            return Related(During)
+        Configuration(Gt, Lt, Gt, Same) =>
+            return Related(Finishes)
+        Configuration(Same, Lt, Gt, Same) =>
+            return Related(Equals)
+        Configuration(Gt, Gt, Gt, Gt) =>
+            return Related(After)
+        Configuration(Gt, Same, Gt, Gt) =>
+            return Related(MetBy)
+        Configuration(Gt, Lt, Gt, Gt) =>
+            return Related(OverlappedBy)
+        Configuration(Same, Lt, Gt, Gt) =>
+            return Related(StartedBy)
+        Configuration(Lt, Lt, Gt, Gt) =>
+            return Related(Contains)
+        Configuration(Lt, Lt, Gt, Same) =>
+            return Related(FinishedBy)
+        _ =>
+            return Unordered
 
 export define relate(a : Real * Real, b : Real * Real) : D.Result[T.Problem, Relation] !{} =
     let first <- valid(a)
@@ -107,15 +146,13 @@ export define relate(a : Real * Real, b : Real * Real) : D.Result[T.Problem, Rel
     if not first || not second then
         return D.Err(T.InvalidInterval)
     else
-        case (a, b)
-            ((a0, a1), (b0, b1)) =>
-                if a0 <= b0 then
-                    let relation <- by_end(a0, a1, b0, b1)
-                    return D.Ok(relation)
-                else
-                    let reverse <- by_end(b0, b1, a0, a1)
-                    let relation <- converse(reverse)
-                    return D.Ok(relation)
+        let order <- configuration(a, b)
+        let reading <- classify(order)
+        case reading
+            Related(relation) =>
+                return D.Ok(relation)
+            Unordered =>
+                return D.Err(T.InvalidInterval)
 ```
 
 ## Intersections and windows
@@ -251,6 +288,49 @@ model AllenConverse of Involution
     S = Relation
     inverse = converse
 
+define flip(o : Order) : Order !{} =
+    case o
+        Lt =>
+            return Gt
+        Same =>
+            return Same
+        Gt =>
+            return Lt
+
+define exchange(c : Configuration) : Configuration !{} =
+    case c
+        Configuration(s, t, u, v) =>
+            let s1 <- flip(s)
+            let t1 <- flip(u)
+            let u1 <- flip(t)
+            let v1 <- flip(v)
+            return Configuration(s1, t1, u1, v1)
+
+define converse_reading(r : Reading) : Reading !{} =
+    case r
+        Related(relation) =>
+            let flipped <- converse(relation)
+            return Related(flipped)
+        Unordered =>
+            return Unordered
+
+theory ConverseClassification
+    sorts Config, Answer
+    operations
+        swap : Config -> Config
+        opposite : Answer -> Answer
+        read : Config -> Answer
+    equations
+        swap_involutive : swap(swap(c)) = c
+        read_exchange : read(swap(c)) = opposite(read(c))
+
+model AllenClassification of ConverseClassification
+    Config = Configuration
+    Answer = Reading
+    swap = exchange
+    opposite = converse_reading
+    read = classify
+
 define converse_result(result : D.Result[T.Problem, Relation]) : D.Result[T.Problem, Relation] !{} =
     case result
         D.Ok(relation) =>
@@ -273,6 +353,86 @@ define exchanged(a0 : Real, a1 : Real, b0 : Real, b1 : Real) : Bool !{} =
 
 property "exchanging two intervals gives the converse relation" [numbers=float64] forall (a0 : Real in [0, 1, 2, 3], a1 : Real in [0, 1, 2, 3], b0 : Real in [0, 1, 2, 3], b1 : Real in [0, 1, 2, 3]) =
     expect exchanged(a0, a1, b0, b1)
+```
+
+## Composition
+
+```qvr
+object Point : FinSet 1
+
+deduction Allen[W = std.semiring.Boolean] : Point -> Point [start=composes]
+    atoms before, meets, overlaps, starts, during, finishes, equals, after, met_by, overlapped_by, started_by, contains, finished_by, interval, holds, composes
+    constructor iv : Int * Int -> Item
+    rule before_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), before) when A1 < B0
+    rule meets_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), meets) when A1 == B0
+    rule overlaps_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), overlaps) when A0 < B0 && B0 < A1 && A1 < B1
+    rule starts_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), starts) when A0 == B0 && A1 < B1
+    rule during_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), during) when B0 < A0 && A1 < B1
+    rule finishes_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), finishes) when B0 < A0 && A1 == B1
+    rule equals_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), equals) when A0 == B0 && A1 == B1
+    rule after_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), after) when B1 < A0
+    rule met_by_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), met_by) when B1 == A0
+    rule overlapped_by_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), overlapped_by) when B0 < A0 && A0 < B1 && B1 < A1
+    rule started_by_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), started_by) when A0 == B0 && B1 < A1
+    rule contains_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), contains) when A0 < B0 && B1 < A1
+    rule finished_by_holds : interval(iv(A0, A1)), interval(iv(B0, B1)) |- holds(iv(A0, A1), iv(B0, B1), finished_by) when A0 < B0 && A1 == B1
+    rule compose : holds(X, Y, R), holds(Y, Z, S), holds(X, Z, T) |- composes(R, S, T)
+
+define atom(r : Relation) : Allen.Item !{} =
+    case r
+        Before =>
+            return Allen.before
+        Meets =>
+            return Allen.meets
+        Overlaps =>
+            return Allen.overlaps
+        Starts =>
+            return Allen.starts
+        During =>
+            return Allen.during
+        Finishes =>
+            return Allen.finishes
+        Equals =>
+            return Allen.equals
+        After =>
+            return Allen.after
+        MetBy =>
+            return Allen.met_by
+        OverlappedBy =>
+            return Allen.overlapped_by
+        StartedBy =>
+            return Allen.started_by
+        Contains =>
+            return Allen.contains
+        FinishedBy =>
+            return Allen.finished_by
+
+# Every interval with endpoints among six points, enough for any three intervals.
+define grid() : Allen.WeightedItems !{} =
+    return Allen.weighted_cons(Allen.interval(Allen.iv(0, 1)), true, Allen.weighted_cons(Allen.interval(Allen.iv(0, 2)), true, Allen.weighted_cons(Allen.interval(Allen.iv(0, 3)), true, Allen.weighted_cons(Allen.interval(Allen.iv(0, 4)), true, Allen.weighted_cons(Allen.interval(Allen.iv(0, 5)), true, Allen.weighted_cons(Allen.interval(Allen.iv(1, 2)), true, Allen.weighted_cons(Allen.interval(Allen.iv(1, 3)), true, Allen.weighted_cons(Allen.interval(Allen.iv(1, 4)), true, Allen.weighted_cons(Allen.interval(Allen.iv(1, 5)), true, Allen.weighted_cons(Allen.interval(Allen.iv(2, 3)), true, Allen.weighted_cons(Allen.interval(Allen.iv(2, 4)), true, Allen.weighted_cons(Allen.interval(Allen.iv(2, 5)), true, Allen.weighted_cons(Allen.interval(Allen.iv(3, 4)), true, Allen.weighted_cons(Allen.interval(Allen.iv(3, 5)), true, Allen.weighted_cons(Allen.interval(Allen.iv(4, 5)), true, Allen.weighted_nil)))))))))))))))
+
+export define composes(first : Relation, second : Relation, result : Relation) : Bool !{} =
+    let facts <- grid()
+    let r <- atom(first)
+    let s <- atom(second)
+    let t <- atom(result)
+    let found <- Allen.Certificate.search(facts, Allen.composes(r, s, t), 100000, 10000000)
+    case found
+        Allen.WitnessResult.Proved(_) =>
+            return true
+        _ =>
+            return false
+```
+
+```qvr
+test "the composition table follows from endpoint order" =
+    expect composes(Before, Before, Before)
+    expect not composes(Before, Before, After)
+    expect composes(Meets, Meets, Before)
+    expect not composes(Meets, Meets, Meets)
+    expect composes(During, Contains, Equals)
+    expect composes(During, Contains, Overlaps)
+    expect not composes(Starts, Starts, During)
 ```
 
 ## References

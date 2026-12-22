@@ -386,6 +386,79 @@ test "admissibility applies a positive tolerance and refuses foreign clocks and 
 
 [`timecourse.alignment`](timecourse/alignment.qvr.md) turns marks into events at recorded times, and [`timecourse.intervals`](timecourse/intervals.qvr.md) relates and restricts intervals.
 
+
+## Laws of payload maps
+
+A stream is a functor in its payload: mapping the identity changes nothing, and mapping two functions in turn is mapping their composite. The property below checks both laws on a stream that holds an event, a sample and a held entry, with integer payloads under listed shifts and factors.
+
+```qvr
+define payloads[s : Support](entries : D.List[Timed[Int](s)]) : D.List[Int] !{} =
+    D.List.map[Timed[Int](s), Int](payload, entries)
+where
+    define payload(entry : Timed[Int](s)) : Int !{} =
+        payload_of[Int, s](entry)
+
+define same_ints(xs : D.List[Int], ys : D.List[Int]) : Bool !{} =
+    let n <- D.length[Int](xs)
+    let m <- D.length[Int](ys)
+    let pairs <- D.zip[Int, Int](xs, ys)
+    let agree <- D.all[Int * Int](equal_pair, pairs)
+    return n == m && agree
+where
+    define equal_pair(pair : Int * Int) : Bool !{} =
+        case pair
+            (a, b) =>
+                return a == b
+
+define same_reals(xs : D.List[Real], ys : D.List[Real]) : Bool !{} =
+    let n <- D.length[Real](xs)
+    let m <- D.length[Real](ys)
+    let pairs <- D.zip[Real, Real](xs, ys)
+    let agree <- D.all[Real * Real](equal_pair, pairs)
+    return n == m && agree
+where
+    define equal_pair(pair : Real * Real) : Bool !{} =
+        case pair
+            (a, b) =>
+                return a == b
+
+define starts(entries : D.List[Timed[Int](Point)]) : D.List[Real] !{} =
+    D.List.map[Timed[Int](Point), Real](start, entries)
+where
+    define start(entry : Timed[Int](Point)) : Real !{} =
+        start_of[Int, Point](entry)
+
+define functor_laws(shift : Int, multiple : Int) : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let recording = C.MetricClock(Recording, run, "recording", 1.0)
+    let events = Stream(recording, Declared(0.0, 1.0), D.Cons(Event(0.25, 3), D.Cons(Event(0.5, -2), D.Nil)))
+    let held = Stream(recording, Declared(0.0, 1.0), D.Cons(Held(0.25, 0.75, 7), D.Nil))
+    let unchanged <- map_payload[Int, Int, Recording, Point](x -> x, events)
+    let first <- map_payload[Int, Int, Recording, Point](x -> x + shift, events)
+    let staged <- map_payload[Int, Int, Recording, Point](x -> multiple * x, first)
+    let direct <- map_payload[Int, Int, Recording, Point](x -> multiple * (x + shift), events)
+    let held_staged <- map_payload[Int, Int, Recording, Interval](x -> multiple * x, held)
+    let held_direct <- map_payload[Int, Int, Recording, Interval](x -> x * multiple, held)
+    case (events, unchanged, staged, direct, held_staged, held_direct)
+        (Stream(_, _, e0), Stream(_, _, e1), Stream(_, _, e2), Stream(_, _, e3), Stream(_, _, h0), Stream(_, _, h1)) =>
+            let p0 <- payloads[Point](e0)
+            let p1 <- payloads[Point](e1)
+            let p2 <- payloads[Point](e2)
+            let p3 <- payloads[Point](e3)
+            let q0 <- payloads[Interval](h0)
+            let q1 <- payloads[Interval](h1)
+            let moved <- starts(e2)
+            let original <- starts(e0)
+            let identity <- same_ints(p0, p1)
+            let composite <- same_ints(p2, p3)
+            let held_composite <- same_ints(q0, q1)
+            let times <- same_reals(moved, original)
+            return identity && composite && held_composite && times
+
+property "mapping payloads preserves identities and composites and leaves the times" [numbers=exact] forall (shift : Int in [-3, 0, 5], multiple : Int in [-1, 0, 2]) =
+    expect functor_laws(shift, multiple)
+```
+
 ## Package references
 
 The modules of this package rely on one article and on three definitions in the Layers specification.

@@ -215,3 +215,33 @@ test "allocation refuses an anchor whose time or share is not finite" [numbers=f
 ```
 
 [`timecourse.layers`](layers.qvr.md) derives anchors with equal shares from a checked token correspondence, and [`timecourse.conversion`](conversion.qvr.md) converts the resulting stream to another clock of the same run.
+
+## Laws
+
+```qvr
+define total_mass(entries : D.List[T.Timed[T.Mark[Real, Evidence]](T.Point)]) : Real !{} =
+    D.fold_left[T.Timed[T.Mark[Real, Evidence]](T.Point), Real](add_mass, 0.0, entries)
+where
+    define add_mass(total : Real, entry : T.Timed[T.Mark[Real, Evidence]](T.Point)) : Real !{} =
+        case entry
+            T.Event(_, mark) =>
+                return total + mark.value
+
+define conserves(value : Real, first : Real, second : Real) : Bool !{} =
+    let clock <- example_clock()
+    let marks : D.List[T.Mark[Real, Evidence]] = D.Cons({occurrence = "a", available = C.Tick[Evidence](2), value = value}, D.Nil)
+    let third = 1.0 - first - second
+    let anchors : D.List[Anchor] = D.Cons({occurrence = "a", time = 1.0, share = first}, D.Cons({occurrence = "a", time = 2.0, share = second}, D.Cons({occurrence = "a", time = 4.0, share = third}, D.Nil)))
+    let aligned <- place[Real, Evidence, Equipment](clock, marks, anchors)
+    case aligned
+        D.Ok(series) =>
+            let values <- amplitudes[Evidence, Equipment](series)
+            let entries <- T.entries_of[T.Mark[Real, Evidence], Equipment, T.Point](values)
+            let mass <- total_mass(entries)
+            return abs(mass - value) <= 1e-9 * abs(value)
+        D.Err(_) =>
+            return false
+
+property "an allocation conserves the mass of its measure" [numbers=float64] forall (value : Real in [-8, 1/3, 5, 1000], first : Real in [0, 1/4, 1/2], second : Real in [0, 1/8, 1/2]) =
+    expect conserves(value, first, second)
+```
