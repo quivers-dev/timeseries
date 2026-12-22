@@ -115,6 +115,8 @@ export define fitted[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), targe
 
 ## Estimators of a clock map
 
+The two fits are interchangeable estimators of one clock map. `ClockFit` is their signature, with `LeastSquares` and `RepeatedMedian` as its instances, and `from_pairs` takes the estimator as a module argument, fits the pairs and turns the fit into a checked map with `fitted`. A problem with the pairs is returned unchanged, and a fitted map is then subject to the drift bound.
+
 ```qvr
 export signature ClockFit
     define fit[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{}
@@ -137,6 +139,8 @@ export define from_pairs[C0 : Type, C1 : Type, n : Nat](module E : ClockFit, sou
 ```
 
 ## Gaussian jitter
+
+`LeastSquares` is the estimator of a model. If each target reading is the source reading mapped by the clock map plus independent Gaussian jitter, $y_i \sim \mathcal{N}(a x_i + b, \sigma^2)$, then the log likelihood of the map is maximized over $a$ and $b$ by the least-squares coefficients, and over $\sigma$ by the root mean square of the residuals about the fitted line, the `residual_sd` of the fit. `jitter` states this model as a program over the pairs, and `jitter_log_likelihood` is its weight at a fit. The last test of the section on laws checks that the least-squares fit attains the maximum, the profile log likelihood $-\tfrac{n}{2}\big(1 + \log 2\pi\hat\sigma^2\big)$, and that moving the scale or the offset lowers it. The repeated median is not the estimator of this model, and a single badly timed pair, which the jitter model gives a small probability, moves it little.
 
 ```qvr
 program jitter[Pair : Nat](source : Real[Fin Pair], target : Real[Fin Pair], scale : Real, offset : Real, spread : Real) : Pair -> Pair
@@ -406,6 +410,8 @@ test "drift bounds apply to fitted slopes and not to the joins between segments"
 ```
 
 ## Laws
+
+Both estimators are equivariant under a line added to the targets: fitting $y_i + s x_i + c$ gives the scale and offset of the fit to $y_i$ plus $s$ and $c$. The first two properties check this for each instance of `ClockFit` through one definition, on five pairs of which one is an outlier, to within $10^{-12}$ relative to the size of the line and the outlier. The test after them checks the maximum of the jitter likelihood described above.
 
 ```qvr
 define moves_with_line(module E : ClockFit, slope : Real, intercept : Real) : Bool !{} =

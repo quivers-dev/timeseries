@@ -193,6 +193,8 @@ test "a preimage that differs from a knot by rounding is merged with it" [number
 
 ## Laws
 
+The property below checks two laws of `compose` for an affine map $f$, a piecewise map $g$ through three knots and the affine map $h$ with the reciprocal scale and the negated offset. The first is that the composite applies its maps in turn, $(g \circ f)(t) = g(f(t))$, at times inside, at and beyond the knots, to within $10^{-12}$ relative to the value. The second is associativity, $h \circ (g \circ f) = (h \circ g) \circ f$, checked with `agree` at the same time to within $10^{-9}$ relative to it.
+
 ```qvr
 define in_turn(scale : Real, offset : Real, first : Real, rise : Real, time : Real) : Bool !{} =
     let run : C.Run = {session = "s", run = "1"}

@@ -263,6 +263,8 @@ The last test evaluates a piecewise map with the knots $0, 1, 3$ and values $0, 
 
 ## Laws
 
+The two properties below check that `invert` gives the inverse of a map. For an affine map, applying the map and then its inverse returns the original time, and inverting twice gives back a map with the original values, both to within $10^{-12}$ relative to the size of the times. For a piecewise map through three knots, the round trip returns the original time at points before the first knot, between the knots and beyond the last one, where the map extends its first and last segments.
+
 ```qvr
 define affine_round_trip(scale : Real, offset : Real, time : Real) : Bool !{} =
     let run : C.Run = {session = "s", run = "1"}

@@ -338,6 +338,8 @@ test "a placement table refuses rows out of order" [numbers=float64] =
 
 ## Laws
 
+`ratio` gives the quotient of two rates as a reduced fraction with a positive denominator. The property below checks that it is reduced, and that quotients multiply along a chain of rates: the quotient of the first rate by the third is the product of the quotients of the first by the second and the second by the third. Since the rates are integer ratios, the property runs over exact numbers and compares the cross-multiplied integers, without a tolerance.
+
 ```qvr
 define ratios_compose(a : Int, b : Int, c : Int, d : Int, e : Int, f : Int) : Bool !{} =
     let first : Rate = {numerator = a, denominator = b}
