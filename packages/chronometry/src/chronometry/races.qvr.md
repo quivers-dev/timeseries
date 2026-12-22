@@ -17,26 +17,56 @@ Since the laws may differ in family, `score` takes them as a list of distributio
 
 ```qvr
 import chronometry as C
-import chronometry.events as E
 import observation as O
 import std.data as D
 import std.math as M
+import std.weights as weights
+import chronometry.laws as L
 
 export family Record : Type
     constructor Finish : Int * Real -> Record
     constructor Deadline : Real -> Record
 
-record Race {position : Int, total : Real}
+record RaceState {position : Int, time : Real, winner : Int}
+
+instance score : Score
+
+# A clock adds its log density if it won and its log survival otherwise.
+define add_clock(race : RaceState, law : Sampleable[Real]) : RaceState !{score} =
+    let upper <- M.inf()
+    if race.position == race.winner then
+        perform score.add(log_prob(law, race.time))
+        return {position = race.position + 1, time = race.time, winner = race.winner}
+    else
+        perform score.add(log_mass(Restrict(base=law, low=race.time, high=upper)))
+        return {position = race.position + 1, time = race.time, winner = race.winner}
+
+define opening(time : Real, winner : Int) : RaceState !{} =
+    return {position = 0, time = time, winner = winner}
 
 # winner is the position of the winning clock, or -1 when the deadline passed.
-define score_clocks(laws : D.List[Sampleable[Real]], time : Real, winner : Int) : Race !{} =
-    let start : Race = {position = 0, total = 0.0}
-    D.fold_left[Sampleable[Real], Race](add_clock, start, laws)
-where
-    define add_clock(race : Race, law : Sampleable[Real]) : Race !{} =
-        let code = select(race.position == winner, 0, 1)
-        let run <- E.recorded_run(law, time, 0.0, code)
-        return {position = race.position + 1, total = race.total + weight_value(run[1])}
+program clocks(laws : D.List[Sampleable[Real]], time : Real, winner : Int) : Unit -> Unit
+    let start <- opening(time, winner)
+    let finished <- D.fold_left[Sampleable[Real], RaceState](add_clock, start, laws)
+    return time
+
+export clocks
+
+define clocks_run(laws : D.List[Sampleable[Real]], time : Real, winner : Int) : Real * LogWeight !{} =
+    handle score with weights.weigh in
+        clocks(laws, time, winner)
+
+# Clocks of one law: code 0 marks the winner and 1 a clock still running at the
+# recorded time.
+export module Race(Law : C.LatencyLaw)
+    program race[Clock : Nat](p : Law.Params, time : Real[Fin Clock], code : Int[Fin Clock]) : Clock -> Clock
+        let law <- Law.law(p)
+        observe time : Clock <- law [cens=code]
+        return time
+    export race
+    export define run[Clock : Nat](p : Law.Params, time : Real[Fin Clock], code : Int[Fin Clock]) : Real[Fin Clock] * LogWeight !{} =
+        handle score with weights.weigh in
+            race[Clock](p, time, code)
 
 export define score(
     laws : D.List[Sampleable[Real]], observation : Record,
@@ -49,16 +79,17 @@ export define score(
                 Deadline(time) =>
                     let valid <- C.positive(time)
                     if valid then
-                        let race <- score_clocks(laws, time, -1)
-                        return D.Ok(race.total)
+                        let run <- clocks_run(laws, time, -1)
+                        return D.Ok(weight_value(run[1]))
                     else
                         return D.Err(O.InvalidObservation)
                 Finish(index, time) =>
                     let valid <- C.positive(time)
                     if valid && index >= 0 then
-                        let race <- score_clocks(laws, time, index)
-                        if index < race.position then
-                            return D.Ok(race.total)
+                        let count <- D.length(laws)
+                        if index < count then
+                            let run <- clocks_run(laws, time, index)
+                            return D.Ok(weight_value(run[1]))
                         else
                             return D.Err(O.InvalidObservation)
                     else
@@ -107,4 +138,42 @@ define refusals_and_mixed_race() : Bool !{} =
 
 test "an empty race and an invalid record are refused, and laws of two families race" [numbers=float64] =
     expect refusals_and_mixed_race()
+```
+
+## A race of identical clocks as a plate
+
+```qvr
+module GammaRace = Race(L.GammaLaw)
+module WeibullRace = Race(L.WeibullLaw)
+
+define record_of(t : Real, winner : Int) : Record !{} =
+    if winner < 0 then
+        return Deadline(t)
+    else
+        return Finish(winner, t)
+
+define plate_agrees(t : Real, winner : Int) : Bool !{} =
+    let codes = [select(winner == 0, 0, 1), select(winner == 1, 0, 1), select(winner == 2, 0, 1)]
+    let times = [t, t, t]
+    let gamma_p : L.GammaLaw.Params = {shape = 2.0, rate = 3.0}
+    let weibull_p : L.WeibullLaw.Params = {shape = 1.5, scale = 0.8}
+    let gamma <- GammaRace.run[3](gamma_p, times, codes)
+    let weibull <- WeibullRace.run[3](weibull_p, times, codes)
+    let gamma_law <- L.GammaLaw.law(gamma_p)
+    let weibull_law <- L.WeibullLaw.law(weibull_p)
+    let gammas : D.List[Sampleable[Real]] = D.Cons(gamma_law, D.Cons(gamma_law, D.Cons(gamma_law, D.Nil)))
+    let weibulls : D.List[Sampleable[Real]] = D.Cons(weibull_law, D.Cons(weibull_law, D.Cons(weibull_law, D.Nil)))
+    let record <- record_of(t, winner)
+    let listed_gamma <- score(gammas, record)
+    let listed_weibull <- score(weibulls, record)
+    case (listed_gamma, listed_weibull)
+        (D.Ok(a), D.Ok(b)) =>
+            let plated_a = weight_value(gamma[1])
+            let plated_b = weight_value(weibull[1])
+            return abs(plated_a - a) <= 1e-12 * (1.0 + abs(a)) && abs(plated_b - b) <= 1e-12 * (1.0 + abs(b))
+        _ =>
+            return false
+
+property "a race of identical clocks is the plate of its censored clocks" [numbers=float64] forall (t : Real in [1/4, 7/10, 2], winner : Int in [-1, 0, 1, 2]) =
+    expect plate_agrees(t, winner)
 ```
