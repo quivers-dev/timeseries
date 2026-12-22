@@ -1,7 +1,7 @@
 [package]
 name = "clocks"
 version = "0.1.0"
-quivers = ">=0.95"
+quivers = ">=0.96"
 modules = ["clocks", "clocks.maps", "clocks.composition", "clocks.sync", "clocks.grids"]
 description = "Typed metric and ordinal clocks, each tied to one run, so that readings from different time bases cannot be mixed."
 source = "src"

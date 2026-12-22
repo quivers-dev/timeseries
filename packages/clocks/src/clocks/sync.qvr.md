@@ -76,7 +76,7 @@ The repeated median of [Siegel (1982)](https://doi.org/10.1093/biomet/69.1.242) 
 
 $$a = \operatorname*{med}_i\ \operatorname*{med}_{j\,:\,x_j \neq x_i} \frac{y_j - y_i}{x_j - x_i}, \qquad b = \operatorname*{med}_i\,(y_i - a x_i).$$
 
-Pairs with equal source readings have no slope and are left out of the inner median, which the builtin `pairwise_slope_medians` computes for every $i$, averaging the two central slopes of a row with an even number of them ([Quivers 0.95.0, *Axes, order statistics, and compaction*, “Order statistics”](https://github.com/quivers-dev/quivers/blob/5779580e843978c196310c2edd26d91f0152b86e/docs/reference/qvr/axes-and-order-statistics.md#order-statistics)). The outer medians sort their $n$ values and average the two central ones, which coincide when $n$ is odd. As the comment in the block records, this module sorts and averages by hand because the builtin `median` has no exact rational evaluation.
+Pairs with equal source readings have no slope and are left out of the inner median, which the builtin `pairwise_slope_medians` computes for every $i$, averaging the two central slopes of a row with an even number of them ([Quivers 0.96.0, *Axes, order statistics, and compaction*, “Order statistics”](https://github.com/quivers-dev/quivers/blob/5779580e843978c196310c2edd26d91f0152b86e/docs/reference/qvr/axes-and-order-statistics.md#order-statistics)). The outer medians sort their $n$ values and average the two central ones, which coincide when $n$ is odd. As the comment in the block records, this module sorts and averages by hand because the builtin `median` has no exact rational evaluation.
 
 `repeated_median` refuses its input in the same order as `least_squares`.
 
