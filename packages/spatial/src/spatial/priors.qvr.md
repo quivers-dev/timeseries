@@ -34,8 +34,8 @@ In the code below, $\tau$ is `scale` and $\rho$ is `correlation`. `icar_precisio
 ```qvr
 import std.data as D
 import std.math as Math
-import observation as O
 import spatial.support as S
+import std.weights as weights
 
 export define graph_laplacian[n : Nat, m : Nat](edges : S.Edges[m]) : D.Result[S.Problem, Real[Fin n, Fin n]] !{} =
     let valid <- S.valid_edges[n, m](edges)
@@ -279,8 +279,8 @@ program field_law[Location : Nat](field : Real[Fin Location], precision : Real[F
 
 export field_law
 
-define field_run[Location : Nat](field : Real[Fin Location], precision : Real[Fin Location, Fin Location]) : Real[Fin Location] * Real !{} =
-    handle score with O.weigh[Real[Fin Location]](0.0) in
+define field_run[Location : Nat](field : Real[Fin Location], precision : Real[Fin Location, Fin Location]) : Real[Fin Location] * LogWeight !{} =
+    handle score with weights.weigh in
         field_law[Location](field, precision)
 
 export define field_log_density[Location : Nat, Edge : Nat](module P : FieldPrior, edges : S.Edges[Edge], p : P.Params[Location], field : Real[Fin Location]) : D.Result[S.Problem, Real] !{} =
@@ -288,7 +288,7 @@ export define field_log_density[Location : Nat, Edge : Nat](module P : FieldPrio
     case built
         D.Ok(precision) =>
             let run <- field_run[Location](field, precision)
-            return D.Ok(run[1])
+            return D.Ok(weight_value(run[1]))
         D.Err(problem) =>
             return D.Err(problem)
 ```

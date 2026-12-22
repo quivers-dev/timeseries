@@ -6,6 +6,3 @@ modules = ["spatial", "spatial.support", "spatial.priors"]
 description = "Supports of voxels, surface vertices, or parcels with weighted neighbors, and Gaussian Markov priors under which neighbors have similar values."
 source = "src"
 examples = ["graph_edges"]
-
-[dependencies]
-observation = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/observation" }
