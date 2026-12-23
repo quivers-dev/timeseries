@@ -8,5 +8,6 @@ source = "src"
 examples = ["classic_vascular", "spm_response"]
 
 [dependencies]
+clocks = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/clocks" }
 convolution = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/convolution" }
 observation = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/observation" }
