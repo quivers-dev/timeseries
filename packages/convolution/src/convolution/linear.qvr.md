@@ -1,11 +1,11 @@
 ---
 title: "Linear-system responses"
-description: "Impulse responses and their integrals for linear dynamics over numbered or named state components, without inverting the dynamics matrix."
+description: "Impulse responses and their integrals for linear dynamics over named state components, without inverting the dynamics matrix."
 ---
 
-A model of the process that produces a response implies a response kernel. When that model is a linear dynamical system, the kernel is the system's impulse response, and this module returns it together with its integral as a [lag basis](../convolution.qvr.md) with one component. It does so for a state whose components are numbered and for one whose components have names.
+A model of the process that produces a response implies a response kernel. When that model is a linear dynamical system, the kernel is the system's impulse response, and this module returns it together with its integral. It does so for a state over any finite set of named components, and it states the response as a kernel family, from which the [root module](../convolution.qvr.md) builds a lag basis with one component.
 
-## Numbered states
+## The impulse response and its integral
 
 Let a state $x \in \mathbb{R}^d$ evolve as $\dot x = A x + b\,u(t)$ for a scalar input $u$, and let the signal be $c^{\mathsf T} x$. The response of the signal to a unit impulse in $u$ at lag zero is
 
@@ -15,16 +15,13 @@ and $h(\ell) = 0$ for $\ell < 0$. Its integral from zero is $c^{\mathsf T} A^{-1
 
 $$\exp\!\left(\ell \begin{pmatrix} A & b\\ 0 & 0 \end{pmatrix}\right) = \begin{pmatrix} e^{A\ell} & \int_0^\ell e^{Au} b\,\mathrm{d}u\\ 0 & 1 \end{pmatrix}.$$
 
-`linear_system_value` evaluates $h$ at one lag. `linear_system` returns a basis whose `values` is $h$, whose `integrals` is $c^{\mathsf T}$ applied to the upper right block of this exponential, and whose bounds are $0$ and $+\infty$. It returns `InvalidParameters` when $d = 0$ or when any entry of $A$, $b$ or $c$ is infinite or undefined. It does not test whether $A$ is stable, so the kernel of an unstable system grows without bound in the lag.
-
-The following block defines both functions, with the helpers that assemble the augmented matrix row by row. [`convolution.transfer`](transfer.qvr.md) gives the response of the same system at each frequency.
-
+The integral of the response is thus $c^{\mathsf T}$ applied to the upper right block of this exponential. [`convolution.transfer`](transfer.qvr.md) gives the response of the same system at each frequency.
 
 ## Named states
 
-Models of physiology tend to have states with names, such as blood flow and volume, and a program is easier to check when its arrays are indexed by those names. `LinearResponse` computes the same response over any such set of components, which a model supplies as a module that satisfies `StateAxis`, as [`fmri.response`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/src/fmri/response.qvr.md) does.
+Models of physiology tend to have states with names, such as blood flow and volume, and a program is easier to check when its arrays are indexed by those names. `LinearResponse` computes the response over any finite set of components, which a model supplies as a module that satisfies `StateAxis`, as [`fmri.response`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/src/fmri/response.qvr.md) does.
 
-For dynamics $\dot x = A x + b\,u(t)$ and readout $c$, `impulse` returns $h(\ell)$, and `antiderivative` returns $H(\ell) = \int_0^\ell h(u)\,\mathrm{d}u$ from the exponential of $A$ extended by one coordinate for the input, as in the numbered case. Both return zero at negative lags, and `antiderivative` also returns zero at lag zero. The type checker establishes that the dynamics, drive and readout are indexed by the same components; neither function checks that their entries are finite.
+For dynamics $\dot x = A x + b\,u(t)$ and readout $c$, `impulse` returns $h(\ell)$, and `antiderivative` returns $H(\ell) = \int_0^\ell h(u)\,\mathrm{d}u$ from the exponential of $A$ extended by one coordinate for the input, as in the display above. Both return zero at negative lags, and `antiderivative` also returns zero at lag zero. The type checker establishes that the dynamics, drive, and readout are indexed by the same components. Neither function checks that their entries are finite.
 
 ```qvr
 import convolution as Cv
@@ -73,7 +70,7 @@ export module LinearResponse(Axis : StateAxis)
             return 0.0
 ```
 
-`LinearKernel(Axis)` is the impulse response of a linear system over the components of `Axis` as an instance of the [kernel family](../convolution.qvr.md#the-kernel-family) of the root module. Its parameters are the dynamics, the drive and the readout, its value and integral are `impulse` and `antiderivative`, and its bounds are $0$ and $+\infty$. `valid` holds when every entry of the three arrays is finite. `Cv.single(LinearKernel(Axis), p)` is thus the basis with one component that the system implies.
+`LinearKernel(Axis)` is the impulse response of a linear system over the components of `Axis` as an instance of the [kernel family](../convolution.qvr.md#the-kernel-family) of the root module. Its parameters are the dynamics, the drive and the readout, its value and integral are `impulse` and `antiderivative`, and its bounds are $0$ and $+\infty$. `valid` holds when every entry of the three arrays is finite. `Cv.single(LinearKernel(Axis), p)` is thus the basis with one component that the system implies, and it is `InvalidParameters` when an entry of $A$, $b$, or $c$ is infinite or undefined. `valid` does not test whether $A$ is stable, so the kernel of an unstable system grows without bound in the lag.
 
 ```qvr
 export module LinearKernel(Axis : StateAxis) : Cv.KernelFamily
@@ -94,9 +91,13 @@ export module LinearKernel(Axis : StateAxis) : Cv.KernelFamily
 
 ## Tests
 
-The tests compare each response with a closed form at one lag, so they support the implementation at those systems and lags only. The numbered system with $A = -1$ and $b = c = 1$ has $h(1) = e^{-1}$ and $H(1) = 1 - e^{-1}$, which the test requires to within $10^{-12}$.
+The tests compare each response with a closed form at one lag, so they support the implementation at those systems and lags only. A system with one component that decays at rate 2, with $b = c = 1$, has $h(1) = e^{-2}$ and $H(1) = (1 - e^{-2})/2$. A system with two components has the same response when both decay at that rate and $c^{\mathsf T} b = 1$. The first test requires these two values of the two-component system with $b = (1, 2)$ and $c = (0.5, 0.25)$, and the agreement of its integral with that of the one-component system, each to within $10^{-12}$.
 
-A system with one named component that decays at rate 2, with $b = c = 1$, has $h(1) = e^{-2}$ and $H(1) = (1 - e^{-2})/2$. A system with two named components has the same response when both decay at that rate and $c^{\mathsf T} b = 1$, and the test checks this agreement to within $10^{-12}$ for $b = (1, 2)$ and $c = (0.5, 0.25)$. Both of those matrices are invertible. The last test thus takes the singular matrix $A = \begin{pmatrix} 0 & 0 \\ 1 & -1 \end{pmatrix}$ with $b = (1, 0)$, in which the first state integrates the input. Reading out the first state gives $h(2) = 1$ and $H(2) = 2$, and reading out the second gives $h(1) = 1 - e^{-1}$ and $H(1) = e^{-1}$. The test checks these values to within $10^{-12}$ in the numbered and the named form. A property runs the root module's `kernel_laws` at one- and two-state systems, one of them singular.
+The second test builds a basis with `Cv.single` from the one-component system with $A = -1$ and $b = c = 1$, which has $h(1) = e^{-1}$ and $H(1) = 1 - e^{-1}$. It requires both values to within $10^{-12}$ and a lower bound of zero.
+
+The matrices of these two tests are invertible. The third test thus takes the singular matrix $A = \begin{pmatrix} 0 & 0 \\ 1 & -1 \end{pmatrix}$ with $b = (1, 0)$, in which the first state integrates the input. Reading out the first state gives $h(2) = 1$ and $H(2) = 2$, and reading out the second gives $h(1) = 1 - e^{-1}$ and $H(1) = e^{-1}$. The test checks these values to within $10^{-12}$, once through `Cv.single` and once through `impulse` and `antiderivative` directly, and it requires `InvalidParameters` for dynamics with an undefined entry.
+
+The property runs the root module's `kernel_laws` at a one-state system, a coupled two-state system, and a singular two-state system, at six lags and three rates (18 assignments).
 
 ```qvr
 module Named : StateAxis
