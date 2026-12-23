@@ -21,7 +21,9 @@ All of the rows of a window must exist. A row that was not observed remains miss
 
 `epochs` first refuses, with `OutsideSeries`, a negative lead, a window of zero lags, and a tolerance that is negative or not finite. It then checks all of the events at once. If any fails, it reports the problem of the first failing event in the order given, which is `TimeProblem(C.OffGrid)` when the rounding error is not finite or exceeds the tolerance and `OutsideSeries` when the window leaves the series. For an event that fails in both ways, the rounding error takes precedence. `epochs` does not validate the series itself.
 
-The times of an epoch are relative to its event, and so they are readings of a different clock. The grid of the epochs has the domain `Locked[C0]`, with origin $-p\Delta$ and the rate of the series, and the type checker thus keeps a latency from being used as a recording time. `lock` gives the [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event, as an affine map with unit scale from the recording clock to a locked clock of the same run, name and unit. It does not check that the event time is finite. The last test locks a clock in milliseconds at 2, maps 5 to 3 and 1.5 to $-0.5$, maps 0 back to 2 through the inverse, and checks that the locked clock has the run and unit of the recording clock.
+The times of an epoch are relative to its event, and so they are readings of a different clock. The grid of the epochs has the domain `Locked[C0]`, with origin $-p\Delta$ and the rate of the series, and the type checker thus keeps a latency from being used as a recording time.
+
+`lock` gives the [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event, as an affine map with unit scale from the recording clock to a locked clock of the same run, name and unit. It does not check that the event time is finite.
 
 ```qvr
 import clocks as C
@@ -124,7 +126,13 @@ The first test below uses a series of five rows and two channels at unit rate, w
 
 The second test takes one epoch of four lags with the values 1, 3, 5 and 7 and subtracts the mean of its first two lags, which is 2, to give $-1$, 1, 3 and 5.
 
-Every call in those two tests has a lead of zero and an event that lies exactly on a row, and every value in the second is observed. Two further tests remove these restrictions. The third takes a lead of one and three lags at the events 3 and 2. It checks the values that the index $r - p + j$ selects, the grid origin of $-1$, and the mask at lag 0, which is observed for the first event and missing for the second because row 1 belongs to the previous segment. It also checks the order of the refusals: an event off the grid gives `OffGrid` even when it also lies outside the series, and of two failing events the first is reported. The fourth test masks lag 0 on one channel and both baseline lags on the other. The baseline of the first channel is then the mean of its one observed lag, and the second channel is missing throughout.
+Every call in those two tests has a lead of zero and an event that lies exactly on a row, and every value in the second is observed. The third test takes a lead of one and three lags at the events 3 and 2. It checks the values 4, 6 and 8 that the index $r - p + j$ selects for the first event, the grid origin of $-1$, and the mask at lag 0, which is observed for the first event and missing for the second because row 1 belongs to the previous segment.
+
+The third test also checks the order of the refusals with a tolerance of 0.1. An event at 1.3 gives `TimeProblem(C.OffGrid)`, as does an event at 4.3, which is off the grid and whose window also leaves the series. The events 4 and 1.3, in that order, give `OutsideSeries`, the problem of the first failing event.
+
+The fourth test masks lag 0 on one channel and both baseline lags on the other, in an epoch with the values 1, 3, 5 and 7 on each channel. The baseline of the first channel is then its one observed lag, 3, so that the corrected values at lags 1 to 3 are 0, 2 and 4, and the second channel is missing throughout. A baseline of zero lags and one of five lags are each refused with `OutsideSeries`.
+
+The fifth test locks a clock in milliseconds at 2. The map sends 5 to 3 and 1.5 to $-0.5$, its inverse sends 0 back to 2, and the locked clock has the run and the unit of the recording clock.
 
 ```qvr
 family Acquisition : Type
