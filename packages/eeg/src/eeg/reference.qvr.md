@@ -80,9 +80,9 @@ export define average_basis[Channel : Nat, Rank : Nat](
 
 ## Example
 
-For potentials $(1, 2, 4)$, whose mean is $7/3$, the average reference gives $(-4/3, -1/3, 5/3)$, and referencing to the first electrode gives $(0, 1, 3)$. The bipolar channel of the second electrode minus the first is $1$.
+For potentials $(1, 2, 4)$, whose mean is $7/3$, the average reference gives $(-4/3, -1/3, 5/3)$, referencing to the first electrode gives $(0, 1, 3)$, and referencing to the third gives $(-3, -2, 0)$. The bipolar channel of the second electrode minus the first is $1$.
 
-The test checks the first and third of the average-referenced values, the third of the common-referenced values, and the bipolar value. It also checks that the first column of the Helmert basis for three electrodes sums to zero. The second test checks, for four electrodes and to within $10^{-12}$, that the columns are orthonormal, $U^{\mathsf T} U = I$, and that $U U^{\mathsf T}$ is the average reference. The third checks six calls that the three functions refuse.
+The test checks the first and third of the average-referenced values, the third of the values referenced to the first electrode, all three referenced to the third, and the bipolar value. It also checks that the first column of the Helmert basis for three electrodes sums to zero. The second test checks, for four electrodes and to within $10^{-12}$, that the columns are orthonormal, $U^{\mathsf T} U = I$, and that $U U^{\mathsf T}$ is the average reference. The third checks six calls that the three functions refuse.
 
 ```qvr
 define unwrap[Row : Nat, Column : Nat](result : D.Result[P.Problem, Real[Fin Row, Fin Column]]) : Real[Fin Row, Fin Column] !{} =
@@ -104,16 +104,19 @@ define reference_example() : Bool !{} =
     let values = [[1.0, 2.0, 4.0]]
     let reference <- average[3]([0, 1, 2])
     let fixed_result <- common[3]([0, 1, 2], 0)
+    let last_result <- common[3]([0, 1, 2], 2)
     let difference_result <- bipolar[3, 1]([0, 1, 2], [1], [0])
     let basis_result <- average_basis[3, 2]([0, 1, 2], [0, 1])
     let fixed <- unwrap[3, 3](fixed_result)
+    let last <- unwrap[3, 3](last_result)
     let difference <- unwrap[3, 1](difference_result)
     let basis <- unwrap[3, 2](basis_result)
     let averaged = matmul(values, reference)
     let relative = matmul(values, fixed)
+    let to_last = matmul(values, last)
     let contrasts = matmul(values, difference)
     let first_total = basis[0, 0] + basis[1, 0] + basis[2, 0]
-    return abs(averaged[0, 0] + 4.0 / 3.0) < 1e-12 && abs(averaged[0, 2] - 5.0 / 3.0) < 1e-12 && relative[0, 2] == 3.0 && contrasts[0, 0] == 1.0 && abs(first_total) < 1e-12
+    return abs(averaged[0, 0] + 4.0 / 3.0) < 1e-12 && abs(averaged[0, 2] - 5.0 / 3.0) < 1e-12 && relative[0, 2] == 3.0 && to_last[0, 0] == -3.0 && to_last[0, 1] == -2.0 && to_last[0, 2] == 0.0 && contrasts[0, 0] == 1.0 && abs(first_total) < 1e-12
 
 test "reference maps preserve their specified differences" [numbers=float64] =
     expect reference_example()
@@ -149,7 +152,7 @@ test "a label that names no electrode, a repeated label, or too many contrasts i
     expect refused_labels()
 ```
 
-Since the columns of each map sum to zero, adding a constant $c$ to every electrode leaves the channels unchanged: $(v + c\mathbf{1})R = vR$. The property below checks this in floating point for the three maps on generated potentials and shifts, with the reference electrode and the bipolar pair each drawn from the three labels. The bipolar pair may thus coincide, in which case the channel is zero for both inputs.
+Since the columns of each map sum to zero, adding a constant $c$ to every electrode leaves the channels unchanged: $(v + c\mathbf{1})R = vR$. The property below checks this in floating point for the three maps on generated potentials and shifts, with the reference electrode and the bipolar pair each drawn from the three labels. It also checks that the common reference at the drawn electrode subtracts that electrode's potential from every channel, with the electrodes listed in another order than the channels. The bipolar pair may thus coincide, in which case the channel is zero for both inputs.
 
 The absolute difference between the shifted and the unshifted channels must be at most $10^{-12}$ times $1 + \sum_j \lvert v_j \rvert + \lvert c \rvert$. Rounding error in these products is several orders of magnitude below that bound at double precision, whereas a column whose sum differed from zero by $\delta$ would change the channel by $\delta c$. The 60 generated cases support the claim for three electrodes and for the generator's range of potentials.
 
@@ -217,10 +220,13 @@ define every_reference(potentials : Real[Fin 3], shift : Real, reference : Int, 
     let placed <- rereference[1, 3, 3](Average, {channels = [0, 1, 2]}, [2, 0, 1], [potentials])
     let direct <- average[3]([0, 1, 2])
     let ordered = [[potentials[1], potentials[2], potentials[0]]]
-    case placed
-        D.Ok(channels) =>
-            return averaged && fixed && pairs && sum(sum(abs(channels - matmul(ordered, direct)))) <= 1e-12 * (1.0 + sum(abs(potentials)))
-        D.Err(_) =>
+    let anchored <- rereference[1, 3, 3](Common, {channels = [0, 1, 2], reference = reference}, [2, 0, 1], [potentials])
+    let level = ordered[0, reference]
+    let expected = [[ordered[0, 0] - level, ordered[0, 1] - level, ordered[0, 2] - level]]
+    case (placed, anchored)
+        (D.Ok(channels), D.Ok(relative)) =>
+            return averaged && fixed && pairs && sum(sum(abs(channels - matmul(ordered, direct)))) <= 1e-12 * (1.0 + sum(abs(potentials))) && sum(sum(abs(relative - expected))) <= 1e-12 * (1.0 + sum(abs(potentials)))
+        _ =>
             return false
 
 property "every reference of the family removes a potential common to all electrodes" [numbers=float64, cases=60, seed=13] forall (potentials : Real[Fin 3], shift : Real, reference : Int in [0, 1, 2], positive : Int in [0, 1, 2], negative : Int in [0, 1, 2]) =
