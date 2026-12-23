@@ -3,7 +3,7 @@ title: "Electrode references"
 description: "Average, common, and bipolar reference matrices for EEG channels, with an orthonormal Helmert basis for average-referenced data."
 ---
 
-Only differences of electric potential can be recorded, so every channel is defined relative to a reference, and a change of reference is a linear map. If $v$ is a row of electrode potentials, the channels are $vR$ for a matrix $R$ with a row for each electrode and a column for each channel. Each column of $R$ sums to zero, so that a potential common to all electrodes has no effect on any channel.
+Only differences of electric potential can be recorded, and so every channel is defined relative to a reference, and a change of reference is a linear map. If $v$ is a row of electrode potentials, the channels are $vR$ for a matrix $R$ with a row for each electrode and a column for each channel. Each column of $R$ sums to zero, so that a potential common to all electrodes has no effect on any channel.
 
 ## Reference maps
 
@@ -13,7 +13,9 @@ For $C$ electrodes, the module constructs three such maps. Write $\mathbf{1}$ fo
 - `common` returns a common reference, which subtracts one electrode $r$ from each one: $R = I - e_r \mathbf{1}^{\mathsf T}$. The channel for the reference electrode itself is zero.
 - `bipolar` returns a bipolar montage, in which each channel has a positive and a negative electrode and the column for the channel is $e_{+} - e_{-}$.
 
-Electrodes are identified by integer labels, and the order of the labels is the order of the columns in the data. `average` uses only the number of labels. `common` and `bipolar` compare labels for equality, and both return `InvalidParameters`, the error of [`electrophysiology.preprocess`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/preprocess.qvr.md), when the electrode labels repeat. `common` also refuses a reference label that names no electrode, and `bipolar` a positive or negative label that names none. A bipolar channel whose two labels coincide is a zero column.
+Electrodes are identified by integer labels, and the order of the labels is the order of the columns in the data. `average` uses only the number of labels and has no failure case.
+
+`common` and `bipolar` compare labels for equality, and both return `InvalidParameters`, the error of [`electrophysiology.preprocess`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/preprocess.qvr.md), when the electrode labels repeat. `common` also refuses a reference label that is the label of no electrode, and `bipolar` a positive or negative label that is the label of none. A bipolar channel whose two labels coincide is a zero column.
 
 ## Directions retained by the average reference
 
@@ -23,7 +25,7 @@ $$U_{jk} = \frac{1}{\sqrt{k(k+1)}} \times \begin{cases} 1 & j \leq k\\ -k & j = 
 
 Each column sums to zero and has unit length, and distinct columns are orthogonal, so that $U^{\mathsf T}U = I$ and $UU^{\mathsf T}$ is the average reference when all $C - 1$ columns are present.
 
-The argument `contrasts` is an array whose length `Rank` gives the number of columns, and its values are not read. The formula describes a column of the basis only for $k \leq C - 1$. The types do not relate `Rank` to `Channel`, and a column with $k \geq C$ would have no negative entry and would not sum to zero, so `average_basis` returns `InvalidParameters` unless `Rank` is less than `Channel`.
+The argument `contrasts` is an array whose length `Rank` gives the number of columns, and its values are not read. The formula describes a column of the basis only for $k \leq C - 1$. The types do not relate `Rank` to `Channel`, and a column with $k \geq C$ would have no negative entry and would not sum to zero. `average_basis` thus returns `InvalidParameters` unless `Rank` is less than `Channel`.
 
 ```qvr
 import std.data as D
@@ -82,7 +84,9 @@ export define average_basis[Channel : Nat, Rank : Nat](
 
 For potentials $(1, 2, 4)$, whose mean is $7/3$, the average reference gives $(-4/3, -1/3, 5/3)$, referencing to the first electrode gives $(0, 1, 3)$, and referencing to the third gives $(-3, -2, 0)$. The bipolar channel of the second electrode minus the first is $1$.
 
-The test checks the first and third of the average-referenced values, the third of the values referenced to the first electrode, all three referenced to the third, and the bipolar value. It also checks that the first column of the Helmert basis for three electrodes sums to zero. The second test checks, for four electrodes and to within $10^{-12}$, that the columns are orthonormal, $U^{\mathsf T} U = I$, and that $U U^{\mathsf T}$ is the average reference. The third checks six calls that the three functions refuse.
+The first test checks the first and third of the average-referenced values, the third of the values referenced to the first electrode, all three referenced to the third, and the bipolar value. It also checks that the first column of the Helmert basis for three electrodes sums to zero.
+
+The second test checks, for four electrodes and to within $10^{-12}$, that the columns are orthonormal, $U^{\mathsf T} U = I$, and that $U U^{\mathsf T}$ is the average reference. The third test checks six refused calls. `common` refuses a reference label that no electrode has and a repeated electrode label, `bipolar` refuses an unknown negative label, an unknown positive label and a repeated electrode label, and `average_basis` refuses three columns for three electrodes.
 
 ```qvr
 define unwrap[Row : Nat, Column : Nat](result : D.Result[P.Problem, Real[Fin Row, Fin Column]]) : Real[Fin Row, Fin Column] !{} =
@@ -152,13 +156,19 @@ test "a label that names no electrode, a repeated label, or too many contrasts i
     expect refused_labels()
 ```
 
-Since the columns of each map sum to zero, adding a constant $c$ to every electrode leaves the channels unchanged: $(v + c\mathbf{1})R = vR$. The property below checks this in floating point for the three maps on generated potentials and shifts, with the reference electrode and the bipolar pair each drawn from the three labels. It also checks that the common reference at the drawn electrode subtracts that electrode's potential from every channel, with the electrodes listed in another order than the channels. The bipolar pair may thus coincide, in which case the channel is zero for both inputs.
+## The family of references
+
+The three maps are instances of one family. Each takes the electrode labels and the parameters of its own scheme to a matrix from electrodes to channels whose columns sum to zero. The signature `Reference` states the family in one operation, `matrix`, with parameters indexed by the number of channels, since a bipolar montage gives one pair of labels per channel.
+
+`Average`, `Common` and `Bipolar` are the instances. The average and common references keep one channel per electrode, and so their modules read the channel labels from their parameters, build the square map over those labels, and place its rows in the order of the electrode labels. They return `InvalidParameters` unless each channel label is the label of exactly one electrode and the two lists have the same length. `Bipolar` calls `bipolar` with the pairs in its parameters.
+
+`rereference` takes an instance, its parameters, the electrode labels and a matrix of potentials with a row for each time, and it returns the potentials multiplied by the reference matrix, or the problem that `matrix` reports. It and the property after it are written once against the signature.
+
+Since the columns of each map sum to zero, adding a constant $c$ to every electrode leaves the channels unchanged: $(v + c\mathbf{1})R = vR$. The property below checks this in floating point for the three instances on generated potentials and shifts, with the reference electrode and the first bipolar pair each drawn from the three labels. The bipolar pair may thus coincide, in which case the channel is zero for both inputs.
 
 The absolute difference between the shifted and the unshifted channels must be at most $10^{-12}$ times $1 + \sum_j \lvert v_j \rvert + \lvert c \rvert$. Rounding error in these products is several orders of magnitude below that bound at double precision, whereas a column whose sum differed from zero by $\delta$ would change the channel by $\delta c$. The 60 generated cases support the claim for three electrodes and for the generator's range of potentials.
 
-## The family of references
-
-The three maps are instances of one family: each takes the electrode labels and the scheme's own parameters to a matrix from electrodes to channels whose columns sum to zero. The signature `Reference` states the family, with parameters indexed by the number of channels, since a bipolar montage names one pair per channel. The average and common references keep one channel per electrode, so their modules read the channel labels from their parameters and return `InvalidParameters` when those labels are not the electrodes. `rereference` and the property after it are written once against the signature.
+The property also checks two values directly, with the electrodes listed in another order than the channels. `Average` must give the channels that `average` gives for the potentials taken in channel order, and `Common` at the drawn electrode must subtract the potential of that electrode from every channel. Both comparisons allow $10^{-12}$ times $1 + \sum_j \lvert v_j \rvert$.
 
 ```qvr
 export signature Reference
