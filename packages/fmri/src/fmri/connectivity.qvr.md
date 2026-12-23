@@ -84,7 +84,9 @@ export define regional_spectrum[State : Nat, Drive : Nat, Region : Nat](
 
 An effect of $1/2$ from the first region to the second, with independent unit-variance innovations, gives variances $1$ and $1 + 1/4$ and covariance $1/2$. Trial estimates in opposite orders have correlation $-1$, the columns $(1, 2, 3)$ and $(0, 0, 3)$, of unequal norms, have correlation $\sqrt{3}/2$, and a constant column has no correlation, so the result is `None`. The first test checks these values.
 
-In the spectral example, $\dot{x} = -x + u$ has $|H(1)|^2 = 1/2$, so a gain of 2 gives power $4 \times 1/2 = 2$, and noise raises it to $2.25$. The gain in the second test is real and there is one region, and so it checks the amplitude of the gain alone; the test also requires the unstable dynamics $\dot x = x + u$ to be refused with `Unstable`. The third test gives two regions the same input through $\dot{x} = -x + u$ at $\omega = 1$, with gains of $2$ and $i$. The spectrum then has the diagonal $(2, 1/2)$ and the entry $-i$ between the regions, a phase of $-\pi/2$, and it is Hermitian. All three tests compare to within $10^{-12}$.
+In the spectral example, $\dot{x} = -x + u$ has $|H(1)|^2 = 1/2$, so a gain of 2 gives power $4 \times 1/2 = 2$, and noise raises it to $2.25$. The gain in the second test is real and there is one region, and so the test checks the amplitude of the gain alone. It also requires the unstable dynamics $\dot x = x + u$ to be refused with `Unstable`.
+
+The third test gives two regions the same input through $\dot{x} = -x + u$ at $\omega = 1$, with gains of $2$ and $i$. The spectrum then has the diagonal $(2, 1/2)$ and the entry $-i$ between the regions, a phase of $-\pi/2$, and it is Hermitian. All three tests compare to within $10^{-12}$.
 
 ```qvr
 define connectivity_example() : Bool !{} =
@@ -137,7 +139,9 @@ test "a quarter-cycle difference in vascular gain appears as a phase of minus pi
 
 ## Structural equations as a program
 
-`structural_law` observes the regional activity $y$ under $\mathcal{N}\big(0, (I - B)^{-1}\Psi(I - B)^{-\mathsf T}\big)$, the law that `sem_covariance` describes. Because $y = (I - B)^{-1}\epsilon$, the density of $y$ is also the density of the innovations $\epsilon = (I - B)y$ under $\mathcal{N}(0, \Psi)$ times $|\det(I - B)|$. The property below checks that the weight of the program equals this structural density for drawn $y$, $B$ and $\Psi$, with $B$ scaled so that $I - B$ is invertible and $\Psi = AA^{\mathsf T} + I$.
+The program `structural_law` observes the regional activity $y$ of one scan under $\mathcal{N}\big(0, (I - B)^{-1}\Psi(I - B)^{-\mathsf T}\big)$, the law that `sem_covariance` describes, and `sem_log_density` returns its log weight. Neither checks its arguments, so the preconditions of `sem_covariance` apply to both.
+
+Because $y = (I - B)^{-1}\epsilon$, the density of $y$ is also the density of the innovations $\epsilon = (I - B)y$ under $\mathcal{N}(0, \Psi)$ times $|\det(I - B)|$. The property below checks, on 30 cases of three regions, that `sem_log_density` equals this structural density for generated $y$, $B$ and $\Psi$, with $B = 0.2\tanh(\cdot)$ of a generated matrix, so that $I - B$ is invertible, and $\Psi = AA^{\mathsf T} + I$. It also compares `sem_log_density` with the Gaussian log density written out from the determinant and a linear solve of the covariance. Both comparisons are to within $10^{-9}$ relative to the size of the density.
 
 ```qvr
 object Scan : FinSet 1
