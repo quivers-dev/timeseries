@@ -31,7 +31,7 @@ The client chooses the clock domains, the tolerance on drift that a map must mee
 | [`clocks.sync`](src/clocks/sync.qvr.md) | `Fit`, `least_squares`, `repeated_median`, `fitted`, `ClockFit`, `LeastSquares`, `RepeatedMedian`, `from_pairs`, `jitter`, `jitter_log_likelihood`, `from_offsets`, `from_drift`, `segmentwise` | least-squares and repeated-median fits to matched readings, as two instances of one estimator signature; the Gaussian jitter model that least squares maximizes; maps from recorded offsets and drift |
 | [`clocks.grids`](src/clocks/grids.qvr.md) | `Rate`, `Grid`, `Times`, `Placement`, `grid`, `times`, `channel_times`, `nearest`, `ratio`, `subgrid`, `placement`, `placed`, `cumulative` | rational-rate grids $t_i = t_0 + iq/p$; order-preserving placements of ordinal ticks held as columns of ticks and times |
 
-[`timecourse`](https://github.com/quivers-dev/timeseries/tree/main/packages/timecourse) places events, intervals, and samples on these clocks.
+[`timecourse`](../timecourse/) places events, intervals, and samples on these clocks.
 
 ## Examples
 

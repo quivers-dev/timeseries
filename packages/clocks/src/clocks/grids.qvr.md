@@ -9,7 +9,7 @@ A grid with origin $t_0$, rate $p/q$ in samples per clock unit, and $n$ position
 
 $$t_i = t_0 + \frac{q}{p}\,i, \qquad 0 \leq i < n.$$
 
-The rate is a pair of positive integers $p$ and $q$, so that relations between rates, such as whether one sampling rate divides another, can be decided exactly. A grid is only a schedule. The values sampled on it, including those that are missing, belong to a [series](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse/series.qvr.md).
+The rate is a pair of positive integers $p$ and $q$, so that relations between rates, such as whether one sampling rate divides another, can be decided exactly. A grid is only a schedule. The values sampled on it, including those that are missing, belong to a [series](../../../timecourse/src/timecourse/series.qvr.md).
 
 ## Definitions
 
