@@ -358,9 +358,10 @@ where
 
 module SpacedTriangles = Spaced(Triangle)
 module SpacedBoxes = Spaced(Box)
+module SpacedErlangs = Spaced(Erlang)
 ```
 
-Every instance owes the same three laws: its integral is zero at its lower bound, its value vanishes outside its bounds, and its integral is an antiderivative of its value. `lag_laws` states them once for a basis, together with zero kernels and integrals below the lower bound and a constant integral above a finite upper bound, and `kernel_laws` and `component_laws` apply them to any instance of the two signatures. The first property checks them for the three kernel instances and the second for spaced triangles and boxes; the pages that define the other instances run them there. A test checks that `lag_laws` refuses six bases that each break one law, and that `kernel_laws` and `component_laws` refuse parameters that `single` and `components` refuse and an instance whose integral is raised above zero at its lower bound. The third property ties `tents` and `fir`, which are spaced triangles and boxes, to the closed forms `tents_value` and `fir_value` and to closed forms of their integrals.
+Every instance owes the same three laws: its integral is zero at its lower bound, its value vanishes outside its bounds, and its integral is an antiderivative of its value. `lag_laws` states them once for a basis, together with zero kernels and integrals below the lower bound and a constant integral above a finite upper bound, and `kernel_laws` and `component_laws` apply them to any instance of the two signatures. The first property checks them for the three kernel instances and the second for spaced triangles, boxes and Erlang densities; the pages that define the other instances run them there. A test checks that `lag_laws` refuses six bases that each break one law, and that `kernel_laws` and `component_laws` refuse parameters that `single` and `components` refuse and an instance whose integral is raised above zero at its lower bound. The third property ties `tents` and `fir`, which are spaced triangles and boxes, to the closed forms `tents_value` and `fir_value` and to closed forms of their integrals.
 
 ```qvr
 # The laws of a lag basis, at one lag: the integrals are zero at the lower
@@ -426,8 +427,10 @@ define every_spacing(lag : Real, spacing : Real) : Bool !{} =
     let tent : SpacedTriangles.Parameters = {kernel = {peak = spacing, end = 2.0 * spacing}, start = -spacing, spacing = spacing}
     let bins : SpacedBoxes.Parameters = {kernel = {low = 0.0, high = spacing}, start = 0.25, spacing = spacing}
     let triangles <- component_laws[4](SpacedTriangles, tent, lag)
+    let delays : SpacedErlangs.Parameters = {kernel = {shape = 2, scale = spacing}, start = 0.0, spacing = spacing}
     let boxes <- component_laws[3](SpacedBoxes, bins, lag)
-    return triangles && boxes
+    let densities <- component_laws[3](SpacedErlangs, delays, lag)
+    return triangles && boxes && densities
 
 property "evenly spaced kernels obey the laws of a lag basis" [numbers=float64] forall (lag : Real in [-1, 3/20, 11/20, 9/10, 7/4, 4], spacing : Real in [1/4, 1/2, 1]) =
     expect every_spacing(lag, spacing)
@@ -492,6 +495,8 @@ define refuses_flaws() : Bool !{} =
     let backward : SpacedBoxes.Parameters = {kernel = {low = 0.0, high = 1.0}, start = 0.0, spacing = -1.0}
     let g <- kernel_laws(Box, reversed, 0.5)
     let h <- component_laws[3](SpacedBoxes, backward, 0.5)
+    let still : SpacedBoxes.Parameters = {kernel = {low = 0.0, high = 1.0}, start = 0.0, spacing = 0.0}
+    let i <- component_laws[3](SpacedBoxes, still, 0.5)
     let level : RaisedBox.Parameters = {offset = 0.0}
     let raised : RaisedBox.Parameters = {offset = 0.5}
     let level_kernel <- kernel_laws(RaisedBox, level, 0.5)
@@ -499,7 +504,7 @@ define refuses_flaws() : Bool !{} =
     let level_spaced <- component_laws[2](SpacedRaisedBoxes, {kernel = level, start = 0.0, spacing = 1.0}, 0.5)
     let raised_spaced <- component_laws[2](SpacedRaisedBoxes, {kernel = raised, start = 0.0, spacing = 1.0}, 0.5)
     let sound_drivers = level_kernel && level_spaced
-    return inside && early && late && sound_drivers && not (a || b || c || d || e || f || g || h || raised_kernel || raised_spaced)
+    return inside && early && late && sound_drivers && not (a || b || c || d || e || f || g || h || i || raised_kernel || raised_spaced)
 
 test "the laws of a lag basis refuse a basis that breaks any one of them, and refused parameters" [numbers=float64] =
     expect refuses_flaws()
