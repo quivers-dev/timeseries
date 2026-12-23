@@ -214,9 +214,13 @@ export define restrict[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k], k
 
 ## Examples
 
-The test below builds five samples at a rate of 20 per clock unit, with segment starts at rows 0 and 3, for which `layout` gives the predecessors 0, 0, 1, 3 and 3. Decimating by two from row 0 retains rows 0, 2 and 4, with values 1, 3 and 5. Row 3 starts a segment and is not retained, and so the restart passes to row 4, the third retained row.
+The first test below builds five samples at a rate of 20 per clock unit, with segment starts at rows 0 and 3, for which `layout` gives the predecessors 0, 0, 1, 3 and 3. Decimating by two from row 0 retains rows 0, 2 and 4, with values 1, 3 and 5. Row 3 starts a segment and is not retained, and so the restart passes to row 4, the third retained row.
 
-The test also places two samples, at times 0.0005 and 0.0498, on the same grid with a tolerance of 0.001, and it checks that rows 0 and 1 are observed with the values 1 and 2 and that row 2 is missing. It then restricts the series to rows 0, 2 and 3 and checks that rows 1 and 4 become missing while their values and the segment starts stay as they were. A second test decimates a series whose rows 1 and 2 are missing. Decimating by 2 from row 0 keeps the mask of the retained rows and starts a segment only at the first and third of them, and decimating from row 1 gives an origin of 0.05. The test then checks six refusals, each with its documented problem: a decimation that overruns the series, a channel index outside the series, an observed value that is infinite, a first row that starts no segment, a sample on an occupied row and a sample beyond the tolerance.
+The first test also places two samples, at times 0.0005 and 0.0498, on the same grid with a tolerance of 0.001, and it checks that rows 0 and 1 are observed with the values 1 and 2 and that row 2 is missing. It then restricts the series to rows 0, 2 and 3 and checks that rows 1 and 4 become missing while their values and the segment starts stay as they were.
+
+The second test decimates a series whose rows 1 and 2 are missing. Decimating by 2 from row 0 keeps the mask of the retained rows and starts a segment only at the first and third of them. Decimating by 2 from row 1 retains rows 1 and 3, each of which starts a segment, and gives an origin of 0.05.
+
+The second test then checks six refusals. A decimation that overruns the series and a channel index outside the series each give `OutsideSeries`, as does a first row that starts no segment. An observed value that is infinite gives `InvalidTime`, and a sample on an occupied row and a sample beyond the tolerance each give `TimeProblem(C.OffGrid)`. No test in this module reads a channel with `to_samples` and inspects the resulting stream.
 
 ```qvr
 family Recording : Type
