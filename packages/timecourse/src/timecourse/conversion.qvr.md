@@ -137,9 +137,13 @@ export define merge[P : Type, C0 : Type, s : T.Support](a : T.Stream[P, C0, s], 
 
 ## Examples
 
-The test below uses a piecewise affine map on one clock whose knots 0, 1 and 3 are sent to 0, 2 and 3. A held value of 4 on $[0.5, 2)$ with extent $[0, 3)$ becomes the same value on $[1, 2.5)$, so that the two ends of the interval move by different amounts, and the extent is unchanged because the map fixes 0 and 3. The test also checks that the onset and the offset of the original interval lie at 0.5 and 2.
+The first test below uses a piecewise affine map on one clock whose knots 0, 1 and 3 are sent to 0, 2 and 3. A held value of 4 on $[0.5, 2)$ with extent $[0, 3)$ becomes the same value on $[1, 2.5)$, so that the two ends of the interval move by different amounts, and the extent is unchanged because the map fixes 0 and 3. The test also checks that the onset and the offset of the original interval lie at 0.5 and 2.
 
-Two further tests cover `merge`, the refusals and the closing bound. Merging $[0, 1)$ with $[1, 2)$ declares the extent $[0, 2)$, while merging it with $[2, 3)$ leaves the extent undeclared, and samples at 0.5 and then 0.25 keep that order. A clock in another run is refused with `WrongRun`. The offset of an interval that is held from 0.5 to 3.0 in the extent $[0, 3)$ is an event at 3.0 with an undeclared extent. `convert` refuses a foreign clock, a stream in another unit, an invalid stream and an invalid map, in that order. A further test gives `convert` streams and maps with several of these faults at once and checks that it reports the earliest. The same test checks that a point mapped to an infinite time is refused with `InvalidTime`.
+The second test covers `merge` and the closing bound. Merging $[0, 1)$ with $[1, 2)$ declares the extent $[0, 2)$, while merging it with $[2, 3)$ leaves the extent undeclared. Two streams with the extent $[0, 1)$ whose samples lie at 0.5 and at 0.25 merge to a stream with that extent in which the samples keep the order 0.5 and then 0.25, and a stream on a clock in another run is refused with `TimeProblem(C.WrongRun)`. The offset of an interval that is held from 0.5 to 3.0 in the extent $[0, 3)$ is an event at 3.0 with an undeclared extent.
+
+The third test gives `convert` one fault at a time. A map whose source clock is in another run is refused with `TimeProblem(C.WrongRun)`, a map whose source clock counts milliseconds with `TimeProblem(C.UnitMismatch)`, a stream whose interval ends before it starts with `InvalidInterval`, and a map with a negative slope with `TimeProblem(C.InvalidClockMap)`.
+
+The fourth test gives `convert` streams and maps with several of these faults at once and checks that it reports the earliest in the order above. The same test checks that a point at 2 under a map with slope $10^{308}$, whose image is infinite, is refused with `InvalidTime`.
 
 ```qvr
 family Recording : Type
@@ -236,7 +240,9 @@ test "conversion reports the earliest of several faults and refuses a point mapp
 
 ## Laws of conversion
 
-Conversion carries the composition of clock maps to the composition of conversions: converting by $f$ and then by $g$ gives the stream that converting once by $g \circ f$ gives, and converting by a map and then by its inverse restores the stream. The property below checks both laws for a held interval under two increasing affine maps of one clock, at listed scales and offsets.
+Conversion respects the composition and the inversion of clock maps. Converting by $f$ and then by $g$ gives the stream that converting once by $g \circ f$ gives, and converting by a map and then by its inverse restores the stream.
+
+The property below checks both laws on the endpoints of one held interval over $[0.5, 2)$ under two increasing affine maps of one clock, with the composite built by `compose` of [`clocks.composition`](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/composition.qvr.md). The endpoints of the staged and the direct conversion must agree to within $10^{-12}$ relative to their size, and the round trip must restore $0.5$ and $2$ to within $10^{-12}$. The property runs at three scales and three offsets of $f$ and two of each for $g$ (36 assignments).
 
 ```qvr
 define bounds_of(moved : D.Result[T.Problem, T.Stream[Int, Recording, T.Interval]]) : Real[Fin 2] !{} =
