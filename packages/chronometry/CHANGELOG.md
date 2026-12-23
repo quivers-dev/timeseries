@@ -12,3 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - [`chronometry.choice`](src/chronometry/choice.qvr.md) scores choices with declared families. `choice` scores a choice among several alternatives from a vector of logits as the weight of the program `chosen`, and `bernoulli_logit` scores binary outcomes from logit predictors, with `bernoulli_logit_joint` the weight of the plate `binary_outcomes`.
 - [`chronometry.races`](src/chronometry/races.qvr.md) scores an independent race of latency laws. `score` returns the joint log likelihood of a `Record`, either the winner and its finishing time or a deadline that no clock reached, as the weight of the program `clocks`. The functor `Race` states a race of clocks that share one law as a plate.
 - [`chronometry.composition`](src/chronometry/composition.qvr.md) provides the functors `Shifted`, `Selected` and `Contaminated`, which compose a latency law with a delay, a selection window and a contaminant mixture.
+
+## Lineage
+
+- Pending, unreleased. Package derivation that splits `@aaronstevenwhite.io/response_models` 0.1.0 among seven packages of this workspace, each at 0.1.0: `@quivers.dev/chronometry` and `convolution`, `observation`, `electrophysiology`, `eeg`, `meg`, `fmri`. The claim is declared with the first release of the workspace and no record exists yet, so this entry does not map the modules of `response_models` to their destinations. The [workspace changelog](https://github.com/quivers-dev/timeseries/blob/main/CHANGELOG.md#lineage) lists the related claims.
