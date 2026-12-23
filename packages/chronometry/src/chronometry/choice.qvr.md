@@ -7,15 +7,17 @@ A model of choice must assign a probability to the response that a participant c
 
 $$\log P(k) = \eta_k - \log \sum_{j=1}^{K} e^{\eta_j}.$$
 
-The logits are a vector whose length is a static argument, so the number of alternatives may differ from trial to trial, as when a reader chooses the next word to fixate. An alternative with a logit of $-\infty$ has probability zero. `choice` takes the logits and the position of the chosen alternative, counted from zero, and it computes the normalizer with the log-sum-exp reduction, which never exponentiates a large logit.
+The logits are a vector whose length is a static argument, so the number of alternatives may differ from trial to trial, as when a reader chooses the next word to fixate. An alternative with a logit of $-\infty$ has probability zero. `choice` takes the logits and the position of the chosen alternative, counted from zero. Its score is the weight of the program `chosen`, which observes the selected position under the declared `Categorical` family with the trial's logits. The private `chosen_run` handles the score effect of the program with `weigh` of `std.weights`.
 
-`choice` reports `InvalidObservation` if the selected position was not offered, then `InvalidParameters` if a logit is $+\infty$ or not a number, and then `NoAlternatives` if no alternative has positive probability. Selecting an excluded alternative while another has positive probability is no problem: the score is $-\infty$.
+`choice` reports `InvalidObservation` if the selected position was not offered, then `InvalidParameters` if a logit is $+\infty$ or not a number, and then `NoAlternatives` if the log-sum-exp of the logits is $-\infty$, that is, if no alternative has positive probability. Selecting an excluded alternative while another has positive probability is not a problem, and its score is $-\infty$.
 
 For two alternatives, `bernoulli_logit` scores an array of Boolean outcomes $y_i$ given the logit $\eta_i$ of *true*. With $m = -\eta$ for a true outcome and $m = \eta$ for a false one, the score is
 
 $$-\log(1 + e^m) = -\max(m, 0) - \log(1 + e^{-|m|}).$$
 
-The right side never exponentiates a positive number, so a confident but wrong prediction gives a large finite loss where the left side would overflow. `bernoulli_logit` checks nothing, and a logit that is not a number gives a score that is not a number.
+The right side never exponentiates a positive number, so a confident but wrong prediction gives a large finite loss where the left side would overflow. `bernoulli_logit` scores each outcome with the declared `Bernoulli` family, and the properties of the last section compare its scores with the right side. It checks nothing, and a logit that is not a number gives a score that is not a number.
+
+The program `binary_outcomes` is the plate that observes every outcome of an array at once, and `bernoulli_logit_joint` returns its weight, which is the joint log likelihood of the outcomes. The block below defines the two programs, their handled runs and the three exported functions.
 
 ```qvr
 import observation as O
@@ -90,7 +92,7 @@ test "two offered positions agree with binary scoring" [numbers=float64] =
     expect odds_example()
 ```
 
-A position outside the offered alternatives is reported before any problem with the logits, and an alternative with a logit of $-\infty$ contributes nothing to the normalizer. The test below checks each reported problem, among them a logit that is not a number, and that the sole alternative with positive probability scores zero.
+A position outside the offered alternatives is reported before any problem with the logits, and an alternative with a logit of $-\infty$ contributes nothing to the normalizer. The test below checks each reported problem: a position past the last alternative when a logit is also not a number, a negative position, a logit of $+\infty$, a logit that is not a number, and two excluded alternatives. It also checks that the sole alternative with positive probability scores zero.
 
 ```qvr
 define problem_order() : Bool !{} =
@@ -114,7 +116,9 @@ test "positions are checked before logits, and excluded alternatives carry no ma
 
 ## The declared families and the stable closed forms
 
-`choice` is the weight of the program `chosen`, which observes the selected position under the declared `Categorical` family with the trial's logits, and `bernoulli_logit` scores each outcome with the declared `Bernoulli` family. `binary_outcomes` is the plate that observes every outcome of an array at once. The first property below checks that each score of `bernoulli_logit` equals the stable form $-\max(m, 0) - \log(1 + e^{-|m|})$ of the opening section, computed independently, at logits up to $\pm 30$, and the second that a choice equals the softmax closed form $\eta_k - \operatorname{logsumexp}(\eta)$. The third checks that the weight of `binary_outcomes` is the sum of the scores, including logits of $\pm 800$, at which the left side of the stable form would overflow.
+Both scorers observe under declared families, and the block below compares them with the closed forms of the opening section. The first property checks that each score of `bernoulli_logit` equals the stable form $-\max(m, 0) - \log(1 + e^{-|m|})$, computed independently, at logits up to $\pm 30$ (20 assignments). The second checks that a choice among three alternatives equals the softmax closed form $\eta_k - \operatorname{logsumexp}(\eta)$ (24 assignments). Both allow $10^{-12}$ relative to one plus the magnitude of the closed form.
+
+The test after them checks that the weight of `binary_outcomes` is the sum of the scores of `bernoulli_logit` for four outcomes, including logits of $\pm 800$, at which the left side of the stable form would overflow. It also checks that the false outcome at a logit of 800 scores exactly $-800$.
 
 ```qvr
 define stable(outcome : Bool, logit : Real) : Real !{} =
