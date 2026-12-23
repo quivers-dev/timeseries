@@ -11,9 +11,9 @@ $$r = \frac{\sum_t (x_t - \bar x)(y_t - \bar y)}{\sqrt{\sum_t (x_t - \bar x)^2\,
 
 In the leave-one-out version of the analysis, $y$ is the average of the other participants' series, which the client computes before the call.
 
-`correlation[Time](first, second)` returns `Some(r)` when the denominator is positive and `None` otherwise, which is the case when either series is constant. The function assumes that the two series are already aligned sample by sample. It returns only the coefficient: successive values of a brain recording are not independent, so the usual test of a correlation, which assumes that they are, does not apply to $r$.
+`correlation[Time](first, second)` returns `Some(r)` when the denominator is positive and `None` otherwise, which is the case when either series is constant. The function assumes that the two series are already aligned sample by sample. It returns only the coefficient. Successive values of a brain recording are not independent, so the usual test of a correlation, which assumes that they are, does not apply to $r$.
 
-The block below defines the function and a first test. The test expects a correlation of exactly one between the series $(1, 2, 3)$ and itself, $1/2$ with $(1, 3, 2)$, $-1$ with the reversed series $(3, 2, 1)$, and `None` when the second series is the constant $(2, 2, 2)$.
+The block below defines the function and a test. The test expects a correlation of exactly one between the series $(1, 2, 3)$ and itself, $1/2$ with $(1, 3, 2)$, $-1$ with the reversed series $(3, 2, 1)$, and `None` when the second series is the constant $(2, 2, 2)$.
 
 ```qvr
 import std.data as D
