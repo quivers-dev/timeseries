@@ -8,7 +8,7 @@ The collection is a suite for modeling timed behavioral and neural measurements.
 
 ## Getting started
 
-Use Python 3.14 and Quivers 0.97.0 with its `layers` extra. In a checkout, run `qvr ci layout` at the workspace root to list the members, and run `qvr ci source --member duration_support` to build and test the linked client [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md). The expected result is that the client's one test passes, with zero accepted as a clock coordinate and refused as a duration.
+Use Python 3.14 or later and Quivers >=0.97 with its `layers` extra. In a checkout, run `qvr ci layout` at the workspace root to list the members, and run `qvr ci source --member duration_support` to build and test the linked client [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md). The expected result is that the client's one test passes, with zero accepted as a clock coordinate and refused as a duration.
 
 ### Use a package
 
@@ -38,7 +38,7 @@ The table lists the members in dependency order, each with its purpose and the s
 | [`spatial`](packages/spatial/README.md) | Supports of voxels, surface vertices, or parcels with weighted neighbors, and Gaussian Markov priors under which neighbors have similar values. | None |
 | [`timecourse`](packages/timecourse/README.md) | Timed streams whose type records point, interval, or sampled support, with evidence cuts that keep predictors from anticipating their input. | `clocks` |
 | [`convolution`](packages/convolution/README.md) | Response kernels with their integrals for linear event models: the basis type and its check, piecewise linear and FIR kernels, Erlang densities, and composition. | `clocks`, `timecourse` |
-| [`fmri`](packages/fmri/README.md) | Hemodynamic, acquisition, and noise models that turn neural activity into a BOLD series, plus the usual regression tools. | `convolution`, `observation` |
+| [`fmri`](packages/fmri/README.md) | Hemodynamic, acquisition, and noise models that turn neural activity into a BOLD series, plus the usual regression tools. | `clocks`, `convolution`, `observation` |
 
 The [Process models](https://github.com/aaronstevenwhite/process-models) workspace builds models of particular processes on these packages, among them accumulator models of choice, models of eye movements in reading, and models of interacting brain regions.
 
@@ -56,9 +56,7 @@ Run `qvr ci layout` at the workspace root to check the layout, and `qvr ci sourc
 
 The versioning unit is the member. A workspace release records its Git commit and the selected version of each member. Set member versions in their `qvr.toml` files and the workspace version in `.github/qvr-ci.toml`, which gives 0.1.0 for the initial release. No lockfile is part of a release, since members resolve their dependencies afresh.
 
-Of the members, only `timecourse` has a published version: 0.1.0, under `quivers.dev`. The other members and the workspace record `timeseries` are unpublished.
-
-Of the members, only `timecourse` has a published version: 0.1.0, under `quivers.dev`. The other members and the workspace record `timeseries` are unpublished.
+Of the members, only `timecourse` has a published version, which is 0.1.0 under `quivers.dev`. The other members and the workspace record `timeseries` are unpublished.
 
 ### Prerequisites
 
@@ -105,7 +103,7 @@ qvr provenance derive --from @aaronstevenwhite.io/timecourse@0.1.0 \
 
 Publish each completed draft with `qvr provenance publish FILE`. The account that published the sources then runs the `qvr provenance endorse` command that `publish` prints.
 
-The workspace claim rests on these two claims and on the succession of `timecourse`. Pass the URI of each with `--witness`, and name each member that has no source with `--new`. Check the result with `--dry-run` before writing it, as in the command below.
+The workspace claim cites these two claims and the succession of `timecourse` as witnesses. Pass the URI of each with `--witness`, and name each member that has no source with `--new`. Check the result with `--dry-run` before writing it, as in the command below.
 
 ```sh
 qvr provenance workspace --kind factored --from @aaronstevenwhite.io/parser_linking@0.1.0 \
