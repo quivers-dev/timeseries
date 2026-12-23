@@ -16,6 +16,7 @@ import std.data as D
 import fmri.vascular as Model
 import fmri.vascular.interfaces as V
 import fmri.response as Response
+import convolution as Cv
 import fmri.vascular.coupling as CouplingModel
 import fmri.vascular.balloon as BalloonModel
 import fmri.vascular.readout as ReadoutModel
@@ -93,7 +94,7 @@ where $E(f) = 1 - (1 - E_0)^{1/f}$ is the extraction fraction of the balloon.
 
 The first test checks both statements to within $10^{-12}$, the second for $u = 0.1$. It also checks that `linearize` accepts the parameters and that displacing $q$ by $0.01$ from rest changes the signal by the corresponding entry of the readout gradient times $0.01$, which holds without approximation because the signal is linear in $q$ at $v = 1$.
 
-The second test compares the linearization with evaluations of `rates`. Displacing flow or volume by $\delta = 10^{-6}$ from rest should change the rates by $\delta$ times the corresponding column of $A$, up to a remainder of order $\delta^2$, and the test allows a discrepancy of $10^{-9}$. It thus detects an error of more than about $10^{-3}$ in an entry of those two columns, and it does not examine the signal and deoxyhemoglobin columns. A unit drive at rest should give rates equal to $b$, which the test checks to within $10^{-12}$.
+A property runs the model laws of [`fmri.vascular.interfaces`](../vascular/interfaces.qvr.md#laws-of-the-parts) at `Classic` at four parameter settings, which compare every column of the linearization and every entry of the readout gradient with central differences.
 
 ```qvr
 define matches_rates(
@@ -137,36 +138,30 @@ define steady_example() : Bool !{} =
     let correct <- matches_rates(slopes, [0.0, 0.0, 0.0, 0.0], 1e-12)
     return correct
 
-define jacobian_example() : Bool !{} =
-    let p <- classic_parameters()
-    let delta = 1e-6
-    let m <- Classic.linearization(p)
-    let by_inflow <- Classic.rates(p, [0.0, 1.0 + delta, 1.0, 1.0], 0.0)
-    let by_volume <- Classic.rates(p, [0.0, 1.0, 1.0 + delta, 1.0], 0.0)
-    let driven <- Classic.rates(p, [0.0, 1.0, 1.0, 1.0], 1.0)
-    let inflow : Real[Classic.Component] = [0.0, delta, 0.0, 0.0]
-    let volume : Real[Classic.Component] = [0.0, 0.0, delta, 0.0]
-    let inflow_matches <- matches_rates(by_inflow, matmul(m.dynamics, inflow), 1e-9)
-    let volume_matches <- matches_rates(by_volume, matmul(m.dynamics, volume), 1e-9)
-    let drive_matches <- matches_rates(driven, m.drive, 1e-12)
-    return inflow_matches && volume_matches && drive_matches
-
 test "rest and constant drive give the stated steady states" [numbers=float64] =
     expect resting_example()
     expect steady_example()
 
-test "the classic linearization agrees with the rate derivatives" [numbers=float64] =
-    expect jacobian_example()
+define classic_laws(transit : Real, extraction : Real) : Bool !{} =
+    let baseline : V.Baseline = {extraction = extraction, resting_volume = 0.02}
+    let coupling : CouplingModel.FlowInducing.Parameters = {efficacy = 1.0, signal_decay = 1.54, feedback = 2.46}
+    let balloon : BalloonModel.Windkessel.Parameters = {transit = transit, stiffness = 0.33}
+    let q : Classic.Parameters = {baseline = baseline, coupling = coupling, balloon = balloon, readout = unit}
+    V.model_laws(Classic, q)
+
+property "the classic model meets the model laws" [numbers=float64] forall (transit : Real in [49/50, 2], extraction : Real in [17/50, 2/5]) =
+    expect classic_laws(transit, extraction)
 ```
 
 ## The derived response
 
 A stable linear system held at a unit input settles at the output $-c^{\mathsf T} A^{-1} b$, which is also the integral of its impulse response over all lags. For these parameters it is about $0.1274$.
 
-`Response.Linearized(Classic)` is the response basis with one component that [`fmri.response`](../response.qvr.md#responses-derived-from-a-vascular-model) derives from the linearization. The test checks three things: (i) that the integral of the response up to 60 seconds is within $10^{-6}$ of $-c^{\mathsf T} A^{-1} b$; (ii) that this quantity is $0.12738170068792845$ to within $10^{-12}$; and (iii) that a central difference of the integral around 5 seconds, with a step of $10^{-4}$ seconds, is within $10^{-8}$ of the response at 5 seconds. The numbers are output for this one parameter setting and illustrate the calculation.
+`Response.Linearized(Classic)` is the response basis with one component that [`fmri.response`](../response.qvr.md#responses-derived-from-a-vascular-model) derives from the linearization. The test checks three things: (i) that the integral of the response up to 60 seconds is within $10^{-6}$ of $-c^{\mathsf T} A^{-1} b$; (ii) that this quantity is $0.12738170068792845$ to within $10^{-12}$, the value that `checks/test_vascular_gain.py` derives in closed form from the steady state of the model; and (iii) that a central difference of the integral around 5 seconds, with a step of $10^{-4}$ seconds, is within $10^{-8}$ of the response at 5 seconds. The numbers are output for this one parameter setting and illustrate the calculation.
 
 ```qvr
 module ClassicBasis = Response.Linearized(Classic)
+module ClassicKernel = Response.Positional(ClassicBasis)
 
 define classic_response_example() : Bool !{} =
     let p <- classic_parameters()
@@ -181,6 +176,13 @@ define classic_response_example() : Bool !{} =
 
 test "the vascular impulse integral has the stated steady gain" [numbers=float64] =
     expect classic_response_example()
+
+define classic_kernel_laws(lag : Real) : Bool !{} =
+    let p <- classic_parameters()
+    Cv.component_laws[1](ClassicKernel, p, lag)
+
+property "the classic response obeys the laws of a lag basis" [numbers=float64] forall (lag : Real in [-1, 1/2, 5, 12, 40]) =
+    expect classic_kernel_laws(lag)
 ```
 
 ## References

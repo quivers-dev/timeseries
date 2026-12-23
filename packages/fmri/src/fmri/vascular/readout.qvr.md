@@ -91,7 +91,7 @@ export module Perfusion : V.Readout
 
 With $E_0 = 0.4$, $V_0 = 0.04$, $T_E = 0.04$, $\vartheta_0 = 40.3$, $r_0 = 25$, and $\varepsilon = 1$, the revised coefficients are $k_1 = 2.77264$, $k_2 = 0.4$, and $k_3 = 0$. The slopes at rest are thus $V_0 (k_2 - k_3) = 0.016$ in $v$ and $-V_0 (k_1 + k_2)$ in $q$.
 
-The test checks that the signal at rest is exactly zero, that raising $q$ by $0.01$ at $v = 1$ changes it by $-0.01\, V_0 (2.77264 + 0.4)$, and that `gradient` returns the two slopes, each to within $10^{-14}$. The equation is linear in $q$ at fixed $v$, and so the displaced value tests `value` against the coefficients themselves and involves no approximation. The test covers `RevisedReadout` at this one setting. `ClassicReadout` is exercised by the [classic vascular example](../examples/classic_vascular.qvr.md), and `Perfusion` by the composed tests of [`fmri.vascular`](../vascular.qvr.md#tests), which check its gradient in flow exactly and by central differences.
+The test checks that the signal at rest is exactly zero, that raising $q$ by $0.01$ at $v = 1$ changes it by $-0.01\, V_0 (2.77264 + 0.4)$, and that `gradient` returns the two slopes, each to within $10^{-14}$. The equation is linear in $q$ at fixed $v$, and so the displaced value tests `value` against the coefficients themselves and involves no approximation. The test covers `RevisedReadout` at this one setting. A property runs the readout laws of [`fmri.vascular.interfaces`](interfaces.qvr.md#laws-of-the-parts) at all three readouts, which compares each value with its gradient.
 
 ```qvr
 define revised_example() : Bool !{} =
@@ -105,6 +105,17 @@ define revised_example() : Bool !{} =
 
 test "the revised coefficients predict the resting signal and readout slope" [numbers=float64] =
     expect revised_example()
+
+define every_readout(extraction : Real, resting_volume : Real, echo_time : Real, scale : Real) : Bool !{} =
+    let b : V.Baseline = {extraction = extraction, resting_volume = resting_volume}
+    let revised : RevisedReadout.Parameters = {echo_time = echo_time, ratio = 0.6, relaxation_slope = 25.0, frequency_offset = 40.3}
+    let classic <- V.readout_laws(ClassicReadout, unit, b)
+    let stephan <- V.readout_laws(RevisedReadout, revised, b)
+    let perfusion <- V.readout_laws(Perfusion, {scale = scale}, b)
+    return classic && stephan && perfusion
+
+property "each readout meets the readout laws" [numbers=float64] forall (extraction : Real in [17/50, 2/5, 4/5], resting_volume : Real in [1/50, 1/25], echo_time : Real in [1/25, 3/100], scale : Real in [-1, 5/2]) =
+    expect every_readout(extraction, resting_volume, echo_time, scale)
 ```
 
 ## References

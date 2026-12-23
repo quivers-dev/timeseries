@@ -146,7 +146,7 @@ export module Compose(C : V.Coupling, B : V.Balloon, R : V.Readout)
 
 The test assembles the flow-inducing coupling, the Windkessel balloon and the revised readout at one parameter setting. It checks (i) that the linearization has no block from the balloon's state to the coupling's rates; (ii) that the drive enters only the coupling's components; and (iii) that the rates at the resting state under zero drive sum to less than $10^{-12}$ in absolute value. The first two comparisons are exact.
 
-Four further tests examine the remaining blocks and the refusals, the first two by central differences with a step of $10^{-6}$ and a tolerance of $10^{-8}$. The second test composes the same coupling and balloon with two readouts that isolate one path each: `Perfusion`, whose signal depends on flow alone, and `Metabolic`, a readout defined for this test with $y = a\,(m - 1)$, which depends on oxygen metabolism alone. It compares each entry of the readout gradient with a central difference of `readout`, and the gradient under `Perfusion` exactly with $(0, a, 0, 0)$ for $a = 2.5$. The third compares all four columns of the dynamics and all four entries of the readout gradient of the assembled model with central differences of `rates` and `readout`. The fourth checks which problem each of `rates`, `readout` and `linearize` reports for a transit time of zero, a flow of zero, a negative volume and an infinite drive. The fifth uses `Shifted`, a coupling defined for this test whose flow is $x_f - 1$ and whose `physical` accepts any finite state. Composed with the balloon, it gives `InvalidState` at a flow of zero and at a negative flow, and zero rates and zero signal at unit flow. The [classic vascular example](examples/classic_vascular.qvr.md) makes the corresponding comparisons for the classic readout.
+Four further tests examine the remaining blocks and the refusals, the first two by central differences with a step of $10^{-6}$ and a tolerance of $10^{-8}$. The second test composes the same coupling and balloon with two readouts that isolate one path each: `Perfusion`, whose signal depends on flow alone, and `Metabolic`, a readout defined for this test with $y = a\,(m - 1)$, which depends on oxygen metabolism alone. It compares each entry of the readout gradient with a central difference of `readout`, and the gradient under `Perfusion` exactly with $(0, a, 0, 0)$ for $a = 2.5$. The third compares all four columns of the dynamics and all four entries of the readout gradient of the assembled model with central differences of `rates` and `readout`. The fourth checks which problem each of `rates`, `readout` and `linearize` reports for a transit time of zero, a flow of zero, a negative volume and an infinite drive. The fifth uses `Shifted`, a coupling defined for this test whose flow is $x_f - 1$ and whose `physical` accepts any finite state. Composed with the balloon, it gives `InvalidState` at a flow of zero and at a negative flow, and zero rates and zero signal at unit flow. A property runs the readout laws of [`fmri.vascular.interfaces`](vascular/interfaces.qvr.md#laws-of-the-parts) at `Metabolic` and the coupling laws at `Shifted`. `Compose` is not ascribed `VascularModel`, whose `Component` is an enumerated set, because its state is a variant of the two parts' states; the model laws thus cannot take its applications, and the second and third tests make their comparisons directly. The [classic vascular example](examples/classic_vascular.qvr.md) wraps one application in a module that is ascribed `VascularModel` and runs the model laws there.
 
 ```qvr
 module Assembled = Compose(Coupling.FlowInducing, Balloon.Windkessel, Readout.RevisedReadout)
@@ -381,6 +381,15 @@ test "the composed readout gradient matches central differences, including the f
 
 test "every column of the composed dynamics and every entry of its readout gradient match central differences" [numbers=float64] =
     expect assembled_derivatives()
+
+define test_part_laws(extraction : Real, scale : Real) : Bool !{} =
+    let baseline : V.Baseline = {extraction = extraction, resting_volume = 0.04}
+    let metabolic <- V.readout_laws(Metabolic, {scale = scale}, baseline)
+    let shifted <- V.coupling_laws(Shifted, unit)
+    return metabolic && shifted
+
+property "the parts defined for these tests meet the laws of their signatures" [numbers=float64] forall (extraction : Real in [17/50, 2/5, 4/5], scale : Real in [-1, 5/2]) =
+    expect test_part_laws(extraction, scale)
 
 test "composed rates, readout and linearize report invalid parameters and unphysical states" [numbers=float64] =
     expect rejections()

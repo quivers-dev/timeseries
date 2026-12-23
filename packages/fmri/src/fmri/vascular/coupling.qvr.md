@@ -83,6 +83,13 @@ define steady_flow() : Bool !{} =
 
 test "a constant drive holds flow at one plus efficacy times feedback times drive" =
     expect steady_flow()
+
+define flow_laws(efficacy : Real, signal_decay : Real, feedback : Real) : Bool !{} =
+    let p : FlowInducing.Parameters = {efficacy = efficacy, signal_decay = signal_decay, feedback = feedback}
+    V.coupling_laws(FlowInducing, p)
+
+property "the flow-inducing coupling meets the coupling laws" [numbers=float64] forall (efficacy : Real in [1/2, 1, 3], signal_decay : Real in [4/5, 77/50], feedback : Real in [41/25, 123/50, 4]) =
+    expect flow_laws(efficacy, signal_decay, feedback)
 ```
 
 ## References

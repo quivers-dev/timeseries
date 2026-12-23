@@ -17,7 +17,7 @@ Every part has a type of `Parameters` and a `valid` check on them, which for a b
 
 The three records of derivatives have one field for each quantity through which a part is connected to the others. A `CouplingJacobian` holds the derivatives of the rates with respect to the state (`dynamics`) and the drive (`drive`), and the gradient of flow in the state (`inflow`). A `BalloonJacobian` holds the derivatives of the rates with respect to the state and flow, the gradients of volume and deoxyhemoglobin in the state, and the derivative of oxygen metabolism with respect to flow. A `ReadoutGradient` holds the derivative of the signal with respect to each field of a `VenousState`.
 
-The signatures fix types only. That `rest` is a stationary point at zero drive, and that `jacobian` and `gradient` are the derivatives of `rates` and `value` there, are obligations on each implementation. The modules that define the parts test them at chosen parameter settings.
+The signatures fix types only. That `rest` is a stationary point at zero drive, and that `jacobian` and `gradient` are the derivatives of `rates` and `value` there, are obligations on each implementation. The laws section below states them once, and the modules that define the parts run them at their instances.
 
 ## The composed model
 
@@ -25,6 +25,7 @@ The signatures fix types only. That `rest` is a stationary point at zero drive, 
 
 ```qvr
 import std.data as D
+import std.math as Math
 
 export record Baseline {extraction : Real, resting_volume : Real}
 
@@ -83,6 +84,144 @@ export signature VascularModel
 ```
 
 
+## Laws of the parts
+
+The obligations are stated once, against each signature, by the four computations below, and the module that defines each part runs them at its instances. Each compares an analytic derivative with a central difference of step $10^{-6}$, to within $10^{-8}$ relative to the size of the derivative.
+
+- `coupling_laws`: `rest` is a stationary point at zero drive, and `jacobian` holds the derivatives of `rates` in the state and the drive and the gradient of `inflow` in the state.
+- `balloon_laws`: `rest` is a stationary point at unit inflow, the observables there are all one, and `jacobian` holds the derivatives of `rates` in the state and the inflow, the gradients of volume and deoxyhemoglobin in the state, and the derivative of oxygen metabolism in the inflow.
+- `readout_laws`: the signal at the resting venous state is zero, and `gradient` holds the derivatives of `value` in each of the four quantities there.
+- `model_laws`: `rest` is a stationary point of the composed model at zero drive with zero signal, `linearize` returns `linearization` for valid parameters, and `linearization` holds the derivatives of `rates` in the state and the drive and of `readout` in the state.
+
+```qvr
+define close(derivative : Real, difference : Real) : Bool !{} =
+    return abs(derivative - difference) <= 1e-8 * (1.0 + abs(derivative))
+
+export define coupling_laws(module C : Coupling, p : C.Parameters) : Bool !{} =
+    let step = 0.000001
+    let rest <- C.rest(p)
+    let m <- C.jacobian(p)
+    let still <- C.rates(p, rest, 0.0)
+    let directions = diag(for i : C.Component. 1.0)
+    let ups <- traverse(directions, e -> C.rates(p, rest + step * e, 0.0))
+    let downs <- traverse(directions, e -> C.rates(p, rest - step * e, 0.0))
+    let pushed <- C.rates(p, rest, step)
+    let pulled <- C.rates(p, rest, -step)
+    let flows_up <- traverse(directions, e -> C.inflow(p, rest + step * e))
+    let flows_down <- traverse(directions, e -> C.inflow(p, rest - step * e))
+    let jacobian = transpose((ups - downs) / (2.0 * step))
+    let drive = (pushed - pulled) / (2.0 * step)
+    let inflow = (flows_up - flows_down) / (2.0 * step)
+    let size = 1.0 + max(max(abs(m.dynamics))) + max(abs(m.drive)) + max(abs(m.inflow))
+    let stationary = max(abs(still)) <= 1e-12
+    let dynamics_ok = max(max(abs(jacobian - m.dynamics))) <= 1e-8 * size
+    let drive_ok = max(abs(drive - m.drive)) <= 1e-8 * size
+    let inflow_ok = max(abs(inflow - m.inflow)) <= 1e-8 * size
+    return stationary && dynamics_ok && drive_ok && inflow_ok
+
+export define balloon_laws(module B : Balloon, p : B.Parameters, b : Baseline) : Bool !{} =
+    let step = 0.000001
+    let rest <- B.rest(p)
+    let m <- B.jacobian(p, b)
+    let still <- B.rates(p, b, rest, 1.0)
+    let resting <- B.observables(p, b, rest, 1.0)
+    let directions = diag(for i : B.Component. 1.0)
+    let ups <- traverse(directions, e -> B.rates(p, b, rest + step * e, 1.0))
+    let downs <- traverse(directions, e -> B.rates(p, b, rest - step * e, 1.0))
+    let more <- B.rates(p, b, rest, 1.0 + step)
+    let less <- B.rates(p, b, rest, 1.0 - step)
+    let volumes_up <- traverse(directions, e -> volume_at(rest + step * e))
+    let volumes_down <- traverse(directions, e -> volume_at(rest - step * e))
+    let deoxy_up <- traverse(directions, e -> deoxy_at(rest + step * e))
+    let deoxy_down <- traverse(directions, e -> deoxy_at(rest - step * e))
+    let richer <- B.observables(p, b, rest, 1.0 + step)
+    let poorer <- B.observables(p, b, rest, 1.0 - step)
+    let jacobian = transpose((ups - downs) / (2.0 * step))
+    let inflow = (more - less) / (2.0 * step)
+    let volume = (volumes_up - volumes_down) / (2.0 * step)
+    let deoxy = (deoxy_up - deoxy_down) / (2.0 * step)
+    let metabolism = (richer.metabolism - poorer.metabolism) / (2.0 * step)
+    let size = 1.0 + max(max(abs(m.dynamics))) + max(abs(m.inflow)) + abs(m.metabolism)
+    let stationary = max(abs(still)) <= 1e-12
+    let ones = abs(resting.volume - 1.0) <= 1e-12 && abs(resting.deoxy - 1.0) <= 1e-12 && abs(resting.inflow - 1.0) <= 1e-12 && abs(resting.metabolism - 1.0) <= 1e-12
+    let dynamics_ok = max(max(abs(jacobian - m.dynamics))) <= 1e-8 * size
+    let inflow_ok = max(abs(inflow - m.inflow)) <= 1e-8 * size
+    let observed_ok = max(abs(volume - m.volume)) <= 1e-8 * size && max(abs(deoxy - m.deoxy)) <= 1e-8 * size
+    let metabolism_ok = abs(metabolism - m.metabolism) <= 1e-8 * size
+    return stationary && ones && dynamics_ok && inflow_ok && observed_ok && metabolism_ok
+where
+    define volume_at(x : Real[B.Component]) : Real !{} =
+        let seen <- B.observables(p, b, x, 1.0)
+        return seen.volume
+    define deoxy_at(x : Real[B.Component]) : Real !{} =
+        let seen <- B.observables(p, b, x, 1.0)
+        return seen.deoxy
+
+export define readout_laws(module R : Readout, p : R.Parameters, b : Baseline) : Bool !{} =
+    let step = 0.000001
+    let g <- R.gradient(p, b)
+    let at_rest <- R.value(p, b, {volume = 1.0, deoxy = 1.0, inflow = 1.0, metabolism = 1.0})
+    let volume_up <- R.value(p, b, {volume = 1.0 + step, deoxy = 1.0, inflow = 1.0, metabolism = 1.0})
+    let volume_down <- R.value(p, b, {volume = 1.0 - step, deoxy = 1.0, inflow = 1.0, metabolism = 1.0})
+    let deoxy_up <- R.value(p, b, {volume = 1.0, deoxy = 1.0 + step, inflow = 1.0, metabolism = 1.0})
+    let deoxy_down <- R.value(p, b, {volume = 1.0, deoxy = 1.0 - step, inflow = 1.0, metabolism = 1.0})
+    let inflow_up <- R.value(p, b, {volume = 1.0, deoxy = 1.0, inflow = 1.0 + step, metabolism = 1.0})
+    let inflow_down <- R.value(p, b, {volume = 1.0, deoxy = 1.0, inflow = 1.0 - step, metabolism = 1.0})
+    let metabolism_up <- R.value(p, b, {volume = 1.0, deoxy = 1.0, inflow = 1.0, metabolism = 1.0 + step})
+    let metabolism_down <- R.value(p, b, {volume = 1.0, deoxy = 1.0, inflow = 1.0, metabolism = 1.0 - step})
+    let volume_ok <- close(g.volume, (volume_up - volume_down) / (2.0 * step))
+    let deoxy_ok <- close(g.deoxy, (deoxy_up - deoxy_down) / (2.0 * step))
+    let inflow_ok <- close(g.inflow, (inflow_up - inflow_down) / (2.0 * step))
+    let metabolism_ok <- close(g.metabolism, (metabolism_up - metabolism_down) / (2.0 * step))
+    return abs(at_rest) <= 1e-15 && volume_ok && deoxy_ok && inflow_ok && metabolism_ok
+
+export define model_laws(module M : VascularModel, p : M.Parameters) : Bool !{} =
+    let step = 0.000001
+    let rest <- M.rest(p)
+    let m <- M.linearization(p)
+    let checked <- M.linearize(p)
+    let still <- rates_at(rest, 0.0)
+    let signal <- signal_at(rest)
+    let directions = diag(for i : M.Component. 1.0)
+    let ups <- traverse(directions, e -> rates_at(rest + step * e, 0.0))
+    let downs <- traverse(directions, e -> rates_at(rest - step * e, 0.0))
+    let pushed <- rates_at(rest, step)
+    let pulled <- rates_at(rest, -step)
+    let signals_up <- traverse(directions, e -> signal_at(rest + step * e))
+    let signals_down <- traverse(directions, e -> signal_at(rest - step * e))
+    let jacobian = transpose((ups - downs) / (2.0 * step))
+    let drive = (pushed - pulled) / (2.0 * step)
+    let readout = (signals_up - signals_down) / (2.0 * step)
+    let size = 1.0 + max(max(abs(m.dynamics))) + max(abs(m.drive)) + max(abs(m.readout))
+    let stationary = max(abs(still)) <= 1e-12 && abs(signal) <= 1e-12
+    let dynamics_ok = max(max(abs(jacobian - m.dynamics))) <= 1e-8 * size
+    let drive_ok = max(abs(drive - m.drive)) <= 1e-8 * size
+    let readout_ok = max(abs(readout - m.readout)) <= 1e-8 * size
+    case checked
+        D.Ok(same) =>
+            let agrees = max(max(abs(same.dynamics - m.dynamics))) == 0.0 && max(abs(same.drive - m.drive)) == 0.0 && max(abs(same.readout - m.readout)) == 0.0
+            return agrees && stationary && dynamics_ok && drive_ok && readout_ok
+        D.Err(_) =>
+            return false
+where
+    # A refused state or drive gives NaN in every entry, so that the law fails.
+    define rates_at(x : Real[M.Component], drive : Real) : Real[M.Component] !{} =
+        let result <- M.rates(p, x, drive)
+        case result
+            D.Ok(value) =>
+                return value
+            D.Err(_) =>
+                let undefined <- Math.nan()
+                return for i : M.Component. undefined
+    define signal_at(x : Real[M.Component]) : Real !{} =
+        let result <- M.readout(p, x)
+        case result
+            D.Ok(value) =>
+                return value
+            D.Err(_) =>
+                Math.nan()
+```
+
 ## Tests
 
 The test evaluates `valid_baseline` on three baselines: one with $E_0 = 0.4$ and $V_0 = 0.04$, which it accepts, one with $E_0 = 1$ and one with $V_0 = 0$, which it rejects. It thus checks the upper bound on extraction and the lower bound on volume. A second test rejects $E_0 = 0$ and $V_0 = 1$, the other two bounds.
@@ -109,4 +248,128 @@ define remaining_bounds() : Bool !{} =
 
 test "a baseline refuses zero extraction and a voxel filled with venous blood" =
     expect remaining_bounds()
+```
+
+The laws must also fail where an obligation fails. The modules below are linear parts whose derivatives are exact when `flaw` is zero, and each other value of `flaw` breaks one obligation: the rates at rest, an observable or the signal at rest, one block of the Jacobian or gradient, or the agreement of `linearize` with `linearization`. The test checks that each law holds at the sound part and fails at every flawed one.
+
+```qvr
+module LinearCoupling : Coupling
+    export object Component : {signal, flow}
+    export family Parameters : Type = {flaw : Int}
+    export define valid(p : Parameters) : Bool !{} =
+        return true
+    export define physical(x : Real[Component]) : Bool !{} =
+        return true
+    export define rest(p : Parameters) : Real[Component] !{} =
+        return [0.0, 0.0]
+    export define rates(p : Parameters, x : Real[Component], drive : Real) : Real[Component] !{} =
+        let first : Real[Component] = [1.0, 0.0]
+        let second : Real[Component] = [0.0, 1.0]
+        let shift = select(p.flaw == 1, 0.5, 0.0)
+        let s = sum(first * x)
+        let f = sum(second * x)
+        return [drive - s + shift, s - f]
+    export define inflow(p : Parameters, x : Real[Component]) : Real !{} =
+        let second : Real[Component] = [0.0, 1.0]
+        return 1.0 + sum(second * x)
+    export define jacobian(p : Parameters) : CouplingJacobian[Component] !{} =
+        let off = select(p.flaw == 2, 0.5, 0.0)
+        let dynamics : Real[Component, Component] = [[-1.0, off], [1.0, -1.0]]
+        let drive : Real[Component] = [1.0, select(p.flaw == 3, 0.5, 0.0)]
+        let flow : Real[Component] = [select(p.flaw == 4, 0.5, 0.0), 1.0]
+        return {dynamics = dynamics, drive = drive, inflow = flow}
+
+module LinearBalloon : Balloon
+    export object Component : {volume, deoxy}
+    export family Parameters : Type = {flaw : Int}
+    export define valid(p : Parameters, b : Baseline) : Bool !{} =
+        return true
+    export define physical(x : Real[Component]) : Bool !{} =
+        return true
+    export define rest(p : Parameters) : Real[Component] !{} =
+        return [1.0, 1.0]
+    export define rates(p : Parameters, b : Baseline, x : Real[Component], inflow : Real) : Real[Component] !{} =
+        let first : Real[Component] = [1.0, 0.0]
+        let second : Real[Component] = [0.0, 1.0]
+        let shift = select(p.flaw == 1, 0.5, 0.0)
+        return [inflow - sum(first * x) + shift, inflow - sum(second * x)]
+    export define observables(p : Parameters, b : Baseline, x : Real[Component], inflow : Real) : VenousState !{} =
+        let first : Real[Component] = [1.0, 0.0]
+        let second : Real[Component] = [0.0, 1.0]
+        let swollen = select(p.flaw == 2, 0.5, 0.0)
+        return {volume = sum(first * x) + swollen, deoxy = sum(second * x), inflow = inflow, metabolism = inflow}
+    export define jacobian(p : Parameters, b : Baseline) : BalloonJacobian[Component] !{} =
+        let off = select(p.flaw == 3, 0.5, 0.0)
+        let dynamics : Real[Component, Component] = [[-1.0, off], [0.0, -1.0]]
+        let flow : Real[Component] = [1.0, select(p.flaw == 4, 0.5, 1.0)]
+        let volume : Real[Component] = [1.0, select(p.flaw == 5, 0.5, 0.0)]
+        let deoxy : Real[Component] = [select(p.flaw == 6, 0.5, 0.0), 1.0]
+        let metabolism = select(p.flaw == 7, 0.5, 1.0)
+        return {dynamics = dynamics, inflow = flow, volume = volume, deoxy = deoxy, metabolism = metabolism}
+
+module LinearReadout : Readout
+    export family Parameters : Type = {flaw : Int}
+    export define valid(p : Parameters, b : Baseline) : Bool !{} =
+        return true
+    export define value(p : Parameters, b : Baseline, state : VenousState) : Real !{} =
+        let offset = select(p.flaw == 1, 0.5, 0.0)
+        return (state.volume - 1.0) + 2.0 * (state.deoxy - 1.0) + 3.0 * (state.inflow - 1.0) + 4.0 * (state.metabolism - 1.0) + offset
+    export define gradient(p : Parameters, b : Baseline) : ReadoutGradient !{} =
+        let volume = select(p.flaw == 2, 1.5, 1.0)
+        let deoxy = select(p.flaw == 3, 2.5, 2.0)
+        let inflow = select(p.flaw == 4, 3.5, 3.0)
+        let metabolism = select(p.flaw == 5, 4.5, 4.0)
+        return {volume = volume, deoxy = deoxy, inflow = inflow, metabolism = metabolism}
+
+module LinearModel : VascularModel
+    export object Component : {neural, venous}
+    export family Parameters : Type = {flaw : Int}
+    export define valid(p : Parameters) : Bool !{} =
+        return true
+    export define rest(p : Parameters) : Real[Component] !{} =
+        return [0.0, 0.0]
+    export define rates(p : Parameters, x : Real[Component], drive : Real) : D.Result[VascularProblem, Real[Component]] !{} =
+        let first : Real[Component] = [1.0, 0.0]
+        let second : Real[Component] = [0.0, 1.0]
+        let shift = select(p.flaw == 1, 0.5, 0.0)
+        let n = sum(first * x)
+        let v = sum(second * x)
+        return D.Ok([drive - n + shift, n - v])
+    export define readout(p : Parameters, x : Real[Component]) : D.Result[VascularProblem, Real] !{} =
+        let second : Real[Component] = [0.0, 1.0]
+        let offset = select(p.flaw == 2, 0.5, 0.0)
+        return D.Ok(sum(second * x) + offset)
+    export define linearization(p : Parameters) : Linearization[Component] !{} =
+        let off = select(p.flaw == 3, 0.5, 0.0)
+        let dynamics : Real[Component, Component] = [[-1.0, off], [1.0, -1.0]]
+        let drive : Real[Component] = [1.0, select(p.flaw == 4, 0.5, 0.0)]
+        let readout : Real[Component] = [select(p.flaw == 5, 0.5, 0.0), 1.0]
+        return {dynamics = dynamics, drive = drive, readout = readout}
+    export define linearize(p : Parameters) : D.Result[VascularProblem, Linearization[Component]] !{} =
+        let m <- linearization(p)
+        if p.flaw == 6 then
+            let drive : Real[Component] = [2.0, 0.0]
+            return D.Ok({dynamics = m.dynamics, drive = drive, readout = m.readout})
+        else
+            if p.flaw == 7 then
+                return D.Err(InvalidParameters)
+            else
+                return D.Ok(m)
+
+define flaws_refused() : Bool !{} =
+    let b : Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let flaws = [1, 2, 3, 4, 5, 6, 7]
+    let coupling_sound <- coupling_laws(LinearCoupling, {flaw = 0})
+    let balloon_sound <- balloon_laws(LinearBalloon, {flaw = 0}, b)
+    let readout_sound <- readout_laws(LinearReadout, {flaw = 0}, b)
+    let model_sound <- model_laws(LinearModel, {flaw = 0})
+    let couplings <- traverse([1, 2, 3, 4], k -> coupling_laws(LinearCoupling, {flaw = k}))
+    let balloons <- traverse(flaws, k -> balloon_laws(LinearBalloon, {flaw = k}, b))
+    let readouts <- traverse([1, 2, 3, 4, 5], k -> readout_laws(LinearReadout, {flaw = k}, b))
+    let models <- traverse(flaws, k -> model_laws(LinearModel, {flaw = k}))
+    let held = sum(select(couplings, 1, 0)) + sum(select(balloons, 1, 0)) + sum(select(readouts, 1, 0)) + sum(select(models, 1, 0))
+    return coupling_sound && balloon_sound && readout_sound && model_sound && held == 0
+
+test "each law holds at a sound linear part and fails at every part that breaks one obligation" [numbers=float64] =
+    expect flaws_refused()
 ```
