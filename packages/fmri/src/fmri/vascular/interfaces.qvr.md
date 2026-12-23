@@ -405,7 +405,7 @@ export define simulate[m : Nat](module M : VascularModel, p : M.Parameters, driv
         let found <- fold(rows, none, s -> i -> first_problem(s, path[i], times[i]))
         case found
             D.None =>
-                return D.Ok(path)
+                return D.Ok(for i : Fin m, k : M.Component. path[i, k])
             D.Some(problem) =>
                 return D.Err(problem)
     else
