@@ -1,9 +1,9 @@
 ---
 title: "Higher-order and moving-average noise"
-description: "Log densities of residual series under stationary AR(p) and ARMA(1,1) noise, scored by a Kalman filter over a companion state that allows missing samples and segment restarts."
+description: "Log densities of residual series under stationary AR(p) and ARMA(1,1) noise, each a linear Gaussian state space model whose state is marginalized, allowing missing samples and segment restarts."
 ---
 
-The prediction of a sample may need more of the past than the previous residual. The first-order model of [`observation.series`](../series.qvr.md) predicts each residual from the last one. This module gives two Gaussian noise models with longer memory: the autoregression of order $p$ and the ARMA(1,1) process. For each, the scores for different masks are marginals of the same joint law. The `ConditionalSeriesNoise` interface thus permits prediction across missing samples, while the `Innovations` interface provides the prediction errors and scales used in the Student model.
+The prediction of a sample may need more of the past than the previous residual. The first-order model of [`observation.series`](../series.qvr.md) predicts each residual from the last one. This module gives two Gaussian noise models with longer memory: the autoregression of order $p$ and the ARMA(1,1) process. For each, the scores for different masks are marginals of the same joint law. Both models implement `GaussianSeriesNoise` of [the interface](interface.qvr.md). Thus `conditional_log_density` predicts across missing samples under either, and `Student` reads the means and scales of its prediction errors from their `predictions`.
 
 ## Autoregression of order p
 
@@ -15,19 +15,21 @@ With missing samples, a prediction needs the joint uncertainty about all $p$ of 
 
 $$A = \begin{pmatrix} \phi_1 & \phi_2 & \cdots & \phi_p\\ 1 & & & 0\\ & \ddots & & \vdots\\ & & 1 & 0 \end{pmatrix}$$
 
-and $\eta_i$ has covariance $Q$ with $Q_{11} = \sigma^2$ and zeros elsewhere. Each segment starts from the stationary covariance $P$, the solution of $P = A P A^{\mathsf T} + Q$, which `ar_filter` obtains by solving the equivalent linear system in the $p^2$ entries of $P$.
+and $\eta_i$ has covariance $Q$ with $Q_{11} = \sigma^2$ and zeros elsewhere. Each segment starts from the stationary covariance $P$, the solution of $P = A P A^{\mathsf T} + Q$, which the private `stationary_covariance` obtains by solving the equivalent linear system in the $p^2$ entries of $P$.
 
-When sample $i$ is observed, the filter conditions on the first coordinate of the state, and otherwise it only advances. The conditioning step is `kalman_update` with loading $(1, 0, \ldots, 0)$, no measurement noise and weight one for an observed sample or zero for a missing one. The advance is `kalman_predict` with transition $A$ and noise $Q$.
+When sample $i$ is observed, the filter conditions on the first coordinate of the state, and otherwise it only advances. The observation thus has loading $(1, 0, \ldots, 0)$, no measurement noise and weight one for an observed sample or zero for a missing one. The private `ar_matrices` gives the transition and the state noise at every position: $A$ and $Q$ in the interior of a segment, and a zero transition with noise $P$ at a segment start, so that the state restarts from the stationary law. The first sample is a segment start whether or not `first` is set there.
 
-A prediction is a `Filter` value: the predicted mean and variance of the next residual together with the function that conditions on that residual and advances. `filter_score` folds over the residuals, carrying the next prediction and the running score, and it returns to the stationary prediction at each segment start. The filter is held as a function because its state has $p$ coordinates, while `Ar.Parameters` must be one type for every order.
+The program `ar_law` scores the residuals under this model. It computes the log likelihood with `log_likelihood_varying` of `std.statespace`, the Kalman filter of the standard library with matrices that change with the position, and scores that total. The private `ar_observation` supplies the remaining arguments, with the state starting at zero with no spread so that the first transition sets its law.
+
+The state has $p$ coordinates, while `Ar.Parameters` must be one type for every order. The family `ArModel` meets this requirement with one constructor, `Stationary`, which holds the innovation scale and a coefficient vector of any length. `Ar.law` reads the order from the value, and `Ar.predictions` applies `kalman_predictions` of the interface to the same matrices.
 
 ## Stationarity
 
-The coefficients must define a stationary process. `Ar.parameters` checks this with the recursion of [Barndorff-Nielsen and Schou (1973)](https://doi.org/10.1016/0047-259X(73)90030-4), which converts the coefficients to partial autocorrelations. The process is stationary exactly when all of them lie in $(-1, 1)$. `stable_ar` folds the recursion over the orders from $p$ down to one, carrying the lowered coefficients and whether every reflection coefficient so far lay in $(-1, 1)$. At order $k$ the reflection coefficient is $\kappa = \phi_{k,k}$, and the coefficients of order $k - 1$ are
+The coefficients must define a stationary process. `Ar.valid` checks this with the recursion of [Barndorff-Nielsen and Schou (1973)](https://doi.org/10.1016/0047-259X(73)90030-4), which converts the coefficients to partial autocorrelations. The process is stationary exactly when all of them lie in $(-1, 1)$. The private `stable_ar` folds the recursion over the orders from $p$ down to one, and the state of the fold holds the lowered coefficients and whether every reflection coefficient so far lay in $(-1, 1)$. At order $k$ the reflection coefficient is $\kappa = \phi_{k,k}$, and the coefficients of order $k - 1$ are
 
 $$\phi_{k-1,j} = \frac{\phi_{k,j} + \kappa\, \phi_{k,k-j}}{1 - \kappa^2}, \qquad j = 1, \ldots, k - 1.$$
 
-`Ar.parameters(innovation_sd, coefficients)` returns the stationary filter when the scale is positive and finite, the order is at least one and the coefficients pass this check. It otherwise returns an invalid parameter value, for which `Ar.valid` is false and the log density is $-\infty$, since every law of [the interface](interface.qvr.md) scores $-\infty$ at parameters that its `valid` refuses.
+`Ar.parameters(innovation_sd, coefficients)` builds the parameter value and checks nothing. `Ar.valid` holds for that value when the scale is positive and finite, the order is at least one and the coefficients pass this check. Where it fails, the log density is $-\infty$, since every law of [the interface](interface.qvr.md) scores $-\infty$ at parameters that its `valid` refuses.
 
 ## ARMA(1,1)
 
@@ -37,9 +39,11 @@ $$r_i = \phi\, r_{i-1} + \varepsilon_i + \theta\, \varepsilon_{i-1}.$$
 
 Here the state is $(r_i, \varepsilon_i)$. The stationary variance of the residual is $\sigma^2(1 + 2\phi\theta + \theta^2)/(1 - \phi^2)$, and its covariance with the current innovation is $\sigma^2$. An AR(1) process observed with independent measurement noise has the autocovariance of an ARMA(1,1) process, so this model suits slow fluctuations recorded by a noisy instrument.
 
-`Arma11.valid` requires a positive finite `innovation_sd`, $|\phi| < 1$ and a finite $\theta$. It does not require invertibility, $|\theta| < 1$, so a client that needs an identified moving-average coefficient must constrain $\theta$ itself.
+The model is scored as a marginalized chain over this state. `arma_cell` draws the state from a bivariate normal law around the transition applied to the previous state, and it observes the residual exactly as the first coordinate, with weight zero for a missing sample. `arma_law` scans the cell over the entries that `arma_entries` builds, where an entry holds the transition, the lower Cholesky factor of the state noise and the weight. In the interior of a segment the transition has first row $(\phi, \theta)$ and the noise is the innovation entering both coordinates. At a segment start the transition is zero and the noise is the stationary covariance of the state.
 
-The block below defines the filter, the stationarity check and the two models.
+`Arma11.law` runs `arma_law` over those entries, and `Arma11.predictions` applies `kalman_predictions` to the same transitions with the noise covariances rebuilt from their factors. `Arma11.valid` requires a positive finite `innovation_sd`, $|\phi| < 1$, a finite $\theta$ and a positive finite stationary variance. It does not require invertibility, $|\theta| < 1$, so a client that needs an identified moving-average coefficient must constrain $\theta$ itself.
+
+The block below defines the stationarity check, the state space matrices, the two laws and the two models.
 
 ```qvr
 import observation.series as S
@@ -219,7 +223,7 @@ export module Arma11
 
 ## Tests
 
-With one coefficient, the companion filter reproduces the AR(1) scores of [`observation.series`](../series.qvr.md), and so does the ARMA(1,1) filter with $\theta = 0$. AR(2) with coefficients $(1/2, 1/5)$ has stationary variance $1/0.585$ and lag-one autocorrelation $0.625$, and ARMA(1,1) with $\phi = 1/2$ and $\theta = 1/4$ has stationary variance $1.75$ and lag-one autocovariance $1.125$. These values determine the lag-two covariances, so the conditional test scores the first residual given only the third and compares the result with the bivariate Gaussian formula.
+With one coefficient, the companion filter reproduces the AR(1) scores of [`observation.series`](../series.qvr.md), and so does the ARMA(1,1) chain with $\theta = 0$. AR(2) with coefficients $(1/2, 1/5)$ has stationary variance $1/0.585$ and lag-one autocorrelation $0.625$, and ARMA(1,1) with $\phi = 1/2$ and $\theta = 1/4$ has stationary variance $1.75$ and lag-one autocovariance $1.125$. These values determine the lag-two covariances, so the conditional test scores the first residual given only the third and compares the result with the bivariate Gaussian formula.
 
 The three tests below make these comparisons to within $10^{-12}$. The first uses a series with a missing sample and a second segment. The others use fully observed starts, and the conditional test leaves the middle sample out of both masks.
 
@@ -312,6 +316,10 @@ define refused_densities() : Bool !{} =
 test "the log density is minus infinity at parameters that valid refuses" [numbers=float64] =
     expect refused_densities()
 ```
+
+Two properties compare the laws with independent computations at 40 drawn cases each, in which the four residuals and both masks are drawn, $\phi$ is one of $-4/5$, $0$ and $1/2$, and $\theta$ is one of $-7/10$, $1/4$ and $3/2$, the last of which is not invertible. The first rebuilds the state space matrices from the entries of the ARMA(1,1) chain and requires the weight of the chain to equal `log_likelihood_varying` of `std.statespace` to within $10^{-9}$ relative to one plus its magnitude.
+
+The second runs the two conditions of the interface at `Arma11`, at an AR(2) with coefficients $(\phi, 0.15)$ and at an AR(3) with coefficients $(\phi, -0.2, 0.1)$, all with an innovation scale of $1.5$. `factorizes` requires each law to be the product of its one-step predictive densities. `marginal_consistent` requires each masked density to be the Gaussian marginal, on the recorded samples, of the joint law that the predictions under the full mask define, which is the condition under which `conditional_log_density` is a conditional density.
 
 ```qvr
 # The ARMA(1,1) chain against the standard library's Kalman filter over the
