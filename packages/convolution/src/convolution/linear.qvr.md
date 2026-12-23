@@ -19,7 +19,7 @@ The integral of the response is thus $c^{\mathsf T}$ applied to the upper right 
 
 ## Named states
 
-Models of physiology tend to have states with names, such as blood flow and volume, and a program is easier to check when its arrays are indexed by those names. `LinearResponse` computes the response over any finite set of components, which a model supplies as a module that satisfies `StateAxis`, as [`fmri.response`](https://github.com/quivers-dev/timeseries/blob/main/packages/fmri/src/fmri/response.qvr.md) does.
+Models of physiology tend to have states with names, such as blood flow and volume, and a program is easier to check when its arrays are indexed by those names. `LinearResponse` computes the response over any finite set of components, which a model supplies as a module that satisfies `StateAxis`, as [`fmri.response`](../../../fmri/src/fmri/response.qvr.md) does.
 
 For dynamics $\dot x = A x + b\,u(t)$ and readout $c$, `impulse` returns $h(\ell)$, and `antiderivative` returns $H(\ell) = \int_0^\ell h(u)\,\mathrm{d}u$ from the exponential of $A$ extended by one coordinate for the input, as in the display above. Both return zero at negative lags, and `antiderivative` also returns zero at lag zero. The type checker establishes that the dynamics, drive, and readout are indexed by the same components. Neither function checks that their entries are finite.
 

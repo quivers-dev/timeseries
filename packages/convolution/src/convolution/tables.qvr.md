@@ -3,7 +3,7 @@ title: "Event tables"
 description: "Computes the predictors of a linear response model from events or held values stored as columns, with one ordered window reduction per basis."
 ---
 
-The events of a recording are often already stored as arrays, and the predictors of [`convolution.encode`](encode.qvr.md) can then be computed from the arrays without first building a [stream](https://github.com/quivers-dev/timeseries/blob/main/packages/timecourse/src/timecourse.qvr.md) of entries. This module takes the columns directly and computes the predictors with the builtin [`ordered_window_sum`](https://quivers.dev/reference/qvr/axes-and-order-statistics/#ordered-window-reductions), which visits the events in their stored order for each prediction time.
+The events of a recording are often already stored as arrays, and the predictors of [`convolution.encode`](encode.qvr.md) can then be computed from the arrays without first building a [stream](../../../timecourse/src/timecourse.qvr.md) of entries. This module takes the columns directly and computes the predictors with the builtin [`ordered_window_sum`](https://quivers.dev/reference/qvr/axes-and-order-statistics/#ordered-window-reductions), which visits the events in their stored order for each prediction time.
 
 ## Event tables
 

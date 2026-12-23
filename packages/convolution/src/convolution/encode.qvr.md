@@ -11,7 +11,7 @@ $$Z_{tc} = \sum_i v_i\, h_c(t - u_i)
 \qquad\text{and}\qquad
 Z_{tc} = \sum_i v_i\,\big[H_c(t - a_i) - H_c(t - b_i)\big].$$
 
-A response with weights $\beta_c$ on the components is then $\sum_c \beta_c Z_{tc}$. Times are in the units of a clock from [`clocks`](https://github.com/quivers-dev/timeseries/tree/main/packages/clocks), and each difference of times is multiplied by the clock's number of seconds per unit before a kernel is evaluated.
+A response with weights $\beta_c$ on the components is then $\sum_c \beta_c Z_{tc}$. Times are in the units of a clock from [`clocks`](../../../clocks/), and each difference of times is multiplied by the clock's number of seconds per unit before a kernel is evaluated.
 
 Only entries whose lags fall within the bounds $[\ell_{\min}, \ell_{\max}]$ of the basis contribute, and for a long recording these are few. The encoder stores the entries in a balanced binary tree, each of whose branches records the earliest start and the latest end beneath it, and it skips a branch whose entries all lie outside the bounds. For a stream in order of time, the work at each prediction time is thus proportional to the number of entries that contribute, plus a term that grows with the logarithm of the length of the stream. A stream in another order gives the same predictors, though fewer branches can be skipped.
 
@@ -25,7 +25,7 @@ What an entry contributes depends only on the support of its stream, and `Contri
 
 The remaining members are the reduction and the checks that [`convolution.tables`](tables.qvr.md) applies to columns. `reduce` computes the predictors from columns of starts, stops, and amplitudes with `ordered_window_sum`. `invalid_rows` marks the rows whose times are invalid, `outside_rows` marks the rows that fall outside an extent, and `invalid_row` is the problem that an invalid row reports.
 
-`Points` and `Intervals` are the two instances. `encode_stream` takes an instance, a basis with $K$ components, a stream of that instance's `Input`, and $n$ prediction times of type `Times` from [`clocks.grids`](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md), and it returns the $n \times K$ array $Z$.
+`Points` and `Intervals` are the two instances. `encode_stream` takes an instance, a basis with $K$ components, a stream of that instance's `Input`, and $n$ prediction times of type `Times` from [`clocks.grids`](../../../clocks/src/clocks/grids.qvr.md), and it returns the $n \times K$ array $Z$.
 
 Through `Points`, an event contributes at a prediction time when its lag $\ell$ satisfies $\ell_{\min} \leq \ell \leq \ell_{\max}$. Through `Intervals`, a held value contributes when $t - a_i > \ell_{\min}$ and $t - b_i < \ell_{\max}$, and the two integrals are then evaluated at $\min(t - a_i, \ell_{\max})$ and $\max(t - b_i, \ell_{\min})$. This clamping equals the displayed difference whenever the integrals are constant outside the bounds, as they are for a basis whose kernels vanish there.
 
