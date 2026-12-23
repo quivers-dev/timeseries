@@ -13,9 +13,11 @@ Scoring the $C$ processed channels as though they were independent would instead
 
 Another orthonormal basis for the same directions gives the same density, since the change of basis is an orthogonal map of the coordinates and leaves $\lVert Z \rVert_F$ unchanged. The basis must span the range of the processing that was applied to the data, and the prediction must have been processed in the same way. [`eeg.reference`](https://github.com/quivers-dev/timeseries/blob/main/packages/eeg/src/eeg/reference.qvr.md) constructs $U$ for the average reference.
 
-`coordinates` returns the product of `values` with `basis` for any two matrices of matching shape, and has no failure case. Use it to obtain the projected values for another noise law, such as one of the models in [`observation.series`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series.qvr.md).
+`coordinates` returns the product of `values` with `basis` for any two matrices of matching shape, and it has no failure case. It also gives the projected values for another noise law, such as one of the models in [`observation.series`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series.qvr.md).
 
-`referenced_gaussian` returns the log density above for `observed` $Y$, `predicted` $\widehat{Y}$, `basis` $U$ and `scale` $\sigma$. The type checker establishes only that the shapes agree. The function returns `InvalidParameters` unless the scale is positive and finite and the columns of the basis are orthonormal, which it measures by requiring the absolute entries of $U^{\mathsf T} U - I$ to sum to at most $10^{-9}$. It does not check that $K < C$. The constant $0.9189385332046727$ in the code is $\tfrac{1}{2}\log 2\pi$.
+The program `coordinate_law` states the density. It observes a matrix of coordinates, with a row for each time and a column for each retained direction, under independent normal laws with mean zero and standard deviation `scale`, and the log weight of that observation is $\log p(Z)$.
+
+`referenced_gaussian` returns the log density above for `observed` $Y$, `predicted` $\widehat{Y}$, `basis` $U$ and `scale` $\sigma$, as the log weight of `coordinate_law` at the coordinates of the residual. The type checker establishes only that the shapes agree. The function returns `InvalidParameters` unless the scale is positive and finite and the columns of the basis are orthonormal, which it measures by requiring the absolute entries of $U^{\mathsf T} U - I$ to sum to at most $10^{-9}$. It does not check that $K < C$.
 
 ```qvr
 import std.data as D
@@ -59,9 +61,9 @@ export define referenced_gaussian[Time : Nat, Channel : Nat, Rank : Nat](
 
 ## Example
 
-The average reference over two channels leaves the single direction $(1, -1)/\sqrt{2}$. The observation $(1, -1)$ has the coordinate $\sqrt{2}$, so with a zero prediction and $\sigma = 1$ its log density is $-1 - \log\sqrt{2\pi} \approx -1.9189$. The test compares the returned value with that number to within $10^{-12}$. Scoring both channels as independent would instead give $-1 - 2\log\sqrt{2\pi} \approx -2.8379$, so the tolerance separates the two treatments.
+The average reference over two channels leaves the single direction $(1, -1)/\sqrt{2}$. The observation $(1, -1)$ has the coordinate $\sqrt{2}$, so with a zero prediction and $\sigma = 1$ its log density is $-1 - \log\sqrt{2\pi} \approx -1.9189$. The first test compares the returned value with that number to within $10^{-12}$. Scoring both channels as independent would instead give $-1 - 2\log\sqrt{2\pi} \approx -2.8379$, and so the tolerance separates the two treatments.
 
-The second test checks the refusals: a scale of zero, a negative scale, a basis column of length $\sqrt{2}$, and two unit columns with an inner product of $1/2$. The property then checks the invariance stated above. On 60 drawn cases it scores the same data under the Helmert basis of three channels and under that basis rotated by a drawn angle, and it requires the two scores to agree to within $10^{-9}(1 + |s|)$ for a score $s$.
+The second test checks four refusals, which are a scale of zero, a negative scale, a basis column of length $\sqrt{2}$, and two unit columns with an inner product of $1/2$. The property then checks the invariance under a change of basis that is stated above. On 60 drawn cases, with the scale taken from $0.5$, $1$ and $3$, it scores the same data under the Helmert basis of three channels and under that basis rotated by a drawn angle, and it requires the two scores to agree to within $10^{-9}(1 + |s|)$ for a score $s$.
 
 ```qvr
 define score(result : D.Result[P.Problem, Real]) : Real !{} =
