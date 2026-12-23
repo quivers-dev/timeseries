@@ -29,7 +29,7 @@ The client chooses the basis and its bounds, the prediction times, and, for [`co
 | [`convolution.fourier`](src/convolution/fourier.qvr.md) | `fourier`, `hann_fourier` | harmonics on a window, with and without a Hann taper |
 | [`convolution.splines`](src/convolution/splines.qvr.md) | `tabulated`, `bspline` | piecewise linear tables and B-splines with integrals from splines of one higher degree |
 | [`convolution.linear`](src/convolution/linear.qvr.md) | `linear_system`, `LinearResponse` | the impulse response $c^{\mathsf T} e^{A\ell} b$ and its integral over numbered or named components |
-| [`convolution.encode`](src/convolution/encode.qvr.md) | `Predictor`, `encode`, `encode_points`, `encode_intervals`, `design`, `sample_points` | superposition of responses to streams of events and held values |
+| [`convolution.encode`](src/convolution/encode.qvr.md) | `Contribution`, `Points`, `Intervals`, `Entry`, `Entries`, `encode_stream`, `Predictor`, `encode`, `design`, `sample_points` | superposition of responses to streams of events and held values |
 | [`convolution.tables`](src/convolution/tables.qvr.md) | `EventTable`, `encode_table` | the same predictors from events stored as columns |
 | [`convolution.history`](src/convolution/history.qvr.md) | `History`, `history_points` | responses to events that depend on the events strictly before them |
 | [`convolution.adaptation`](src/convolution/adaptation.qvr.md) | `recovery`, `causal_history` | divisive reduction of amplitude by earlier drive |

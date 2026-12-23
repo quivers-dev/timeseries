@@ -130,9 +130,9 @@ export define history_points[P : Type, C0 : Type, n : Nat, K : Nat](x : T.Stream
 
 ## Tests
 
-The first test checks the mismatch of units. A stream on a clock in seconds and prediction times on a clock of the same run in milliseconds are refused with `UnitMismatch` by `encode_points`, `encode_intervals`, `encode_table`, and `history_points`. The same four functions refuse prediction times on a clock of another run with the same unit, and the test requires `WrongRun` from each.
+The first test checks the mismatch of units. A stream on a clock in seconds and prediction times on a clock of the same run in milliseconds are refused with `UnitMismatch` by `encode_stream` through `Points` and through `Intervals`, by `encode_table`, and by `history_points`. The same four functions refuse prediction times on a clock of another run with the same unit, and the test requires `WrongRun` from each.
 
-The second test uses four events at 0 s, 1 s, 1 s, and 3 s with values 2, 3, 5, and 7. With a response function that ignores its history and returns the value times a box on $[0, 1.5)$, `history_points` gives exactly the predictors of `encode_points` at 0 s, 1 s, and 2 s, which are 2, 10, and 8. With a response function that multiplies the value by one plus the number of earlier events, the predictors are 2, 18, and 16. The two events at 1 s each count only the event at 0 s, and neither counts the other or the later event at 3 s.
+The second test uses four events at 0 s, 1 s, 1 s, and 3 s with values 2, 3, 5, and 7. With a response function that ignores its history and returns the value times a box on $[0, 1.5)$, `history_points` gives exactly the predictors of `encode_stream` through `Points` at 0 s, 1 s, and 2 s, which are 2, 10, and 8. With a response function that multiplies the value by one plus the number of earlier events, the predictors are 2, 18, and 16. The two events at 1 s each count only the event at 0 s, and neither counts the other or the later event at 3 s.
 
 The same four events in another order give the same predictors, which checks the path for streams that are not in order of time. The response functions in these tests use only the number of earlier events. The last test fixes the order of the events within a history with a response that returns the value of the first event of the history at lag zero. For events with values 2, 3 and 5 at 0, 1 and 2 s, a stream in order of time gives the predictors 0, 2 and 3 at those times, so that the most recent earlier event comes first. The same events in the stream order 1, 2, 0 s give 0, 2 and 2, since the history then reverses the order of the stream.
 
@@ -161,8 +161,8 @@ define refuses_other_units() : Bool !{} =
     let basis <- Cv.box(0.0, 1.0)
     case basis
         D.Ok(b) =>
-            let a <- E.encode_points[Acquisition, 1, 1](b, points, at)
-            let c <- E.encode_intervals[Acquisition, 1, 1](b, spans, at)
+            let a <- E.encode_stream[Acquisition, 1, 1](E.Points, b, points, at)
+            let c <- E.encode_stream[Acquisition, 1, 1](E.Intervals, b, spans, at)
             let d <- Tb.encode_table[Acquisition, 1, 1, 1](b, rows, at)
             let e <- history_points[Real, Acquisition, 1, 1](points, at, constant)
             let first <- unit_mismatch[1, 1](a)
@@ -193,8 +193,8 @@ define refuses_other_runs() : Bool !{} =
     let basis <- Cv.box(0.0, 1.0)
     case basis
         D.Ok(b) =>
-            let a <- E.encode_points[Acquisition, 1, 1](b, points, at)
-            let c <- E.encode_intervals[Acquisition, 1, 1](b, spans, at)
+            let a <- E.encode_stream[Acquisition, 1, 1](E.Points, b, points, at)
+            let c <- E.encode_stream[Acquisition, 1, 1](E.Intervals, b, spans, at)
             let d <- Tb.encode_table[Acquisition, 1, 1, 1](b, rows, at)
             let e <- history_points[Real, Acquisition, 1, 1](points, at, constant)
             let first <- wrong_run[1, 1](a)
@@ -213,7 +213,7 @@ test "each encoder distinguishes a mismatch of units from another run" [numbers=
     expect refuses_other_runs()
 
 define stationary_reduction(basis : Cv.Basis[1], stream : T.Stream[Real, Acquisition, T.Point], at : G.Times[Acquisition, 3]) : Bool !{} =
-    let stationary <- E.encode_points[Acquisition, 3, 1](basis, stream, at)
+    let stationary <- E.encode_stream[Acquisition, 3, 1](E.Points, basis, stream, at)
     let contextual <- history_points[Real, Acquisition, 3, 1](stream, at, fixed)
     case (stationary, contextual)
         (D.Ok(a), D.Ok(b)) =>
@@ -255,7 +255,7 @@ define history_examples() : Bool !{} =
     case (basis, result, reordered)
         (D.Ok(fixed), D.Ok(values), D.Ok(others)) =>
             let reduced <- stationary_reduction(fixed, real_stream, at)
-            let stationary <- E.encode_points[Acquisition, 3, 1](fixed, real_stream, at)
+            let stationary <- E.encode_stream[Acquisition, 3, 1](E.Points, fixed, real_stream, at)
             case stationary
                 D.Ok(z) =>
                     return reduced && z[0, 0] == 2.0 && z[1, 0] == 10.0 && z[2, 0] == 8.0 && values[0, 0] == 2.0 && values[1, 0] == 18.0 && values[2, 0] == 16.0 && others[0, 0] == 2.0 && others[1, 0] == 18.0 && others[2, 0] == 16.0

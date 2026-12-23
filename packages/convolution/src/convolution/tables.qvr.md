@@ -20,7 +20,7 @@ The function refuses an input for the first of the following reasons that applie
 5. A prediction time is not finite (`InvalidTime`).
 6. An amplitude is not finite, or an entry of the result is not finite (`NonFinite`).
 
-The following block defines the table type, these checks and `encode_table`.
+The checks of a row and the reduction come from the `Contribution` instance of [`convolution.encode`](encode.qvr.md) for the table's support, `Points` for point rows and `Intervals` for held rows. The following block defines the table type, these checks and `encode_table`.
 
 ```qvr
 import clocks as C
@@ -35,60 +35,34 @@ export family EventTable[C0 : Type, e : Nat] : Type
     constructor PointRows : C.Clock[C0](C.Metric) * T.Extent * Real[Fin e] * Real[Fin e] -> EventTable[C0, e]
     constructor HeldRows : C.Clock[C0](C.Metric) * T.Extent * Real[Fin e] * Real[Fin e] * Real[Fin e] -> EventTable[C0, e]
 
-define reduce_table[e : Nat, n : Nat, K : Nat](starts : Real[Fin e], ends : Real[Fin e], amplitudes : Real[Fin e], queries : Real[Fin n], basis : Cv.Basis[K], seconds : Real, held : Bool) : Real[Fin n, Fin K] !{} =
-    if length(starts) == 0 || length(queries) == 0 then
-        return for i : Fin n. for k : Fin K. 0.0
-    else
-        let zero = for k : Fin K. 0.0
-        if held then
-            return ordered_window_sum(starts, ends, amplitudes, queries, seconds, basis.low, basis.high, true, zero, basis.integrals)
-        else
-            return ordered_window_sum(starts, ends, amplitudes, queries, seconds, basis.low, basis.high, false, zero, basis.values)
-
-define invalid_event_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e], held : Bool) : Bool[Fin e] !{} =
-    if held then
-        return for j : Fin e. starts[j] - starts[j] != 0.0 || stops[j] - stops[j] != 0.0 || starts[j] >= stops[j]
-    else
-        return for j : Fin e. starts[j] - starts[j] != 0.0
-
-define outside_event_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e], held : Bool, declared : Bool, low : Real, high : Real) : Bool[Fin e] !{} =
-    if declared then
-        if held then
-            return for j : Fin e. starts[j] < low || stops[j] > high
-        else
-            return for j : Fin e. starts[j] < low || starts[j] >= high
-    else
-        return for j : Fin e. false
-
-define first_table_entry_issue[e : Nat](starts : Real[Fin e], stops : Real[Fin e], held : Bool, declared : Bool, low : Real, high : Real) : D.Option[T.Problem] !{} =
+define first_table_entry_issue[e : Nat](module A : E.Contribution, starts : Real[Fin e], stops : Real[Fin e], declared : Bool, low : Real, high : Real) : D.Option[T.Problem] !{} =
     let count = length(starts)
     if count == 0 then
         return D.None
     else
-        let invalid <- invalid_event_rows[e](starts, stops, held)
-        let outside <- outside_event_rows[e](starts, stops, held, declared, low, high)
+        let invalid <- A.invalid_rows[e](starts, stops)
+        let placed <- A.outside_rows[e](starts, stops, low, high)
+        let outside = for j : Fin e. declared && placed[j]
         let indices = for j : Fin e. select(invalid[j] || outside[j], j, count)
         let first = min(indices)
         if first == count then
             return D.None
         else
             if invalid[first] then
-                if held then
-                    return D.Some(T.InvalidInterval)
-                else
-                    return D.Some(T.InvalidTime)
+                let reason <- A.invalid_row()
+                return D.Some(reason)
             else
                 return D.Some(T.OutsideExtent)
 
-define table_extent_issue[e : Nat](extent : T.Extent, starts : Real[Fin e], stops : Real[Fin e], held : Bool) : D.Option[T.Problem] !{} =
+define table_extent_issue[e : Nat](module A : E.Contribution, extent : T.Extent, starts : Real[Fin e], stops : Real[Fin e]) : D.Option[T.Problem] !{} =
     case extent
         T.Undeclared =>
-            first_table_entry_issue[e](starts, stops, held, false, 0.0, 0.0)
+            first_table_entry_issue[e](A, starts, stops, false, 0.0, 0.0)
         T.Declared(low, high) =>
             let start_ok <- Math.finite(low)
             let stop_ok <- Math.finite(high)
             if start_ok && stop_ok && low < high then
-                first_table_entry_issue[e](starts, stops, held, true, low, high)
+                first_table_entry_issue[e](A, starts, stops, true, low, high)
             else
                 return D.Some(T.InvalidInterval)
 
@@ -99,13 +73,13 @@ define checked_table_rows[n : Nat, K : Nat](rows : Real[Fin n, Fin K]) : D.Resul
     else
         return D.Err(Cv.NonFinite)
 
-define table_rows[C0 : Type, e : Nat, n : Nat, K : Nat](basis : Cv.Basis[K], clock : C.Clock[C0](C.Metric), extent : T.Extent, at : G.Times[C0, n], starts : Real[Fin e], stops : Real[Fin e], amplitudes : Real[Fin e], held : Bool) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
+define table_rows[C0 : Type, e : Nat, n : Nat, K : Nat](module A : E.Contribution, basis : Cv.Basis[K], clock : C.Clock[C0](C.Metric), extent : T.Extent, at : G.Times[C0, n], starts : Real[Fin e], stops : Real[Fin e], amplitudes : Real[Fin e]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
     let seconds <- C.seconds_per_unit[C0](clock)
     let positive <- C.finite(seconds)
     if not positive || seconds <= 0.0 then
         return D.Err(Cv.TimeProblem(T.TimeProblem(C.InvalidTime)))
     else
-        let issue <- table_extent_issue[e](extent, starts, stops, held)
+        let issue <- table_extent_issue[e](A, extent, starts, stops)
         case (issue, at)
             (D.Some(reason), _) =>
                 return D.Err(Cv.TimeProblem(reason))
@@ -121,24 +95,27 @@ define table_rows[C0 : Type, e : Nat, n : Nat, K : Nat](basis : Cv.Basis[K], clo
                         return D.Err(Cv.TimeProblem(T.InvalidTime))
                     else
                         if values_ok then
-                            let rows <- reduce_table[e, n, K](starts, stops, amplitudes, queries, basis, seconds, held)
-                            checked_table_rows[n, K](rows)
+                            if length(starts) == 0 || length(queries) == 0 then
+                                return D.Ok(for i : Fin n. for k : Fin K. 0.0)
+                            else
+                                let rows <- A.reduce[e, n, K](starts, stops, amplitudes, queries, basis, seconds)
+                                checked_table_rows[n, K](rows)
                         else
                             return D.Err(Cv.NonFinite)
 
 export define encode_table[C0 : Type, e : Nat, n : Nat, K : Nat](basis : Cv.Basis[K], table : EventTable[C0, e], at : G.Times[C0, n]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
     case table
         PointRows(clock, extent, times, amplitudes) =>
-            table_rows[C0, e, n, K](basis, clock, extent, at, times, times, amplitudes, false)
+            table_rows[C0, e, n, K](E.Points, basis, clock, extent, at, times, times, amplitudes)
         HeldRows(clock, extent, starts, stops, amplitudes) =>
-            table_rows[C0, e, n, K](basis, clock, extent, at, starts, stops, amplitudes, true)
+            table_rows[C0, e, n, K](E.Intervals, basis, clock, extent, at, starts, stops, amplitudes)
 ```
 
 ## Tests
 
 The first test places four events at time zero with amplitudes $10^{16}$, $1$, $-10^{16}$ and $2$. In double precision the sum taken in this order is 2, since $10^{16} + 1$ rounds to $10^{16}$, whereas the exact sum is 3 and an order that cancels the two large amplitudes first gives 3. The test thus fails if the reduction reorders the events. With a kernel equal to one on $[0, 1]$, it requires the point encoding to be exactly 2 at the prediction times 0, 0.5 and 1 and zero at $-2$ and 2.5, and the encoding of the same amplitudes held over $[0, 1)$ to be 1 at 0.5, 2 at 1 and zero at the other three times. It also requires the reasons `WrongRun` for prediction times on another run and `InvalidInterval` for held rows whose stops equal their starts.
 
-The second test gives the same two held rows to `encode_table` and to `encode_intervals` in six cases, each with more than one invalid input, and requires both to refuse for the same expected reason. The expected reasons are, in turn, a row outside the extent, an invalid row, a clock mismatch, a prediction time that is not finite, an amplitude that is not finite and an invalid clock. An invalid declared extent appears only as a competing defect in the last case, so the second reason above is never the expected one. The third test checks the column predicate directly: it accepts an empty column and one with entries of magnitude $10^{308}$, and rejects columns that contain $+\infty$, $-\infty$ or an undefined value.
+The second test gives the same two held rows to `encode_table` and to `encode_stream` through `Intervals` in six cases, each with more than one invalid input, and requires both to refuse for the same expected reason. The expected reasons are, in turn, a row outside the extent, an invalid row, a clock mismatch, a prediction time that is not finite, an amplitude that is not finite and an invalid clock. An invalid declared extent appears only as a competing defect in the last case, so the second reason above is never the expected one. The third test checks the column predicate directly: it accepts an empty column and one with entries of magnitude $10^{308}$, and rejects columns that contain $+\infty$, $-\infty$ or an undefined value.
 
 ```qvr
 family Acquisition : Type
@@ -201,7 +178,7 @@ define same_table_problem(basis : Cv.Basis[1], starts : Real[Fin 2], stops : Rea
     let entries = D.Cons(T.Held(starts[0], stops[0], amplitudes[0]), D.Cons(T.Held(starts[1], stops[1], amplitudes[1]), D.Nil))
     let stream : T.Stream[Real, Acquisition, T.Interval] = T.Stream(base, extent, entries)
     let table : EventTable[Acquisition, 2] = HeldRows(base, extent, starts, stops, amplitudes)
-    let original <- E.encode_intervals[Acquisition, 1, 1](basis, stream, at)
+    let original <- E.encode_stream[Acquisition, 1, 1](E.Intervals, basis, stream, at)
     let dense <- encode_table[Acquisition, 2, 1, 1](basis, table, at)
     let old_problem <- table_problem(original)
     let dense_problem <- table_problem(dense)

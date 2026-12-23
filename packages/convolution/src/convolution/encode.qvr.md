@@ -19,13 +19,13 @@ The same predictors can be computed from events stored as columns with [`convolu
 
 ## Encoding a stream
 
-`encode_points` takes a basis with $K$ components, a point stream of real amplitudes, and $n$ prediction times of type `Times` from [`clocks.grids`](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md), and it returns the $n \times K$ array $Z$. An event contributes at a prediction time when its lag $\ell$ satisfies $\ell_{\min} \leq \ell \leq \ell_{\max}$. `encode_intervals` does the same for a stream of held values. A held value contributes when $t - a_i > \ell_{\min}$ and $t - b_i < \ell_{\max}$, and the two integrals are then evaluated at $\min(t - a_i, \ell_{\max})$ and $\max(t - b_i, \ell_{\min})$. This clamping equals the displayed difference whenever the integrals are constant outside the bounds, as they are for a basis whose kernels vanish there.
+What an entry contributes depends only on its support, and `Contribution` is the signature of a support's contribution: the type `Input` of its streams, `checked`, which validates a stream and gives its clock and entries as `Entry` records of a start, a stop and a value, `add`, which adds one entry to a row of predictors, and the checks and the reduction that [`convolution.tables`](tables.qvr.md) applies to columns. `Points` and `Intervals` are its two instances. `encode_stream` takes an instance, a basis with $K$ components, a stream of that instance's `Input`, and $n$ prediction times of type `Times` from [`clocks.grids`](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md), and it returns the $n \times K$ array $Z$. Through `Points`, an event contributes at a prediction time when its lag $\ell$ satisfies $\ell_{\min} \leq \ell \leq \ell_{\max}$. Through `Intervals`, a held value contributes when $t - a_i > \ell_{\min}$ and $t - b_i < \ell_{\max}$, and the two integrals are then evaluated at $\min(t - a_i, \ell_{\max})$ and $\max(t - b_i, \ell_{\min})$. This clamping equals the displayed difference whenever the integrals are constant outside the bounds, as they are for a basis whose kernels vanish there.
 
-The type `Predictor` wraps either kind of stream, with constructors `Impulses` and `Spans`, and `encode` chooses the encoder by case. The stream and the prediction times share the clock type `C0`, which the type checker establishes. Whether the two clocks belong to the same run and have the same unit is a property of their values, and the encoders check it when they are called.
+The type `Predictor` wraps either kind of stream, with constructors `Impulses` and `Spans`, so that a list can hold both, and `encode` passes each to `encode_stream` with its instance. The stream and the prediction times share the clock type `C0`, which the type checker establishes. Whether the two clocks belong to the same run and have the same unit is a property of their values, and the encoders check it when they are called.
 
-Each encoder returns the first of the following errors that applies.
+`encode_stream` returns the first of the following errors that applies.
 
-1. The stream does not pass `validate` from `timecourse`. The error is `TimeProblem` applied to the reason that `validate` gives.
+1. The stream does not pass `validate` from `timecourse`, which `checked` applies. The error is `TimeProblem` applied to the reason that `validate` gives.
 2. The two clocks differ. `clock_mismatch` returns `UnitMismatch` from `clocks` when they belong to the same run and differ in their seconds per unit, and `WrongRun` otherwise, in both cases inside `TimeProblem`.
 3. A prediction time is not finite (`InvalidTime` from `timecourse`).
 4. An amplitude is not finite (`NonFinite`).
@@ -45,6 +45,19 @@ export family Predictor[C0 : Type] : Type
     constructor Impulses : T.Stream[Real, C0, T.Point] -> Predictor[C0]
     constructor Spans : T.Stream[Real, C0, T.Interval] -> Predictor[C0]
 
+export record Entry {start : Real, stop : Real, value : Real}
+
+export family Entries[C0 : Type] : Type = {clock : C.Clock[C0](C.Metric), entries : D.List[Entry]}
+
+export signature Contribution
+    family Input[C0 : Type] : Type
+    define checked[C0 : Type](x : Input[C0]) : D.Result[T.Problem, Entries[C0]] !{}
+    define add[K : Nat](basis : Cv.Basis[K], upper : Real, lower : Real, value : Real, total : Real[Fin K]) : Real[Fin K] !{}
+    define reduce[e : Nat, n : Nat, K : Nat](starts : Real[Fin e], stops : Real[Fin e], amplitudes : Real[Fin e], queries : Real[Fin n], basis : Cv.Basis[K], seconds : Real) : Real[Fin n, Fin K] !{}
+    define invalid_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e]) : Bool[Fin e] !{}
+    define outside_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e], low : Real, high : Real) : Bool[Fin e] !{}
+    define invalid_row() : T.Problem !{}
+
 define sample_at(entries : D.List[T.Timed[Real](T.Point)], kernel : Cv.Kernel, output : Real) : Real !{} =
     D.fold_left[T.Timed[Real](T.Point), Real](add, 0.0, entries)
 where
@@ -58,12 +71,8 @@ export define sample_points[n : Nat](entries : D.List[T.Timed[Real](T.Point)], t
     let values <- traverse(times, at -> sample_at(entries, kernel, at))
     return values
 
-define finite_entries[s : T.Support](entries : D.List[T.Timed[Real](s)]) : Bool !{} =
-    D.all[T.Timed[Real](s)](finite_value, entries)
-where
-    define finite_value(entry : T.Timed[Real](s)) : Bool !{} =
-        let bounds <- support_bounds[s](entry)
-        Math.finite(bounds.value)
+define finite_value(entry : Entry) : Bool !{} =
+    Math.finite(entry.value)
 
 define finite_row[K : Nat](ok : Bool, row : Real[Fin K]) : Bool !{} =
     let finite <- Cv.finite_array[K](row)
@@ -76,16 +85,7 @@ export define checked_rows[n : Nat, K : Nat](rows : Real[Fin n, Fin K]) : D.Resu
     else
         return D.Err(Cv.NonFinite)
 
-family SupportTree : Type
-    constructor EmptySupport : SupportTree
-    constructor SupportEntry : Real * Real * Real -> SupportTree
-    constructor SupportBranch : Real * Real * SupportTree * SupportTree -> SupportTree
-
-family SupportSplit[s : T.Support] : Type = {earliest : Real, latest : Real, tree : SupportTree, rest : D.List[T.Timed[Real](s)]}
-
-record SupportBounds {start : Real, stop : Real, value : Real}
-
-define support_bounds[s : T.Support](entry : T.Timed[Real](s)) : SupportBounds !{} =
+define entry_of[s : T.Support](entry : T.Timed[Real](s)) : Entry !{} =
     case entry
         T.Event(time, value) =>
             return {start = time, stop = time, value = value}
@@ -94,11 +94,83 @@ define support_bounds[s : T.Support](entry : T.Timed[Real](s)) : SupportBounds !
         T.Sample(time, value) =>
             return {start = time, stop = time, value = value}
 
-define build_support[s : T.Support](entries : D.List[T.Timed[Real](s)], count : Int) : SupportSplit[s] !{} =
+define checked_entries[C0 : Type, s : T.Support](x : T.Stream[Real, C0, s]) : D.Result[T.Problem, Entries[C0]] !{} =
+    let checked <- T.validate[Real, C0, s](x)
+    case checked
+        D.Err(issue) =>
+            return D.Err(issue)
+        D.Ok(T.Stream(clock, _, entries)) =>
+            let bounded <- D.List.map[T.Timed[Real](s), Entry](bound, entries)
+            return D.Ok({clock = clock, entries = bounded})
+where
+    define bound(entry : T.Timed[Real](s)) : Entry !{} =
+        entry_of[s](entry)
+
+export module Points : Contribution
+    export family Input[C0 : Type] : Type = T.Stream[Real, C0, T.Point]
+
+    export define checked[C0 : Type](x : Input[C0]) : D.Result[T.Problem, Entries[C0]] !{} =
+        checked_entries[C0, T.Point](x)
+
+    export define add[K : Nat](basis : Cv.Basis[K], upper : Real, lower : Real, value : Real, total : Real[Fin K]) : Real[Fin K] !{} =
+        if upper >= basis.low && upper <= basis.high then
+            let response <- basis.values(upper)
+            return total + value * response
+        else
+            return total
+
+    export define reduce[e : Nat, n : Nat, K : Nat](starts : Real[Fin e], stops : Real[Fin e], amplitudes : Real[Fin e], queries : Real[Fin n], basis : Cv.Basis[K], seconds : Real) : Real[Fin n, Fin K] !{} =
+        let zero = for k : Fin K. 0.0
+        return ordered_window_sum(starts, stops, amplitudes, queries, seconds, basis.low, basis.high, false, zero, basis.values)
+
+    export define invalid_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e]) : Bool[Fin e] !{} =
+        return for j : Fin e. starts[j] - starts[j] != 0.0
+
+    export define outside_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e], low : Real, high : Real) : Bool[Fin e] !{} =
+        return for j : Fin e. starts[j] < low || starts[j] >= high
+
+    export define invalid_row() : T.Problem !{} =
+        return T.InvalidTime
+
+export module Intervals : Contribution
+    export family Input[C0 : Type] : Type = T.Stream[Real, C0, T.Interval]
+
+    export define checked[C0 : Type](x : Input[C0]) : D.Result[T.Problem, Entries[C0]] !{} =
+        checked_entries[C0, T.Interval](x)
+
+    export define add[K : Nat](basis : Cv.Basis[K], upper : Real, lower : Real, value : Real, total : Real[Fin K]) : Real[Fin K] !{} =
+        if upper > basis.low && lower < basis.high then
+            let end <- basis.integrals(min(upper, basis.high))
+            let begin <- basis.integrals(max(lower, basis.low))
+            return total + value * (end - begin)
+        else
+            return total
+
+    export define reduce[e : Nat, n : Nat, K : Nat](starts : Real[Fin e], stops : Real[Fin e], amplitudes : Real[Fin e], queries : Real[Fin n], basis : Cv.Basis[K], seconds : Real) : Real[Fin n, Fin K] !{} =
+        let zero = for k : Fin K. 0.0
+        return ordered_window_sum(starts, stops, amplitudes, queries, seconds, basis.low, basis.high, true, zero, basis.integrals)
+
+    export define invalid_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e]) : Bool[Fin e] !{} =
+        return for j : Fin e. starts[j] - starts[j] != 0.0 || stops[j] - stops[j] != 0.0 || starts[j] >= stops[j]
+
+    export define outside_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e], low : Real, high : Real) : Bool[Fin e] !{} =
+        return for j : Fin e. starts[j] < low || stops[j] > high
+
+    export define invalid_row() : T.Problem !{} =
+        return T.InvalidInterval
+
+family SupportTree : Type
+    constructor EmptySupport : SupportTree
+    constructor SupportEntry : Real * Real * Real -> SupportTree
+    constructor SupportBranch : Real * Real * SupportTree * SupportTree -> SupportTree
+
+family SupportSplit : Type = {earliest : Real, latest : Real, tree : SupportTree, rest : D.List[Entry]}
+
+define build_support(entries : D.List[Entry], count : Int) : SupportSplit !{} =
     if count > 1 then
         let middle = int(floor(real(count) / 2.0))
-        let first <- build_support[s](entries, middle)
-        let second <- build_support[s](first.rest, count - middle)
+        let first <- build_support(entries, middle)
+        let second <- build_support(first.rest, count - middle)
         let earliest = min(first.earliest, second.earliest)
         let latest = max(first.latest, second.latest)
         return {earliest = earliest, latest = latest, tree = SupportBranch(earliest, latest, first.tree, second.tree), rest = second.rest}
@@ -107,26 +179,25 @@ define build_support[s : T.Support](entries : D.List[T.Timed[Real](s)], count : 
             D.Nil =>
                 return {earliest = 0.0, latest = 0.0, tree = EmptySupport, rest = D.Nil}
             D.Cons(entry, rest) =>
-                let bounds <- support_bounds[s](entry)
-                return {earliest = bounds.start, latest = bounds.stop, tree = SupportEntry(bounds.start, bounds.stop, bounds.value), rest = rest}
+                return {earliest = entry.start, latest = entry.stop, tree = SupportEntry(entry.start, entry.stop, entry.value), rest = rest}
 
-define support_tree[s : T.Support](entries : D.List[T.Timed[Real](s)]) : SupportTree !{} =
-    let count <- D.length[T.Timed[Real](s)](entries)
-    let built <- build_support[s](entries, count)
+define support_tree(entries : D.List[Entry]) : SupportTree !{} =
+    let count <- D.length[Entry](entries)
+    let built <- build_support(entries, count)
     return built.tree
 
-define window_row[K : Nat](basis : Cv.Basis[K], tree : SupportTree, at : Real, seconds : Real, total : Real[Fin K], add : Real * Real * Real * Real[Fin K] -> Real[Fin K] !{}) : Real[Fin K] !{} =
+define window_row[K : Nat](module A : Contribution, basis : Cv.Basis[K], tree : SupportTree, at : Real, seconds : Real, total : Real[Fin K]) : Real[Fin K] !{} =
     case tree
         EmptySupport =>
             return total
         SupportEntry(start, stop, value) =>
-            add((at - start) * seconds, (at - stop) * seconds, value, total)
+            A.add[K](basis, (at - start) * seconds, (at - stop) * seconds, value, total)
         SupportBranch(earliest, latest, first, second) =>
             if (at - earliest) * seconds < basis.low || (at - latest) * seconds > basis.high then
                 return total
             else
-                let before <- window_row[K](basis, first, at, seconds, total, add)
-                window_row[K](basis, second, at, seconds, before, add)
+                let before <- window_row[K](A, basis, first, at, seconds, total)
+                window_row[K](A, basis, second, at, seconds, before)
 
 # Why two clocks that are not interchangeable differ.
 export define clock_mismatch[C0 : Type](a : C.Clock[C0](C.Metric), b : C.Clock[C0](C.Metric)) : Cv.Problem !{} =
@@ -136,73 +207,27 @@ export define clock_mismatch[C0 : Type](a : C.Clock[C0](C.Metric), b : C.Clock[C
     else
         return Cv.TimeProblem(T.TimeProblem(C.WrongRun))
 
-export define encode_points[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x : T.Stream[Real, C0, T.Point], at : G.Times[C0, n]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
-    let checked <- T.validate[Real, C0, T.Point](x)
+export define encode_stream[C0 : Type, n : Nat, K : Nat](module A : Contribution, basis : Cv.Basis[K], x : A.Input[C0], at : G.Times[C0, n]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
+    let checked <- A.checked[C0](x)
     case (checked, at)
         (D.Err(issue), _) =>
             return D.Err(Cv.TimeProblem(issue))
-        (D.Ok(T.Stream(clock, _, entries)), G.Times(target, times)) =>
-            let same <- C.same_metric[C0](clock, target)
+        (D.Ok(stream), G.Times(target, times)) =>
+            let same <- C.same_metric[C0](stream.clock, target)
             let times_ok <- Cv.finite_array[n](times)
-            let values_ok <- finite_entries[T.Point](entries)
+            let values_ok <- D.all[Entry](finite_value, stream.entries)
             if not same then
-                let mismatch <- clock_mismatch[C0](clock, target)
+                let mismatch <- clock_mismatch[C0](stream.clock, target)
                 return D.Err(mismatch)
             else
                 if not times_ok then
                     return D.Err(Cv.TimeProblem(T.InvalidTime))
                 else
                     if values_ok then
-                        let seconds <- C.seconds_per_unit[C0](clock)
-                        let tree <- support_tree[T.Point](entries)
+                        let seconds <- C.seconds_per_unit[C0](stream.clock)
+                        let tree <- support_tree(stream.entries)
                         let zero = for k : Fin K. 0.0
-                        let rows <- traverse(times, time -> point_row(basis, tree, time, seconds, zero))
-                        checked_rows[n, K](rows)
-                    else
-                        return D.Err(Cv.NonFinite)
-
-define point_row[K : Nat](basis : Cv.Basis[K], tree : SupportTree, at : Real, seconds : Real, initial : Real[Fin K]) : Real[Fin K] !{} =
-    window_row[K](basis, tree, at, seconds, initial, add)
-where
-    define add(lag : Real, unused : Real, value : Real, total : Real[Fin K]) : Real[Fin K] !{} =
-        if lag >= basis.low && lag <= basis.high then
-            let response <- basis.values(lag)
-            return total + value * response
-        else
-            return total
-
-define interval_row[K : Nat](basis : Cv.Basis[K], tree : SupportTree, at : Real, seconds : Real, initial : Real[Fin K]) : Real[Fin K] !{} =
-    window_row[K](basis, tree, at, seconds, initial, add)
-where
-    define add(upper : Real, lower : Real, value : Real, total : Real[Fin K]) : Real[Fin K] !{} =
-        if upper > basis.low && lower < basis.high then
-            let end <- basis.integrals(min(upper, basis.high))
-            let begin <- basis.integrals(max(lower, basis.low))
-            return total + value * (end - begin)
-        else
-            return total
-
-export define encode_intervals[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x : T.Stream[Real, C0, T.Interval], at : G.Times[C0, n]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
-    let checked <- T.validate[Real, C0, T.Interval](x)
-    case (checked, at)
-        (D.Err(issue), _) =>
-            return D.Err(Cv.TimeProblem(issue))
-        (D.Ok(T.Stream(clock, _, entries)), G.Times(target, times)) =>
-            let same <- C.same_metric[C0](clock, target)
-            let times_ok <- Cv.finite_array[n](times)
-            let values_ok <- finite_entries[T.Interval](entries)
-            if not same then
-                let mismatch <- clock_mismatch[C0](clock, target)
-                return D.Err(mismatch)
-            else
-                if not times_ok then
-                    return D.Err(Cv.TimeProblem(T.InvalidTime))
-                else
-                    if values_ok then
-                        let seconds <- C.seconds_per_unit[C0](clock)
-                        let tree <- support_tree[T.Interval](entries)
-                        let zero = for k : Fin K. 0.0
-                        let rows <- traverse(times, time -> interval_row(basis, tree, time, seconds, zero))
+                        let rows <- traverse(times, time -> window_row[K](A, basis, tree, time, seconds, zero))
                         checked_rows[n, K](rows)
                     else
                         return D.Err(Cv.NonFinite)
@@ -210,9 +235,9 @@ export define encode_intervals[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K],
 export define encode[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x : Predictor[C0], at : G.Times[C0, n]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
     case x
         Impulses(points) =>
-            encode_points[C0, n, K](basis, points, at)
+            encode_stream[C0, n, K](Points, basis, points, at)
         Spans(intervals) =>
-            encode_intervals[C0, n, K](basis, intervals, at)
+            encode_stream[C0, n, K](Intervals, basis, intervals, at)
 ```
 
 ## Design arrays
@@ -252,7 +277,7 @@ where
 
 The first test uses a clock in milliseconds and a triangle that peaks at 0.5 s and ends at 1 s. An event of amplitude 2 at 1 s gives a prediction of 2 at 1.5 s and of 0 at 0.5 s and 2.25 s. A value of 2 held from 1 s to 2 s gives 0.5 at 1.5 s, 1 at 2 s, and 0 at 3 s. The same held value through a box on $[0, 1)$ gives 1 at 1.5 s and 1.5 at 2.25 s. The stream of held values lists two other intervals first, one that ends at $-4$ s and one that starts at 5 s, so the test also checks that entries out of temporal order and outside the bounds leave the result unchanged.
 
-The second test superposes two unit events one second apart through an FIR basis with two bins of one second, and it weights the bins by 1 and 2. The predictions at 0 s, 1 s, and 2 s are 1, 3, and 2, the last because a lag equal to the upper bound falls outside the half-open second bin. The test also checks that `encode_points` refuses prediction times on a clock of another run with `WrongRun`.
+The second test superposes two unit events one second apart through an FIR basis with two bins of one second, and it weights the bins by 1 and 2. The predictions at 0 s, 1 s, and 2 s are 1, 3, and 2, the last because a lag equal to the upper bound falls outside the half-open second bin. The test also checks that `encode_stream` through `Points` refuses prediction times on a clock of another run with `WrongRun`.
 
 The third test calls `sample_points` with the triangle at the times of two events, one of them with a negative amplitude, and with an empty list. The last checks that `design` reports the first input it refuses, here a stream with an event outside its declared extent that precedes a stream on another run, and that it refuses three inputs where two are declared.
 
@@ -278,9 +303,9 @@ define point_and_span() : Bool !{} =
     let box <- Cv.box(0.0, 1.0)
     case (pulse, box)
         (D.Ok(t), D.Ok(b)) =>
-            let point_values <- encode_points[Acquisition, 3, 1](t, impulse, grid)
-            let box_values <- encode_intervals[Acquisition, 3, 1](b, span, grid)
-            let held_values <- encode_intervals[Acquisition, 3, 1](t, span, held_grid)
+            let point_values <- encode_stream[Acquisition, 3, 1](Points, t, impulse, grid)
+            let box_values <- encode_stream[Acquisition, 3, 1](Intervals, b, span, grid)
+            let held_values <- encode_stream[Acquisition, 3, 1](Intervals, t, span, held_grid)
             case (point_values, box_values, held_values)
                 (D.Ok(z), D.Ok(h), D.Ok(w)) =>
                     return z[0, 0] == 0.0 && z[1, 0] == 2.0 && z[2, 0] == 0.0 && h[0, 0] == 0.0 && h[1, 0] == 1.0 && h[2, 0] == 1.5 && w[0, 0] == 0.5 && w[1, 0] == 1.0 && w[2, 0] == 0.0
@@ -301,7 +326,7 @@ define direct_design() : Bool !{} =
     case taps
         D.Ok(b) =>
             let calculated <- design[Acquisition, 3, 1, 2](b, predictors, schedule)
-            let refused <- encode_points[Acquisition, 3, 2](b, stream, wrong)
+            let refused <- encode_stream[Acquisition, 3, 2](Points, b, stream, wrong)
             case (calculated, refused)
                 (D.Ok(z), D.Err(Cv.TimeProblem(T.TimeProblem(C.WrongRun)))) =>
                     let predicted = for i : Fin 3. z[i, 0, 0] + 2.0 * z[i, 0, 1]
@@ -380,14 +405,14 @@ define nonfinite_refusals() : Bool !{} =
     let made <- Cv.box(0.0, 1.0)
     case made
         D.Ok(b) =>
-            let amplitude_point <- encode_points[Acquisition, 1, 1](b, late_nan, normal)
-            let amplitude_held <- encode_intervals[Acquisition, 1, 1](b, late_held_nan, normal)
-            let time_point <- encode_points[Acquisition, 2, 1](b, point, unbounded)
-            let time_held <- encode_intervals[Acquisition, 2, 1](b, held, unbounded)
-            let both_point <- encode_points[Acquisition, 2, 1](b, late_nan, unbounded)
-            let both_held <- encode_intervals[Acquisition, 2, 1](b, late_held_nan, unbounded)
-            let sum_point <- encode_points[Acquisition, 1, 1](explosive, point, normal)
-            let sum_held <- encode_intervals[Acquisition, 1, 1](explosive, held, normal)
+            let amplitude_point <- encode_stream[Acquisition, 1, 1](Points, b, late_nan, normal)
+            let amplitude_held <- encode_stream[Acquisition, 1, 1](Intervals, b, late_held_nan, normal)
+            let time_point <- encode_stream[Acquisition, 2, 1](Points, b, point, unbounded)
+            let time_held <- encode_stream[Acquisition, 2, 1](Intervals, b, held, unbounded)
+            let both_point <- encode_stream[Acquisition, 2, 1](Points, b, late_nan, unbounded)
+            let both_held <- encode_stream[Acquisition, 2, 1](Intervals, b, late_held_nan, unbounded)
+            let sum_point <- encode_stream[Acquisition, 1, 1](Points, explosive, point, normal)
+            let sum_held <- encode_stream[Acquisition, 1, 1](Intervals, explosive, held, normal)
             let a <- encode_problem[1, 1](amplitude_point)
             let c <- encode_problem[1, 1](amplitude_held)
             let d <- encode_problem[2, 1](time_point)
