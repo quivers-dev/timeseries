@@ -234,6 +234,10 @@ export define encode_stream[C0 : Type, n : Nat, K : Nat](module A : Contribution
 where
     define contribute(upper : Real, lower : Real, value : Real, total : Real[Fin K]) : Real[Fin K] !{} =
         A.add[K](basis, upper, lower, value, total)
+    # The traverse calls `row`, and `window_row` takes `contribute` as a
+    # function value in place of the module `A`: inside a traverse function
+    # value, a call with static arguments is refused, and so is passing it a
+    # module; a local definition without static arguments is accepted.
     define row(tree : SupportTree, time : Real, seconds : Real, total : Real[Fin K]) : Real[Fin K] !{} =
         window_row[K](contribute, basis, tree, time, seconds, total)
 
