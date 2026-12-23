@@ -6,5 +6,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- `spatial.support` defines volume, surface, and parcel supports with weighted neighbor edges, validates the edges, and averages measurements over regions.
-- `spatial.priors` constructs the weighted graph Laplacian, the intrinsic and proper conditional autoregressive precisions, and a mass-weighted precision from a shifted graph Laplacian.
+- [`spatial`](src/spatial.qvr.md) re-exports the two modules below.
+- [`spatial.support`](src/spatial/support.qvr.md) defines `Support`, which pairs the coordinates of volume, surface, or parcel locations with weighted neighbor `Edges`. `valid_edges` validates the edges, and `aggregation_matrix` and `aggregate` average measurements over regions.
+- [`spatial.priors`](src/spatial/priors.qvr.md) constructs the weighted graph Laplacian with `graph_laplacian`, the intrinsic and proper conditional autoregressive precisions with `icar_precision` and `proper_car_precision`, and a mass-weighted precision from a shifted graph Laplacian with `spde_precision`. The signature `FieldPrior` and its instances `Intrinsic`, `ProperCar`, and `Spde` state the three priors as one family, and `field_log_density` scores a field under any of them, including the singular intrinsic precision.
