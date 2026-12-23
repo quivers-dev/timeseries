@@ -3,7 +3,7 @@ title: "Aligning Layers tokens"
 description: "Derives equal-share anchors from a checked Layers token alignment and a table of acquisition times."
 ---
 
-A parser and a recording may tokenize the same text differently, and a parser measure must still be placed at recorded times. The parser may read *don't* as one token where a forced aligner timed *do* and *n't* separately, and the times that are available belong to the recording's tokens. Placing a parser measure in time thus takes two tables: one that says which recording tokens correspond to each parser token, and one that says when each recording token was acquired.
+A parser and a recording may tokenize the same text differently, and a parser measure must still be placed at recorded times. The parser may read *don't* as one token where a forced aligner timed *do* and *n't* separately, and the times that are available belong to the recording's tokens. Placing a parser measure in time thus takes two tables, one that says which recording tokens correspond to each parser token and one that says when each recording token was acquired.
 
 This module derives [anchors](alignment.qvr.md) from those two tables. The correspondence comes from a [Layers](https://layers.pub) token alignment that [`std.layers`](https://quivers.dev/reference/stdlib/layers.qvr/) has already checked against the tokenizations it names, and the times come from the caller, on the acquisition clock of the study. `equally` composes the two and gives each matched recording token an equal share of the measure. The sections below define the composition, show that its output satisfies the constraint that [allocation](alignment.qvr.md#anchors-and-shares) imposes, and list the ways in which the two tables can fail to agree.
 
@@ -152,7 +152,7 @@ test "Layers projection preserves one-to-many matches and reports missing acquis
     expect projects_layer()
 ```
 
-The second test checks two more refusals on the same alignment. A table with two rows for position 0 is refused with `DuplicateTime(0)`, and a source position outside the source space is refused by `std.layers` and reported as a `TokenLink`. A third test gives one position an acquisition time that is not finite, and the refusal `InvalidTime(1)` names that position.
+The second test checks two more refusals on the same alignment. A table with two rows for position 0, whose times 0.1 and 0.3 differ, is refused with `DuplicateTime(0)`, and the source position 4, which lies outside a source space of one token, is refused by `std.layers` and reported as a `TokenLink`. The third test gives position 1 an infinite acquisition time and expects `InvalidTime(1)`, the problem that holds that position.
 
 ```qvr
 define two_matches() : L.FieldsByName !{} =
@@ -190,7 +190,7 @@ test "Layers projection names the position whose acquisition time is not finite"
     expect refuses_nonfinite_times()
 ```
 
-The third test checks (3) through `place`. The two anchors derived for the source token divide a measure of eight into impulses of four and four. For an alignment in which the source token has no match, `equally` returns no anchors, and `place` then reports `MissingAnchor` for the occurrence.
+The fourth test checks (3) through `place`. The two anchors derived for the source token divide a measure of eight into impulses of four and four. For an alignment in which the source token has no match, `equally` returns no anchors, and `place` then reports `MissingAnchor` for the occurrence.
 
 ```qvr
 family EvidenceClock : Type
