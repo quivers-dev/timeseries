@@ -308,9 +308,13 @@ where
 
 ## Examples
 
-The test below builds a point stream of three words with availabilities 1, 2 and 3 at times 0.3, 0.5 and 0.9, and a placement that puts the three ticks at 0.3, 0.6 and 0.9. Cutting the stream at tick 2 keeps the first two marks, and cutting the result at tick 1 keeps the first, which is the nesting identity at $k = 2$ and $k' = 1$.
+The first test below builds a point stream of three words with availabilities 1, 2 and 3 at times 0.3, 0.5 and 0.9, and a placement that puts the three ticks at 0.3, 0.6 and 0.9. Cutting the stream at tick 2 keeps the first two marks, and cutting the result at tick 1 keeps the first, which is the nesting identity at $k = 2$ and $k' = 1$.
 
-With a tolerance of zero, `admissible` accepts the stream that holds only the first mark, whose time equals the time of its evidence. It refuses the stream cut at tick 2 with `Anticipates("w2")`, since the second mark lies at 0.5 and its evidence arrives at 0.6. The test also checks that `validate` refuses an event at the closing bound of its extent with `OutsideExtent`. A second test varies the tolerance and the placements. The stream cut at tick 2 is accepted with a tolerance of 0.15 and refused with one of 0.05, and a negative tolerance is refused with `InvalidTime`. A placement in another run or in another unit is refused with `WrongRun` or `UnitMismatch`, an unplaced tick with `UnknownTick`, and a held entry is judged by its start. No test exercises a sampled entry.
+With a tolerance of zero, `admissible` accepts the stream that holds only the first mark, whose time equals the time of its evidence. It refuses the stream cut at tick 2 with `Anticipates("w2")`, since the second mark lies at 0.5 and its evidence arrives at 0.6. The test also checks that `validate` refuses an event at the closing bound of its extent with `OutsideExtent`.
+
+The second test varies the tolerance and the placements on a stream of the first two marks. The stream is accepted with a tolerance of 0.15 and refused with one of 0.05 as `Anticipates("w2")`, and a tolerance of $-0.1$ is refused with `InvalidTime`. A placement in another run is refused with `TimeProblem(C.WrongRun)`, one whose clock counts milliseconds with `TimeProblem(C.UnitMismatch)`, and a mark whose tick the placement omits with `TimeProblem(C.UnknownTick)`.
+
+The same test judges a held entry by its start: an interval stream that holds the second mark over $[0.5, 0.8)$ is refused with `Anticipates("w2")`. No test passes a sampled stream to `through` or `admissible`.
 
 ```qvr
 family Recording : Type
@@ -389,7 +393,9 @@ test "admissibility applies a positive tolerance and refuses foreign clocks and 
 
 ## Laws of payload maps
 
-A stream is a functor in its payload: mapping the identity changes nothing, and mapping two functions in turn is mapping their composite. The property below checks both laws on a stream that holds an event, a sample and a held entry, with integer payloads under listed shifts and factors.
+A stream is a functor in its payload: mapping the identity changes nothing, and mapping two functions in turn is mapping their composite. `support_laws` states both laws for a stream of any one support, and it also requires each map to leave the start and the end of every entry unchanged and the payloads of the composite to equal a list of expected values.
+
+The property below runs `support_laws` on a point stream of two events, a sampled stream of two samples, and an interval stream of one held entry, with integer payloads. The two functions add a shift and multiply by a factor, so that a payload $x$ becomes $m\,(x + s)$. The property runs under exact arithmetic at three shifts and three factors (9 assignments).
 
 ```qvr
 define payloads[s : Support](entries : D.List[Timed[Int](s)]) : D.List[Int] !{} =
