@@ -3,7 +3,7 @@ title: "Series noise"
 description: "Log densities of residual series under AR(1), AR(p), ARMA(1,1), and Student noise, allowing missing samples and segment restarts."
 ---
 
-A series of residuals carries less evidence when successive samples are correlated. A model that treats correlated residuals as independent overstates that evidence. This module scores the residuals $r_i = y_i - \mu_i$ of a series under noise models with serial correlation. Some samples may not have been observed, and the series may have breaks at which the noise starts afresh.
+A series of residuals provides less evidence when successive samples are correlated. A model that treats correlated residuals as independent overstates that evidence. This module scores the residuals $r_i = y_i - \mu_i$ of a series under noise models with serial correlation. Some samples may not have been observed, and the series may have breaks at which the noise starts afresh.
 
 All of the models factor the density of a segment into one-step predictions,
 
