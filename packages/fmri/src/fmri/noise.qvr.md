@@ -1,6 +1,6 @@
 ---
 title: "Autoregressive noise with independent measurement error"
-description: "Scores fMRI residuals under AR(1) plus white noise via the equivalent ARMA(1,1) process, and whitens any noise covariance."
+description: "Scores fMRI residuals under AR(1) plus white noise as a marginalized Gaussian chain, relates it to the equivalent ARMA(1,1) process, and whitens any noise covariance."
 ---
 
 The residuals of a regression must be scored under noise that is partly correlated over time and partly not. Noise in fMRI has at least two sources: slow drifts and physiological fluctuations are correlated from one volume to the next, while thermal noise in the scanner is not. A first-order autoregression alone cannot represent their sum, since it forces the correlation to decay geometrically from lag zero ([Purdon & Weisskoff, 1998](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)). This module scores a series under the sum.
@@ -25,9 +25,11 @@ $$v = \frac{K + \sqrt{K^2 - 4q^2}}{2} = \frac{\big(\sqrt{K - 2|q|} + \sqrt{K + 2
 
 Taking the larger root for $v$ gives $|\theta| \leq 1$, the invertible representation. The implementation uses the second form with $K \mp 2|q| = \sigma_a^2 + \sigma_w^2(1 \mp |\rho|)^2$, which involves no subtraction of nearly equal numbers when $|\rho|$ is near one.
 
-`ArPlusWhite` has the parameters `innovation_sd` ($\sigma_a$), `white_sd` ($\sigma_w$), and `rho`. It scores the series with [`Arma11`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/arma.qvr.md) and inherits that module's treatment of missing volumes and run starts. When either standard deviation is zero, the model is the remaining component alone, and the score is that of `Iid` or `Ar1`. The parameters are valid when both standard deviations are nonnegative, $|\rho| < 1$, and the model that does the scoring accepts its own parameters.
+`ArPlusWhite` has the parameters `innovation_sd` ($\sigma_a$), `white_sd` ($\sigma_w$), and `rho`. Its `law` runs the program `ar_plus_white`, which states the model directly as a chain: each slow value $A_t$ is drawn from a normal law around $\rho$ times its predecessor, the residual is observed around it with standard deviation $\sigma_w$, and the slow values are marginalized. The entries of the chain come from `ar1_entries` of [`observation.series`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series.qvr.md), so that a volume that begins a run draws its slow value from the stationary law and a missing volume has weight zero.
 
-Since the two representations have the same joint Gaussian law, the masked log densities are marginals of one distribution, and `conditional_log_density` is the difference of two of them.
+When either standard deviation is zero, the model is the remaining component alone, and the properties at the end of this module check that the score is then that of `Iid` or `Ar1`. The parameters are valid when both standard deviations are nonnegative, $|\rho| < 1$, and the remaining component accepts its own parameters: `Iid` when $\sigma_a = 0$, `Ar1` when $\sigma_w = 0$, and otherwise [`Arma11`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/arma.qvr.md) at the equivalent process. At parameters that are not valid, the law is `refused_law` of the interface, whose score is $-\infty$.
+
+`ArPlusWhite` is ascribed [`GaussianSeriesNoise`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/interface.qvr.md), and so the type checker establishes that it provides `valid`, `law` and `predictions`. Its `predictions` are the one-step means and standard deviations of the same chain, computed by `kalman_predictions` with the white noise as the measurement noise of the slow process. Since the chain is one joint Gaussian law, its masked log densities are marginals of one distribution, and `conditional_log_density` of the interface is the difference of two of them.
 
 ```qvr
 import observation.series as S
@@ -110,7 +112,7 @@ define chain_log_density[n : Nat](innovation_sd : Real, white_sd : Real, rho : R
 
 ## Whitening
 
-An alternative to scoring one step at a time is to transform the whole series so that its noise is independent. If the noise has covariance $V = L L^{\mathsf T}$, with $L$ lower triangular, then $L^{-1} y$ has the identity as its covariance, and applying $L^{-1}$ to both the data and the design turns generalized least squares into ordinary least squares. `whitening` returns $L^{-1}$ for any symmetric positive definite covariance, which it does not check beyond what the Cholesky factorization requires. Its cost grows with the cube of the number of volumes, while the ARMA likelihood takes linear time.
+An alternative to scoring one step at a time is to transform the whole series so that its noise is independent. If the noise has covariance $V = L L^{\mathsf T}$, with $L$ lower triangular, then $L^{-1} y$ has the identity as its covariance, and applying $L^{-1}$ to both the data and the design turns generalized least squares into ordinary least squares. `whitening` returns $L^{-1}$ for any symmetric positive definite covariance, which it does not check beyond what the Cholesky factorization requires. Its cost grows with the cube of the number of volumes, while the chain above takes one step for each volume.
 
 ```qvr
 export define whitening[n : Nat](covariance : Real[Fin n, Fin n]) : Real[Fin n, Fin n] !{} =
@@ -121,7 +123,7 @@ export define whitening[n : Nat](covariance : Real[Fin n, Fin n]) : Real[Fin n, 
 
 ## Examples
 
-With $\rho = 1/2$, $\sigma_a = 1$, and $\sigma_w = 1/2$, the covariances at lags zero, one, and two are $4/3 + 1/4 = 19/12$, $2/3$, and $1/3$. The first test has two parts. One compares the ARMA score of three volumes with the Gaussian log density computed from this covariance matrix through its Cholesky factor and the whitening transformation. The other sets $\sigma_w = 0$ and checks that the score with a missing volume is that of the AR(1) model.
+With $\rho = 1/2$, $\sigma_a = 1$, and $\sigma_w = 1/2$, the covariances at lags zero, one, and two are $4/3 + 1/4 = 19/12$, $2/3$, and $1/3$. The first test has two parts. One compares the score of three volumes under `ArPlusWhite` with the Gaussian log density computed from this covariance matrix through its Cholesky factor and the whitening transformation. The other sets $\sigma_w = 0$ and checks that the score with a missing volume is that of the AR(1) model.
 
 The second test scores the earliest volume given only the last and compares the result with the normal log density at the conditional mean and variance derived from the same covariance matrix. Each comparison is to within $10^{-12}$, on a single series of three residuals.
 
@@ -164,13 +166,11 @@ test "conditional AR plus white noise agrees with the dense covariance through a
     expect conditional_example()
 ```
 
-## References
-
-- Purdon, P. L., & Weisskoff, R. M. (1998). Effect of temporal autocorrelation due to physiological noise and stimulus paradigm on voxel-level false-positive rates in fMRI. *Human Brain Mapping*, 6(4), 239–249. [doi:10.1002/(SICI)1097-0193(1998)6:4<239::AID-HBM4>3.0.CO;2-4](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)
-
 ## The chain and the ARMA recursion
 
-The score above is the weight of `ar_plus_white`, the marginalized chain that draws each slow value from its predecessor and observes the residual around it. The property below compares it with the ARMA(1,1) recursion of the equivalent process at generated residuals, with missing volumes and restarts, and with each of the two noise sources switched off in turn: without the slow process it is the independent score, and without white noise the first-order autoregression. A third property requires the chain to be the product of its one-step predictions, runs `marginal_consistent` of [`observation.series.interface`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/interface.qvr.md) on it, which is the law that `conditional_log_density` rests on, and requires $-\infty$ for a slow process with $\rho = 3/2$.
+The three properties below compare the weight of the chain with scores computed by other routes, at generated series of four residuals, three masks of observed volumes and two patterns of run starts. The first, on 60 cases, compares the chain with the score of `Arma11` at the equivalent process of the first section, and, where $\sigma_a = 0$, with the score of `Iid`. The second, on 30 cases, sets $\sigma_w = 0$ and compares the chain with the score of `Ar1`. Both hold the difference to $10^{-10}$ relative to the size of the score.
+
+The third property, on 30 cases, runs two laws of [`observation.series.interface`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/interface.qvr.md) at `ArPlusWhite`. `factorizes` requires the weight of the chain to equal the sum of the normal log densities of the observed residuals under its one-step predictions. `marginal_consistent` requires the masked log density to equal the log density of the Gaussian marginal, on the observed volumes, of the joint law that the predictions under the full mask define, and `conditional_log_density` depends on this law. The property also requires a score of $-\infty$ for a slow process with $\rho = 3/2$.
 
 ```qvr
 define arma_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], innovation_sd : Real, white_sd : Real, rho : Real) : Bool !{} =
@@ -209,3 +209,7 @@ property "the chain is the product of its one-step predictions, its masked densi
     expect white_factorizes(residual, observed, first, innovation_sd, white_sd, rho)
 ```
 
+
+## References
+
+- Purdon, P. L., & Weisskoff, R. M. (1998). Effect of temporal autocorrelation due to physiological noise and stimulus paradigm on voxel-level false-positive rates in fMRI. *Human Brain Mapping*, 6(4), 239–249. [doi:10.1002/(SICI)1097-0193(1998)6:4<239::AID-HBM4>3.0.CO;2-4](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)
