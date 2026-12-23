@@ -21,7 +21,7 @@ All of the rows of a window must exist. A row that was not observed remains miss
 
 `epochs` first refuses, with `OutsideSeries`, a negative lead, a window of zero lags, and a tolerance that is negative or not finite. It then checks all of the events at once. If any fails, it reports the problem of the first failing event in the order given, which is `TimeProblem(C.OffGrid)` when the rounding error is not finite or exceeds the tolerance and `OutsideSeries` when the window leaves the series. For an event that fails in both ways, the rounding error takes precedence. `epochs` does not validate the series itself.
 
-The times of an epoch are relative to its event, and so they are readings of a different clock. The grid of the epochs has the domain `Locked[C0]`, with origin $-p\Delta$ and the rate of the series, and the type checker thus keeps a latency from being used as a recording time. `lock` gives the [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event, as an affine map with unit scale from the recording clock to a locked clock of the same run, name and unit. It does not check that the event time is finite.
+The times of an epoch are relative to its event, and so they are readings of a different clock. The grid of the epochs has the domain `Locked[C0]`, with origin $-p\Delta$ and the rate of the series, and the type checker thus keeps a latency from being used as a recording time. `lock` gives the [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event, as an affine map with unit scale from the recording clock to a locked clock of the same run, name and unit. It does not check that the event time is finite. The last test locks a clock in milliseconds at 2, maps 5 to 3 and 1.5 to $-0.5$, maps 0 back to 2 through the inverse, and checks that the locked clock has the run and unit of the recording clock.
 
 ```qvr
 import clocks as C
@@ -210,4 +210,20 @@ test "epochs with a lead index rows before the event and report off-grid events 
 
 test "a baseline averages only its observed lags and drops a channel with none" [numbers=float64] =
     expect masked_baseline_checks()
+
+define lock_checks() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Acquisition, run, "recording", 0.001)
+    let locked <- lock[Acquisition](clock, Acquisition, 2.0)
+    let later <- M.at[Acquisition, Locked[Acquisition]](locked, 5.0)
+    let earlier <- M.at[Acquisition, Locked[Acquisition]](locked, 1.5)
+    let back <- M.invert[Acquisition, Locked[Acquisition]](locked)
+    let event <- M.at[Locked[Acquisition], Acquisition](back, 0.0)
+    let target <- M.target_of[Acquisition, Locked[Acquisition]](locked)
+    let same <- C.same_run[Acquisition, Locked[Acquisition], C.Metric, C.Metric](clock, target)
+    let seconds <- C.seconds_per_unit[Locked[Acquisition]](target)
+    return later == 3.0 && earlier == -0.5 && event == 2.0 && same && seconds == 0.001
+
+test "a lock at an event time maps that time to zero and keeps the run and unit" [numbers=float64] =
+    expect lock_checks()
 ```
