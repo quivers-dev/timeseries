@@ -129,7 +129,7 @@ test "censoring uses tail probabilities and exact times use measure densities" [
 
 `score` reads every record through the program `recorded`, whose censored observation the compiler measures with the distribution function of the law. The first property below checks that this measure is the one in the display above for the log-normal law, whose distribution function is $F(t) = \Phi\big((\log t - \mu)/\sigma\big)$: at four times, three locations and three scales, the left, right and interval records must score $\log F(t)$, $\log[1 - F(t)]$ and $\log[F(2t) - F(t)]$, each computed from `erfc`, to within $10^{-10}$ relative to the value. The interval is computed as a difference of upper tails when $t$ lies above the median and of lower tails otherwise, so that it does not lose its digits to cancellation.
 
-The test after it draws a latency from the log-normal law inside a program and checks that the draw is positive and that `lognormal` scores it with the density in closed form, including the term $-\log t$. The last property checks that `observed_lognormal` scores each time with the declared `LogNormal` family, that its sum is the weight of `lognormal_times`, the plate that observes every time, and that both equal the density of the normal law of $\log t$ with the change of variables, $\log \varphi\big((\log t - \mu)/\sigma\big) - \log \sigma - \log t$.
+The test after it draws a latency from the log-normal law inside a program and checks that the draw is positive and that `lognormal` scores it with the density in closed form, including the term $-\log t$. That test checks the scorer at a random point and says nothing of the sampler. The next one checks the sampler: it draws 2000 latencies and requires the standardized log times $z = (\log t - \mu)/\sigma$ to have a mean within $4/\sqrt{n}$ of 0, a variance within $4\sqrt{2/n}$ of 1, and a fraction below 0 within $2/\sqrt{n}$ of $1/2$, each four standard errors. A sampler whose location is off by $\sigma/5$ or whose scale is off by a tenth would fail it with probability above 0.99. The last property checks that `observed_lognormal` scores each time with the declared `LogNormal` family, that its sum is the weight of `lognormal_times`, the plate that observes every time, and that both equal the density of the normal law of $\log t$ with the change of variables, $\log \varphi\big((\log t - \mu)/\sigma\big) - \log \sigma - \log t$.
 
 ```qvr
 define tails(time : Real, log_mean : Real, log_sd : Real) : Bool !{} =
@@ -172,6 +172,24 @@ program drawn_latency(log_mean : Real, log_sd : Real) : Trial -> Trial
 
 test "a drawn latency is positive and scores its log-normal density" [numbers=float64, seed=5] =
     expect drawn_latency(0.5, 0.75) == 0.0 within 1e-10
+
+object Draws : FinSet 2000
+
+# The number of moments of 2000 standardized log latencies that lie more than
+# four standard errors from those of the standard normal law: the mean, the
+# variance, and the fraction of draws below the median.
+program drawn_moments(log_mean : Real, log_sd : Real) : Trial -> Trial
+    let times : Draws <- sample LogNormal(loc=log_mean, scale=log_sd)
+    let count = real(length(times))
+    let z = (log(times) - log_mean) / log_sd
+    let center = sum(z) / count
+    let spread = sum((z - center) * (z - center)) / (count - 1.0)
+    let below = sum(select(z < 0.0, 1.0, 0.0)) / count
+    let misses = select(abs(center) > 4.0 / sqrt(count), 1.0, 0.0) + select(abs(spread - 1.0) > 4.0 * sqrt(2.0 / count), 1.0, 0.0) + select(abs(below - 0.5) > 2.0 / sqrt(count), 1.0, 0.0)
+    return misses
+
+test "2000 drawn latencies have the mean, variance and median of their log-normal law" [numbers=float64, seed=11] =
+    expect drawn_moments(0.5, 0.75) == 0.0 within 1e-10
 
 define plate_agrees(t : Real, mu : Real, sigma : Real) : Bool !{} =
     let y = [t, 2.0 * t, 0.5]

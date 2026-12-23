@@ -26,6 +26,7 @@ Each functor extends the base parameters and the base validity check. `Shifted` 
 import chronometry as C
 import chronometry.events as E
 import chronometry.laws as L
+import observation as O
 import std.data as D
 import std.math as Math
 
@@ -73,7 +74,7 @@ export module Contaminated(Base : C.LatencyLaw, Lapse : C.LatencyLaw) : C.Latenc
 
 ## Tests
 
-A log-normal law with $\mu = 0$ and $\sigma = 1$ has median 1. Delaying it by 0.5 moves the median to 1.5, and conditioning on latencies of at least 1 doubles the density at 2. The mixture puts weight 0.8 on this law and 0.2 on one with $\mu = \log 2$, and it is evaluated at 1. The test below scores each composed law through `chronometry.events.score` and compares with these values to within $10^{-12}$. It also checks that a window whose stop precedes its start is reported as a problem. A property runs `record_laws` of the [root module](../chronometry.qvr.md#the-law-of-a-recorded-latency) at the three recorded compositions.
+A log-normal law with $\mu = 0$ and $\sigma = 1$ has median 1. Delaying it by 0.5 moves the median to 1.5, and conditioning on latencies of at least 1 doubles the density at 2. The mixture puts weight 0.8 on this law and 0.2 on one with $\mu = \log 2$, and it is evaluated at 1. The test below scores each composed law through `chronometry.events.score` and compares with these values to within $10^{-12}$. It also checks that a window whose stop precedes its start is reported as a problem, and that lapse fractions of $3/2$ and $-1/2$ give `InvalidParameters`. A property runs `record_laws` of the [root module](../chronometry.qvr.md#the-law-of-a-recorded-latency) at the three recorded compositions.
 
 ```qvr
 module LaterFamily = Shifted(L.LogNormalLaw)
@@ -90,8 +91,10 @@ define affine_selection_checks() : Bool !{} =
     let selected <- E.score(Observed, {base = base, start = 1.0, stop = infinity}, C.Time(2.0))
     let empty <- E.score(Observed, {base = base, start = 2.0, stop = 1.0}, C.Time(2.0))
     let mixture <- E.score(WithLapses, {base = base, lapse = {mu = log(2.0), sigma = 1.0}, fraction = 0.2}, C.Time(1.0))
-    case (later, selected, empty, mixture)
-        (D.Ok(a), D.Ok(b), D.Err(_), D.Ok(c)) =>
+    let excess <- E.score(WithLapses, {base = base, lapse = {mu = log(2.0), sigma = 1.0}, fraction = 1.5}, C.Time(1.0))
+    let deficit <- E.score(WithLapses, {base = base, lapse = {mu = log(2.0), sigma = 1.0}, fraction = -0.5}, C.Time(1.0))
+    case (later, selected, empty, mixture, excess, deficit)
+        (D.Ok(a), D.Ok(b), D.Err(_), D.Ok(c), D.Err(O.InvalidParameters), D.Err(O.InvalidParameters)) =>
             let z = log(2.0)
             let expected_selected = -0.9189385332046727 - 0.5 * z * z
             let expected_mixture = -0.9189385332046727 + log(0.8 + 0.2 * exp(-0.5 * z * z))
