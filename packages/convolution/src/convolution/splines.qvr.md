@@ -11,6 +11,8 @@ A response may be known only as a table, or it may be smooth but of unknown shap
 
 The basis has one component and the bounds $\ell_0$ and $\ell_{m-1}$. `tabulated` returns `InvalidParameters` when the table has fewer than two rows, when a lag or a height is infinite or undefined, or when the lags do not increase strictly. `tabulated_value` evaluates the kernel at one lag without these checks.
 
+`Tabulated` states this kernel as an instance of the signature `KernelFamily` of the [root module](../convolution.qvr.md). Its parameters are a `TableModel`, whose constructor `Table[m]` pairs $m$ lags with their heights, so that tables of any length belong to one type. `tabulated` passes the instance and a table to the root module's `single`.
+
 ```qvr
 import convolution as Cv
 import std.data as D
@@ -100,6 +102,8 @@ $$\int_{-\infty}^{\ell} B_{i,p}(u)\,\mathrm{d}u = \frac{t_{i+p+1} - t_i}{p + 1} 
 The sum requires components that extend beyond the last knot, which the implementation obtains by repeating that knot. Below $t_i$ the integral is zero, and above $t_{i+p+1}$ it is the total area $(t_{i+p+1} - t_i)/(p + 1)$, which the implementation returns directly.
 
 `bspline` returns a basis with $K$ components and the bounds $t_0$ and $t_{m-1}$. It returns `InvalidParameters` when a knot is infinite or undefined, when the knots decrease anywhere, when $p < 0$ or $K = 0$, when $m \neq K + p + 1$, or when all the knots are equal. Repeated knots are otherwise accepted. `bspline_value` evaluates the first $K$ components at one lag without these checks.
+
+`BSpline` states the basis as an instance of the signature `ComponentFamily` of the root module. Its parameters are a `SplineModel`, whose constructor `Knots[m]` pairs a degree with $m$ knots, and its `valid` makes all of the checks above except $K = 0$, which the root module's `components` refuses. `bspline` passes the instance and the knots to `components`.
 
 ```qvr
 define spline_start[m : Nat](knots : Real[Fin m], lag : Real, i : Int) : Real !{} =
@@ -203,7 +207,11 @@ export define bspline[K : Nat, m : Nat](degree : Int, knots : Real[Fin m]) : D.R
 
 The first test compares three values with closed forms to within $10^{-12}$. The cubic B-spline on the integer knots $-2, \ldots, 2$ takes the value $2/3$ at its center and $1/6$ one knot away, and the table with heights $0, 2, 0$ at lags $0, 1, 2$ has area $1.75$ up to $1.5$.
 
-The second test requires `InvalidParameters` for a table with a repeated lag, a table with a decreasing lag, a table of one lag, which `Tabulated.valid` itself refuses, knots that decrease and knots that are all equal. The last test builds a quadratic basis on the clamped knots $(0, 0, 0, 1, 2, 2, 2)$. It compares the values at 0, 0.5 and 2 and the integrals at 1 and 2 with closed forms, among them the value $(0, 0, 0, 1)$ at the last knot. A property runs the root module's `kernel_laws` at a table and `component_laws` at the cubic and the clamped quadratic bases, and a test refuses a spline basis with the wrong number of components. No test uses a repeated interior knot in a basis that is accepted.
+The second test requires `InvalidParameters` for a table with a repeated lag, a table with a decreasing lag, a table of one lag, knots that decrease, and knots that are all equal. It also requires `Tabulated.valid` itself to be false of the table of one lag.
+
+The third test builds a quadratic basis on the clamped knots $(0, 0, 0, 1, 2, 2, 2)$. It compares the values at 0, 0.5 and 2 and the integrals at 1 and 2 with closed forms to within $10^{-12}$, among them the value $(0, 0, 0, 1)$ at the last knot, where it also requires the components to sum to one.
+
+The property runs the root module's `kernel_laws` at a table of four lags and `component_laws` at the cubic and the clamped quadratic bases, each at twelve lags. The last test requires `InvalidParameters` from `components` for three and for five quadratic splines on the seven clamped knots, which admit exactly four. No test uses a repeated interior knot in a basis that is accepted.
 
 ```qvr
 define closed_forms() : Bool !{} =
