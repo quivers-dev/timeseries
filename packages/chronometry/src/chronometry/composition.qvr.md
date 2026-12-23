@@ -74,7 +74,9 @@ export module Contaminated(Base : C.LatencyLaw, Lapse : C.LatencyLaw) : C.Latenc
 
 ## Tests
 
-A log-normal law with $\mu = 0$ and $\sigma = 1$ has median 1. Delaying it by 0.5 moves the median to 1.5, and conditioning on latencies of at least 1 doubles the density at 2. The mixture puts weight 0.8 on this law and 0.2 on one with $\mu = \log 2$, and it is evaluated at 1. The test below scores each composed law through `chronometry.events.score` and compares with these values to within $10^{-12}$. It also checks that a window whose stop precedes its start is reported as a problem, and that lapse fractions of $3/2$ and $-1/2$ give `InvalidParameters`. A property runs `record_laws` of the [root module](../chronometry.qvr.md#the-law-of-a-recorded-latency) at the three recorded compositions.
+A log-normal law with $\mu = 0$ and $\sigma = 1$ has median 1. Delaying it by 0.5 moves the median to 1.5, and conditioning on latencies of at least 1 doubles the density at 2. The mixture puts weight 0.8 on this law and 0.2 on one with $\mu = \log 2$, and it is evaluated at 1.
+
+The block below applies the three functors to the log-normal law and records each result with `C.Recorded`, since `chronometry.events.score` takes a recorded law. The test scores each recorded composition through `score` and compares with these values to within $10^{-12}$. It also checks that a window whose stop precedes its start is reported as a problem, and that lapse fractions of $3/2$ and $-1/2$ give `InvalidParameters`.
 
 ```qvr
 module LaterFamily = Shifted(L.LogNormalLaw)
@@ -106,7 +108,9 @@ test "one event scorer accepts shifted, selected, and mixed laws" [numbers=float
     expect affine_selection_checks()
 ```
 
-A time that precedes the delay cannot occur under a shifted law. The second test scores `Time(0.2)` under `Shifted` with a delay of 0.5 and expects a log score of $-\infty$, returned as a value and not as a problem.
+The property in the next block runs `record_laws` of the [root module](../chronometry.qvr.md#the-law-of-a-recorded-latency) at the three recorded compositions, at two times and two interval widths (4 assignments).
+
+A time that precedes the delay cannot occur under a shifted law. The second test scores `Time(0.2)` under `Shifted` with a delay of 0.5 and expects a log score of $-\infty$, which `score` returns inside `Ok`.
 
 ```qvr
 define before_delay() : Bool !{} =
