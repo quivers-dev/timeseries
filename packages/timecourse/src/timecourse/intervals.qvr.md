@@ -237,6 +237,8 @@ where
 
 The test below checks seven pairs of intervals, one for each of `Before`, `Meets`, `Overlaps`, `Starts`, `Contains`, `Finishes` and `Equals`, and it checks each pair in both directions. Every one of the thirteen relations is thus returned at least once. The test also checks that $[1, 3)$ and $[2, 5)$ intersect in $[2, 3)$ and that $[1, 3)$ and $[3, 5)$, which only meet, have no intersection.
 
+The second test restricts streams on $[0, 1)$. Clipping the held values $[0, 0.4)$, $[0.3, 0.9)$ and $[0.95, 1)$ to $[0.2, 0.6)$ gives $[0.2, 0.4)$ and $[0.3, 0.6)$ with their payloads and drops the third, and `within` on $[0, 0.5)$ keeps only the first. Of events at 0.1, 0.2 and 0.6, `within` on $[0.2, 0.6)$ keeps the one at 0.2, since the window is closed below and open above. Each result has the window as its extent, and a window that misses the extent, or one whose ends are reversed, leaves no entry and an undeclared extent.
+
 ```qvr
 define relation_is(a : Real * Real, b : Real * Real, expected : Relation) : Bool !{} =
     let forward <- relate(a, b)
@@ -266,11 +268,51 @@ define relation_checks() : Bool !{} =
 
 test "interval relations enumerate all thirteen cases up to converse" [numbers=float64] =
     expect relation_checks()
+
+family Trial : Type
+    constructor Trial : Trial
+
+# The starts, stops and payloads of the held entries of a stream, in order.
+define held_rows(entries : D.List[T.Timed[Int](T.Interval)]) : D.List[Real * Real * Int] !{} =
+    D.List.map[T.Timed[Int](T.Interval), Real * Real * Int](row, entries)
+where
+    define row(entry : T.Timed[Int](T.Interval)) : Real * Real * Int !{} =
+        case entry
+            T.Held(a, b, payload) =>
+                return (a, b, payload)
+
+define window_checks() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Trial, run, "trial", 1.0)
+    let held = T.Stream(clock, T.Declared(0.0, 1.0), D.Cons(T.Held(0.0, 0.4, 1), D.Cons(T.Held(0.3, 0.9, 2), D.Cons(T.Held(0.95, 1.0, 3), D.Nil))))
+    let events = T.Stream(clock, T.Declared(0.0, 1.0), D.Cons(T.Event(0.1, 1), D.Cons(T.Event(0.2, 2), D.Cons(T.Event(0.6, 3), D.Nil))))
+    let clipped <- clip[Int, Trial](held, (0.2, 0.6))
+    let inside <- within[Int, Trial, T.Interval](held, (0.0, 0.5))
+    let points <- within[Int, Trial, T.Point](events, (0.2, 0.6))
+    let disjoint <- within[Int, Trial, T.Point](events, (2.0, 3.0))
+    let inverted <- within[Int, Trial, T.Point](events, (0.6, 0.2))
+    case (clipped, inside, points, disjoint, inverted)
+        (T.Stream(_, T.Declared(c0, c1), clipped_entries), T.Stream(_, T.Declared(i0, i1), inside_entries), T.Stream(_, T.Declared(p0, p1), D.Cons(T.Event(time, payload), D.Nil)), T.Stream(_, T.Undeclared, D.Nil), T.Stream(_, T.Undeclared, D.Nil)) =>
+            let crop <- held_rows(clipped_entries)
+            let kept <- held_rows(inside_entries)
+            case (crop, kept)
+                (D.Cons((a0, a1, first), D.Cons((b0, b1, second), D.Nil)), D.Cons((k0, k1, only), D.Nil)) =>
+                    let cropped = a0 == 0.2 && a1 == 0.4 && first == 1 && b0 == 0.3 && b1 == 0.6 && second == 2
+                    let whole = k0 == 0.0 && k1 == 0.4 && only == 1
+                    let extents = c0 == 0.2 && c1 == 0.6 && i0 == 0.0 && i1 == 0.5 && p0 == 0.2 && p1 == 0.6
+                    return cropped && whole && extents && time == 0.2 && payload == 2
+                _ =>
+                    return false
+        _ =>
+            return false
+
+test "clip crops held values to a window and within keeps the entries that lie wholly in it" [numbers=float64] =
+    expect window_checks()
 ```
 
 ## Laws
 
-Two of the claims above are checked beyond single cases. The first is that `converse` is an [involution](https://en.wikipedia.org/wiki/Involution_(mathematics)) on the thirteen relations. The theory `Involution` states the law, and the model `AllenConverse` interprets it by `Relation` and `converse`. Since `Relation` is finite, the law is checked at each of the thirteen relations when the module is compiled.
+Two of the claims above are checked beyond single cases. The first is that `converse` is an [involution](https://en.wikipedia.org/wiki/Involution_(mathematics)) on the thirteen relations. The theory `Involution` states the law, and the model `AllenConverse` interprets it by `Relation` and `converse`. The theory `ConverseClassification` states that exchanging the two intervals of a configuration is an involution and turns the reading of `classify` into its converse, and the model `AllenClassification` interprets it by `Configuration`, `Reading`, `exchange`, `converse_reading` and `classify`. The carriers are finite, and the loader of Quivers checks every equation of both models at every assignment when it builds the theory layer of the module, which the workspace's checks run. `qvr test` does not build that layer, and so the last property below states the three equations again and checks them at all thirteen relations and all 81 configurations.
 
 The second claim is that $\mathsf{relate}(b, a) = \mathsf{converse}(\mathsf{relate}(a, b))$, where the two sides also refuse together when an interval is invalid. Endpoints range over the reals, which no model can enumerate, and so this law is stated as a property and checked at every assignment of the endpoints from $0, 1, 2, 3$. These 256 assignments include every relation and every pair with an empty or reversed interval.
 
@@ -353,11 +395,26 @@ define exchanged(a0 : Real, a1 : Real, b0 : Real, b1 : Real) : Bool !{} =
 
 property "exchanging two intervals gives the converse relation" [numbers=float64] forall (a0 : Real in [0, 1, 2, 3], a1 : Real in [0, 1, 2, 3], b0 : Real in [0, 1, 2, 3], b1 : Real in [0, 1, 2, 3]) =
     expect exchanged(a0, a1, b0, b1)
+
+# The equations of the two models, at one relation and one configuration.
+define model_laws(r : Relation, s : Order, t : Order, u : Order, v : Order) : Bool !{} =
+    let once <- converse(r)
+    let twice <- converse(once)
+    let c = Configuration(s, t, u, v)
+    let swapped <- exchange(c)
+    let restored <- exchange(swapped)
+    let read_swapped <- classify(swapped)
+    let read <- classify(c)
+    let opposite <- converse_reading(read)
+    return twice == r && restored == c && read_swapped == opposite
+
+property "converse is an involution, exchange is an involution, and classifying an exchanged configuration gives the converse reading" forall (r : Relation, s : Order, t : Order, u : Order, v : Order) =
+    expect model_laws(r, s, t, u, v)
 ```
 
 ## Composition
 
-If $a$ stands in relation $r$ to $b$ and $b$ in $s$ to $c$, the relations that $a$ can then stand in to $c$ form the composition $r \circ s$ of Allen's table. We derive the table rather than state it. The deduction `Allen` reads the relation of two intervals from the order of their endpoints: the rules `lower`, `level` and `higher` compare two points, and `read` joins the four comparisons of a pair with a `table` fact, whose entries are the readings of `classify`, so that the thirteen relations are stated once, in `classify`, and the deduction derives `holds` from them. `compose` then derives $t \in r \circ s$ whenever three intervals realize $r$, $s$ and $t$. `facts` supplies the points $0, \ldots, 5$, the fifteen intervals between them, which suffice to realize any three intervals up to order, and the table, and `composes` reads an entry of the composition by a search for a certificate.
+If $a$ stands in relation $r$ to $b$ and $b$ in $s$ to $c$, the relations that $a$ can then stand in to $c$ form the composition $r \circ s$ of Allen's table. We derive the table rather than state it. The deduction `Allen` reads the relation of two intervals from the order of their endpoints: the rules `lower`, `level` and `higher` compare two points, and `read` joins the four comparisons of a pair with a `table` fact, whose entries are the readings of `classify`, so that the thirteen relations are stated once, in `classify`, and the deduction derives `holds` from them. `compose` then derives $t \in r \circ s$ whenever three intervals realize $r$, $s$ and $t$. `facts` supplies the points $0, \ldots, 5$, the fifteen intervals between them, which suffice to realize any three intervals up to order, and the table, and `composes` reads an entry of the composition by a search for a certificate. The search has three outcomes, and `composes` keeps them apart as a `Verdict`: `Holds` when it finds a certificate, `Fails` when it refutes the entry, and `Undecided`, with the reason, when it stops at its limit on items or work before either.
 
 ```qvr
 object Point : FinSet 1
@@ -465,33 +522,50 @@ define facts() : Allen.WeightedItems !{} =
     let with_points <- D.fold_left(add_point, intervals, points)
     D.fold_left(add_reading, with_points, configurations)
 
-define composes_in(known : Allen.WeightedItems, first : Relation, second : Relation, result : Relation) : Bool !{} =
+# The outcome of a search for a derivation: it holds, it is refuted, or the
+# search stopped first and says why.
+export family Verdict : Type deriving (Eq)
+    constructor Holds : Verdict
+    constructor Fails : Verdict
+    constructor Undecided : String -> Verdict
+
+# The verdict of a search result. A malformed query is undecided, with the
+# reason the search gives. The two verdicts of a certificate check, which a
+# search does not return, are undecided as well, each with its reason.
+define verdict_of(found : Allen.WitnessResult) : Verdict !{} =
+    case found
+        Allen.WitnessResult.Proved(_) =>
+            return Holds
+        Allen.WitnessResult.Refuted =>
+            return Fails
+        Allen.WitnessResult.Incomplete(reason) =>
+            return Undecided(reason)
+        Allen.WitnessResult.Invalid_query(reason) =>
+            return Undecided(reason)
+        Allen.WitnessResult.Valid =>
+            return Undecided("a certificate check, not a search, answered")
+        Allen.WitnessResult.Invalid_certificate(_, reason) =>
+            return Undecided(reason)
+
+define composes_in(known : Allen.WeightedItems, first : Relation, second : Relation, result : Relation, items : Int, work : Int) : Verdict !{} =
     let r <- atom(first)
     let s <- atom(second)
     let t <- atom(result)
-    let found <- Allen.Certificate.search(known, Allen.composes(r, s, t), 100000, 10000000)
-    case found
-        Allen.WitnessResult.Proved(_) =>
-            return true
-        _ =>
-            return false
+    let found <- Allen.Certificate.search(known, Allen.composes(r, s, t), items, work)
+    verdict_of(found)
 
-export define composes(first : Relation, second : Relation, result : Relation) : Bool !{} =
+export define composes(first : Relation, second : Relation, result : Relation) : Verdict !{} =
     let known <- facts()
-    composes_in(known, first, second, result)
+    composes_in(known, first, second, result, 100000, 10000000)
 ```
 
-The first test checks, for one witness pair of each relation, that `relate` returns the relation, that the deduction derives it and derives the converse for the exchanged pair, and that it derives no other relation for the pair. The second checks the converse law of composition, $(r \circ s)^{\smile} = s^{\smile} \circ r^{\smile}$, at seven entries, and the third checks seven entries of the table.
+The first test checks, for one witness pair of each relation, that `relate` returns the relation, that the deduction derives it and derives the converse for the exchanged pair, and that it derives no other relation for the pair. The second checks the converse law of composition, $(r \circ s)^{\smile} = s^{\smile} \circ r^{\smile}$, at seven entries, and the third checks eleven entries of the table, each as `Holds` or `Fails`. The fourth starves the search, once of work for an entry that holds and once of items for one that fails, and requires `Undecided` for both.
 
 ```qvr
-define proves_holds(known : Allen.WeightedItems, a0 : Int, a1 : Int, b0 : Int, b1 : Int, r : Relation) : Bool !{} =
+define proves_holds(known : Allen.WeightedItems, a0 : Int, a1 : Int, b0 : Int, b1 : Int, r : Relation) : Verdict !{} =
     let item <- atom(r)
     let found <- Allen.Certificate.search(known, Allen.holds(Allen.iv(a0, a1), Allen.iv(b0, b1), item), 100000, 10000000)
-    case found
-        Allen.WitnessResult.Proved(_) =>
-            return true
-        _ =>
-            return false
+    verdict_of(found)
 
 define every_relation() : D.List[Relation] !{} =
     return D.Cons(Before, D.Cons(Meets, D.Cons(Overlaps, D.Cons(Starts, D.Cons(During, D.Cons(Finishes, D.Cons(Equals, D.Cons(After, D.Cons(MetBy, D.Cons(OverlappedBy, D.Cons(StartedBy, D.Cons(Contains, D.Cons(FinishedBy, D.Nil)))))))))))))
@@ -511,13 +585,19 @@ define only_relation_in(known : Allen.WeightedItems, r : Relation, a0 : Int, a1 
     let read <- relate((real(a0), real(a1)), (real(b0), real(b1)))
     case read
         D.Ok(found) =>
-            return forward_ok && backward_ok && derived == 1 && found == r
+            return forward_ok == Holds && backward_ok == Holds && derived == 1 && found == r
         D.Err(_) =>
             return false
 where
     define count_derived(count : Int, other : Relation) : Int !{} =
         let proved <- proves_holds(known, a0, a1, b0, b1, other)
-        return count + select(proved, 1, 0)
+        case proved
+            Holds =>
+                return count + 1
+            Fails =>
+                return count
+            Undecided(_) =>
+                return count + 100
 
 test "each relation and its converse are derived from the endpoint order, and no other relation is" =
     expect only_relation(Before, 0, 1, 2, 3)
@@ -540,7 +620,11 @@ define converse_law(r : Relation, s : Relation, t : Relation) : Bool !{} =
     let cs <- converse(s)
     let ct <- converse(t)
     let backward <- composes(cs, cr, ct)
-    return forward == backward
+    case forward
+        Undecided(_) =>
+            return false
+        _ =>
+            return forward == backward
 
 test "composition respects converses" =
     expect converse_law(Before, Meets, Before)
@@ -552,17 +636,30 @@ test "composition respects converses" =
     expect converse_law(StartedBy, Overlaps, Overlaps)
 
 test "the composition table follows from endpoint order" =
-    expect composes(Before, Before, Before)
-    expect not composes(Before, Before, After)
-    expect composes(Meets, Meets, Before)
-    expect not composes(Meets, Meets, Meets)
-    expect composes(During, Contains, Equals)
-    expect composes(During, Contains, Overlaps)
-    expect not composes(Starts, Starts, During)
-    expect composes(Before, During, Overlaps)
-    expect not composes(During, Before, Overlaps)
-    expect composes(Starts, FinishedBy, Before)
-    expect not composes(FinishedBy, Starts, Before)
+    expect composes(Before, Before, Before) == Holds
+    expect composes(Before, Before, After) == Fails
+    expect composes(Meets, Meets, Before) == Holds
+    expect composes(Meets, Meets, Meets) == Fails
+    expect composes(During, Contains, Equals) == Holds
+    expect composes(During, Contains, Overlaps) == Holds
+    expect composes(Starts, Starts, During) == Fails
+    expect composes(Before, During, Overlaps) == Holds
+    expect composes(During, Before, Overlaps) == Fails
+    expect composes(Starts, FinishedBy, Before) == Holds
+    expect composes(FinishedBy, Starts, Before) == Fails
+
+define starved() : Bool !{} =
+    let known <- facts()
+    let short <- composes_in(known, Before, Before, Before, 100000, 10)
+    let few <- composes_in(known, Before, Before, After, 10, 10000000)
+    case (short, few)
+        (Undecided(_), Undecided(_)) =>
+            return true
+        _ =>
+            return false
+
+test "a search that runs out of budget is undecided, whether or not the entry holds" =
+    expect starved()
 
 define position(r : Relation) : Int !{} =
     case r
@@ -615,10 +712,13 @@ define count_wrong(known : Allen.WeightedItems, r : Relation, s : Relation, expe
         D.Nil =>
             return 0
         D.Cons(t, rest) =>
-            let derived <- composes_in(known, r, s, t)
+            let derived <- composes_in(known, r, s, t, 100000, 10000000)
             let k <- position(t)
             let later <- count_wrong(known, r, s, expected, rest)
-            return later + select(derived == expected[k], 0, 1)
+            if expected[k] then
+                return later + select(derived == Holds, 0, 1)
+            else
+                return later + select(derived == Fails, 0, 1)
 
 # The number of entries of row (r, s) of the derived table, for every s of the
 # list, that differ from the realized ones.
