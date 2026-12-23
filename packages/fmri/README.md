@@ -6,12 +6,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers >=0.96 with its `layers` extra. In a local project, set the `fmri` dependency to the path of this package before running `qvr lock`, and then import `fmri` in a QVR module. The package depends on its siblings `convolution` and `observation`. The [first worked example](src/fmri/examples/classic_vascular.qvr.md) contains runnable QVR tests.
+Use Quivers >=0.97 with its `layers` extra. In a local project, set the `fmri` dependency to the path of this package before running `qvr lock`, and then import `fmri` in a QVR module. The package depends on its siblings `convolution` and `observation`. The [first worked example](src/fmri/examples/classic_vascular.qvr.md) contains runnable QVR tests.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`. The two commands below do this.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.96'
+python -m pip install 'quivers[layers]>=0.97'
 qvr add fmri
 ```
 
@@ -57,7 +57,7 @@ The tests establish agreement at the particular values they name, in `float64`. 
 
 ## Versions
 
-The manifest identifies version 0.1.0 and requires Quivers >=0.96. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest identifies version 0.1.0 and requires Quivers >=0.97. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 

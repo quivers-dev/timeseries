@@ -8,14 +8,14 @@ The collection is a suite for modeling timed behavioral and neural measurements.
 
 ## Getting started
 
-Use Python 3.14 and Quivers 0.96.0 with its `layers` extra. In a checkout, run `qvr ci layout` at the workspace root to list the members, and run `qvr ci source --member duration_support` to build and test the linked client [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md). The expected result is that the client's one test passes, with zero accepted as a clock coordinate and refused as a duration.
+Use Python 3.14 and Quivers 0.97.0 with its `layers` extra. In a checkout, run `qvr ci layout` at the workspace root to list the members, and run `qvr ci source --member duration_support` to build and test the linked client [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md). The expected result is that the client's one test passes, with zero accepted as a clock coordinate and refused as a duration.
 
 ### Use a package
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` with the name of a package from the directory that contains the project's `qvr.toml`. The commands below add `fmri`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.96'
+python -m pip install 'quivers[layers]>=0.97'
 qvr add fmri
 ```
 

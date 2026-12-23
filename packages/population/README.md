@@ -6,14 +6,14 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package requires Quivers 0.96 or later with its `layers` extra, and it depends on its sibling [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation). In a checkout of this workspace, set the `population` dependency of your project to the path of this package and run `qvr lock`. `qvr add population` resolves the package from the index only once a workspace release that contains it has been published.
+The package requires Quivers 0.97 or later with its `layers` extra, and it depends on its sibling [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation). In a checkout of this workspace, set the `population` dependency of your project to the path of this package and run `qvr lock`. `qvr add population` resolves the package from the index only once a workspace release that contains it has been published.
 
 A module then imports the root, `import population as P`, or a single submodule such as `import population.thresholds as T`. The [first worked example](src/population/examples/step_up.qvr.md) is a runnable test that applies the step-up rule to two $p$-values.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`. The block below gives the two commands.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.96'
+python -m pip install 'quivers[layers]>=0.97'
 qvr add population
 ```
 
@@ -46,7 +46,7 @@ The tests evaluate each function on fixed inputs in `float64` and compare the re
 
 ## Versions
 
-The package is at version 0.1.0, its initial development version, and supports Quivers 0.96 or later. No workspace release that contains it has been published. The [changelog](CHANGELOG.md) records the changes in each version.
+The package is at version 0.1.0, its initial development version, and supports Quivers 0.97 or later. No workspace release that contains it has been published. The [changelog](CHANGELOG.md) records the changes in each version.
 
 ## License
 

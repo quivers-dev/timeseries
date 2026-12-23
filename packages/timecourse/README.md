@@ -6,12 +6,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers 0.96 or later with its `layers` extra, which `timecourse.layers` and `timecourse.sessions` need. In a checkout, set the `timecourse` dependency of a local project to the path of this package and run `qvr lock`. A module then imports the root as `import timecourse as T` and a submodule by its dotted name, as in `import timecourse.intervals as I`. The [first worked example](src/timecourse/examples/touching_intervals.qvr.md) is a short module with a runnable test, which shows the import and one call.
+Use Quivers 0.97 or later with its `layers` extra, which `timecourse.layers` and `timecourse.sessions` need. In a checkout, set the `timecourse` dependency of a local project to the path of this package and run `qvr lock`. A module then imports the root as `import timecourse as T` and a submodule by its dotted name, as in `import timecourse.intervals as I`. The [first worked example](src/timecourse/examples/touching_intervals.qvr.md) is a short module with a runnable test, which shows the import and one call.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the project's `qvr.toml`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.96'
+python -m pip install 'quivers[layers]>=0.97'
 qvr add timecourse
 ```
 
@@ -51,7 +51,7 @@ Two checks go beyond single cases, both in `timecourse.intervals`. A finite mode
 
 ## Versions
 
-The manifest gives version 0.2.0 and requires Quivers 0.96 or later. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.2.0 and requires Quivers 0.97 or later. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 

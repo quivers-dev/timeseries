@@ -6,12 +6,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers >=0.96 with its `layers` extra. The package is used here from a checkout: in a local project, set the `meg` dependency to the path of this package and then run `qvr lock`. Import `meg` in a QVR module to obtain all three submodules and the shared measurement model. The [first worked example](src/meg/examples/coil_response.qvr.md) is a runnable QVR test that evaluates the response of a point coil.
+Use Quivers >=0.97 with its `layers` extra. The package is used here from a checkout: in a local project, set the `meg` dependency to the path of this package and then run `qvr lock`. Import `meg` in a QVR module to obtain all three submodules and the shared measurement model. The [first worked example](src/meg/examples/coil_response.qvr.md) is a runnable QVR test that evaluates the response of a point coil.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the `qvr.toml` of the project.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.96'
+python -m pip install 'quivers[layers]>=0.97'
 qvr add meg
 ```
 
@@ -46,7 +46,7 @@ The forward and separation checks compare hand-computed values in `float64` at a
 
 ## Versions
 
-The manifest identifies version 0.1.0, which requires Quivers >=0.96. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest identifies version 0.1.0, which requires Quivers >=0.97. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 
