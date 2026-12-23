@@ -3,17 +3,17 @@ title: "Rigid coordinate frames"
 description: "Rigid transformations typed by their device, head, or MRI frames, with application, inversion, and composition checked by frame."
 ---
 
-The positions needed for a forward model are measured in different systems: sensors are located relative to the recording device, electrodes and landmarks relative to the head, and sources relative to an anatomical image. Combining positions from two systems without converting them produces a lead field that is wrong but looks plausible. This module gives each transformation a type that records the systems it relates.
+The positions needed for a forward model are measured in different systems. Sensors are located relative to the recording device, electrodes and landmarks relative to the head, and sources relative to an anatomical image. Combining positions from two systems without converting them produces a lead field that is wrong but looks plausible. This module gives each transformation a type that records the systems it relates.
 
 The index `Frame` has the three values `Device`, `Head` and `MRI`. A `Rigid(a, b)` consists of a rotation matrix $R$ and an offset $t$, and takes a point in frame $a$ to frame $b$ by
 
 $$x \mapsto R x + t.$$
 
-The inverse of $(R, t)$ is $(R^{\mathsf T}, -R^{\mathsf T} t)$, and applying $(R_1, t_1)$ and then $(R_2, t_2)$ is applying $(R_2 R_1, R_2 t_1 + t_2)$. Unlike the sensor maps in [`forward`](forward.qvr.md), these transformations act on column vectors from the left, so a composition is written with the later rotation first.
+The inverse of $(R, t)$ is $(R^{\mathsf T}, -R^{\mathsf T} t)$, and applying $(R_1, t_1)$ and then $(R_2, t_2)$ is applying $(R_2 R_1, R_2 t_1 + t_2)$. Unlike the sensor maps in [`forward`](forward.qvr.md), these transformations act on column vectors from the left, and so a composition is written with the later rotation first.
 
 `apply` returns $Rx + t$. `invert` takes a `Rigid(a, b)` to a `Rigid(b, a)`, and `compose` takes a `Rigid(a, b)` and a `Rigid(b, c)` to a `Rigid(a, c)`. The type checker thus rejects a composition in which the target of the first transformation differs from the source of the second, and a device position cannot reach the anatomical frame without the transformations between them.
 
-The types constrain the transformations only. A point is an array of three numbers without a frame, so `apply` cannot detect a point that is given in the wrong frame. The functions also assume that $R$ is orthogonal, which the type does not check: `invert` uses the transpose as the inverse, and for any other matrix its result is not the inverse map.
+The types constrain the transformations only. A point is an array of three numbers without a frame, and so `apply` cannot detect a point that is given in the wrong frame. The functions also assume that $R$ is orthogonal, which neither the type nor any function checks. `invert` uses the transpose as the inverse, and for any other matrix its result is not the inverse map.
 
 The orientation of a coil or a dipole is a direction, which should be multiplied by $R$ without adding $t$. Since `apply` always adds the offset, rotate a direction with a transformation whose offset is zero.
 
@@ -50,7 +50,7 @@ export define compose[source : Frame, middle : Frame, target : Frame](
 
 The test rotates by a quarter turn about the third axis and translates by $(2, 1, 0)$. Composing this transformation with its inverse gives a map from the device frame to itself, and the test checks that this map returns the point $(3, -2, 4)$ to its position. The comparison is exact, since the entries of the rotation are $0$ and $\pm 1$.
 
-A fixture of this kind would detect a wrong sign or a missing transpose in `invert` and a wrong order of rotations in `compose`. It illustrates the inverse law for one transformation, though, and the law for all rotations rests on the algebra above.
+A fixture of this kind would detect a wrong sign or a missing transpose in `invert` and a wrong order of rotations in `compose`. It illustrates the inverse law for one transformation, though, and the law for all rotations follows from the algebra above.
 
 ```qvr
 define inverse_fixture() : Bool !{} =
@@ -66,7 +66,9 @@ test "composition with the inverse recovers the source coordinate" [numbers=floa
 
 ## Laws
 
-Rigid transformations between frames form a groupoid acting on points: applying a composite is applying its parts in turn, and the inverse undoes a transformation. The property checks both laws for rotations about two axes and listed offsets, at one point.
+Rigid transformations between frames form a [groupoid](https://en.wikipedia.org/wiki/Groupoid) that acts on points. Applying a composite is applying its parts in turn, and the inverse undoes a transformation.
+
+The property checks both laws at the point $(3, -2, 4)$, to within $10^{-12}$ in the summed absolute difference. The first transformation rotates about the third axis by one of four listed angles and the second about the first axis by one of three, with offsets that depend on one of three listed shifts, which gives 36 assignments.
 
 ```qvr
 define about_z(angle : Real) : Real[Fin 3, Fin 3] !{} =
