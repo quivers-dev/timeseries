@@ -56,7 +56,7 @@ test "a unit axial dipole gives one over four pi at unit distance" [numbers=floa
 
 The head is surrounded by air, which does not conduct, and so no current leaves through the scalp. The simplest model with this property is a homogeneous sphere of radius $R$ with an insulating boundary. Since the current must return within the sphere, the potentials on its surface are larger than those at the same points in an unbounded medium.
 
-The potential can be expanded in Legendre polynomials. The condition that no current crosses the surface multiplies the coefficient of degree $n \geq 1$ in the unbounded expansion, evaluated on the surface, by $(2n + 1)/n$, and the resulting series has a closed form. Let $p$ and $s$ be the positions of the dipole and the electrode relative to the center, with $\lVert s \rVert = R$, and write $v = s/R$, $d = (s - p)/R$, and $h = \lVert d \rVert$. The surface potential is ([Yao, 2017, Appendix C, eqs. 12 and 27](https://doi.org/10.1007/s10548-016-0543-x))
+The potential can be expanded in Legendre polynomials. The condition that no current crosses the surface multiplies the coefficient of degree $n \geq 1$ in the unbounded expansion, evaluated on the surface, by $(2n + 1)/n$, and the resulting series has a closed form. Let $p$ and $s$ be the positions of the dipole and the electrode relative to the center, with $\lVert s \rVert = R$, and write $v = s/R$, $d = (s - p)/R$, and $h = \lVert d \rVert$. The surface potential is ([Yao, 2017, Appendix B, eq. 7; the series is Appendix C, eqs. 12 and 27](https://doi.org/10.1007/s10548-016-0543-x))
 
 $$
 V(s) = \frac{1}{4\pi\sigma R^2}\;

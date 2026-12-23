@@ -3,7 +3,7 @@ title: "Spatial priors"
 description: "Precision matrices for intrinsic and proper conditional autoregressions, and an SPDE-derived Gaussian field prior on a weighted graph."
 ---
 
-Some Gaussian priors on a map make the value at each location depend directly only on the values at its neighbors. A Gaussian prior on a map $x$ can be specified by its precision matrix $Q$, the inverse of the covariance, and for $i \neq j$ the entry $Q_{ij}$ is zero exactly when $x_i$ and $x_j$ are independent given all the other values ([Rue & Held, 2005](https://doi.org/10.1201/9780203492024)). A prior with this local dependence, which Rue and Held term a Gaussian Markov random field, thus has a precision whose nonzero off-diagonal entries lie on the edges of a graph.
+Some Gaussian priors on a map make the value at each location depend directly only on the values at its neighbors. A Gaussian prior on a map $x$ can be specified by its precision matrix $Q$, the inverse of the covariance, and for $i \neq j$ the entry $Q_{ij}$ is zero exactly when $x_i$ and $x_j$ are independent given all the other values ([Rue and Held, 2005](https://doi.org/10.1201/9780203492024)). A prior with this local dependence, which Rue and Held term a Gaussian Markov random field, thus has a precision whose nonzero off-diagonal entries lie on the edges of a graph.
 
 This module constructs three such precisions from the edges of a [support](support.qvr.md): the intrinsic conditional autoregression, the proper conditional autoregression, and a precision that [Lindgren et al. (2011)](https://doi.org/10.1111/j.1467-9868.2011.00777.x) derive from a stochastic partial differential equation. The nonzero off-diagonal entries of the two autoregressive precisions lie on the edges of the support. The third precision is a product of two matrices with that pattern, and so its graph also joins two locations that share a neighbor.
 
@@ -86,7 +86,7 @@ export define proper_car_precision[n : Nat, m : Nat](edges : S.Edges[m], scale :
 
 ## A prior based on a differential equation
 
-The two priors above are defined on the graph, and so the field they describe changes with how finely the space is divided. Lindgren et al. (2011) instead start from a continuous field, defined by a stochastic partial differential equation, and derive the precision of its values on a mesh. For the operator $\kappa^2 - \Delta$ driven by white noise, the precision takes the form
+The two priors above are defined on the graph, and so the field they describe changes with how finely the space is divided. [Lindgren et al. (2011)](https://doi.org/10.1111/j.1467-9868.2011.00777.x) instead start from a continuous field, defined by a stochastic partial differential equation, and derive the precision of its values on a mesh. For the operator $\kappa^2 - \Delta$ driven by white noise, the precision takes the form
 
 $$
 Q=\tau^2\, (\kappa^2 C + L)\, C^{-1}\, (\kappa^2 C + L),
@@ -509,4 +509,4 @@ property "the SPDE prior satisfies the field-prior laws" [numbers=float64, cases
 ## References
 
 - Lindgren, F., Rue, H., & Lindström, J. (2011). An explicit link between Gaussian fields and Gaussian Markov random fields: The stochastic partial differential equation approach. *Journal of the Royal Statistical Society Series B: Statistical Methodology*, 73(4), 423–498. [doi:10.1111/j.1467-9868.2011.00777.x](https://doi.org/10.1111/j.1467-9868.2011.00777.x)
-- Rue, H., & Held, L. (2005). *Gaussian Markov random fields*. [doi:10.1201/9780203492024](https://doi.org/10.1201/9780203492024)
+- Rue, H., & Held, L. (2005). *Gaussian Markov random fields: Theory and applications*. Chapman and Hall/CRC. [doi:10.1201/9780203492024](https://doi.org/10.1201/9780203492024)

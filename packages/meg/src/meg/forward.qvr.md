@@ -41,7 +41,7 @@ The head is closer to a sphere than to an unbounded medium, and the currents tha
 
 $$F = \lVert a \rVert \big(\lVert r \rVert\, \lVert a \rVert + a \cdot r\big),$$
 
-the field is ([Sarvas, 1987, §§3–4](https://doi.org/10.1088/0031-9155/32/1/004))
+the field is ([Sarvas, 1987, §4, eq. 25](https://doi.org/10.1088/0031-9155/32/1/004))
 
 $$B(r) = \frac{\mu_0}{4\pi F^2} \Big[ F\, (q \times r_0) - \big((q \times r_0) \cdot r\big)\, \nabla F \Big].$$
 

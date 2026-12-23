@@ -99,7 +99,7 @@ export module GammaDifference : ResponseBasis
 
 ## Variation in onset and width
 
-Responses differ across regions and people. A common way to allow for this, without fitting a nonlinear model, is to add columns that approximate the effect of a change in onset and of a change in width ([Friston et al., 1998](https://doi.org/10.1006/nimg.1997.0306)). `GammaPerturbations` gives the reference response $h$ together with two finite differences,
+Responses differ across regions and people. A common way to allow for this, without fitting a nonlinear model, is to add columns that approximate the effect of a change in onset ([Friston et al., 1998](https://doi.org/10.1006/nimg.1997.0306)) and of a change in width. `GammaPerturbations` gives the reference response $h$ together with two finite differences,
 
 $$\frac{h - h_{\delta + \Delta}}{\Delta}, \qquad \frac{h - h_{w_1 + \Delta'}}{\Delta'},$$
 

@@ -5,7 +5,7 @@ description: "Scores a hypothesis about how similar the condition responses are 
 
 A hypothesis about the similarity of the condition responses can be tested against the data themselves. A model can state how the responses are distributed and be scored on the observations directly, without an intermediate distance between estimated patterns. This module gives the likelihood of such a model for one channel.
 
-Let the conditions have unknown responses $u \sim \mathcal{N}(0, G)$ at the channel, where the second-moment matrix $G$ describes how similar the conditions are: $G_{ij}$ is large if conditions $i$ and $j$ evoke similar activity across channels. With a design $Z$, which maps conditions to the $n$ observations, and noise $\epsilon$ of covariance $N$ that is independent of $u$,
+Following [Diedrichsen et al. (2011)](https://doi.org/10.1016/j.neuroimage.2011.01.044), let the conditions have unknown responses $u \sim \mathcal{N}(0, G)$ at the channel, where the second-moment matrix $G$ describes how similar the conditions are: $G_{ij}$ is large if conditions $i$ and $j$ evoke similar activity across channels. With a design $Z$, which maps conditions to the $n$ observations, and noise $\epsilon$ of covariance $N$ that is independent of $u$,
 
 $$y = Zu + \epsilon \sim \mathcal{N}(0, V), \qquad V = ZGZ^{\mathsf T} + N.$$
 
@@ -14,6 +14,8 @@ $$y = Zu + \epsilon \sim \mathcal{N}(0, V), \qquad V = ZGZ^{\mathsf T} + N.$$
 $$\log p(y) = -\tfrac12\big(n \log 2\pi + \log\det V + y^{\mathsf T} V^{-1} y\big)$$
 
 of $n$ observations that the client has already centered. If channels are independent given $G$ and $N$, their scores add. Two hypotheses about the similarity of the conditions are then two choices of $G$, and $G = 0$ states that the conditions evoke no pattern.
+
+Diedrichsen et al. take the noise $\epsilon$ to be independent and identically distributed, where this module takes a general noise covariance $N$.
 
 In the block below, `design` is $Z$, `components` is $G$, `noise` is $N$ and `centered` is $y$. The type checker establishes that the shapes conform. Neither function checks that $G$ and $N$ are symmetric or that $V$ is positive definite, which the multivariate normal density assumes.
 
@@ -141,3 +143,6 @@ property "the marginal score is the dense Gaussian log density" [numbers=float64
     expect dense_score(centered, design, a, b)
 ```
 
+## References
+
+- Diedrichsen, J., Ridgway, G. R., Friston, K. J., & Wiestler, T. (2011). Comparing the similarity and spatial structure of neural representations: A pattern-component model. *NeuroImage*, 55(4), 1665–1678. [doi:10.1016/j.neuroimage.2011.01.044](https://doi.org/10.1016/j.neuroimage.2011.01.044)

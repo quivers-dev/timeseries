@@ -3,7 +3,7 @@ title: "Distances between patterns"
 description: "Squared Euclidean, Mahalanobis, and cross-validated Mahalanobis distances between condition patterns, for representational similarity analysis."
 ---
 
-A comparison of conditions needs the distance between the patterns that they evoke, with the noise in the channels taken into account. Representational similarity analysis compares a model with a recording through the distances between the patterns evoked by each pair of conditions ([Kriegeskorte, Mur, & Bandettini, 2008](https://doi.org/10.3389/neuro.06.004.2008)). This module defines three such distances.
+A comparison of conditions needs the distance between the patterns that they evoke, with the noise in the channels taken into account. Representational similarity analysis compares a model with a recording through the distances between the patterns evoked by each pair of conditions ([Kriegeskorte, Mur, and Bandettini, 2008](https://doi.org/10.3389/neuro.06.004.2008)). This module defines three such distances.
 
 Let $x$ and $y$ be two patterns over the same channels and $d = x - y$. The squared Euclidean distance $d^{\mathsf T} d$ gives every channel equal weight. If the noise has covariance $S$, the squared Mahalanobis distance
 
@@ -169,5 +169,5 @@ property "each channel metric is a symmetric bilinear form with nonnegative squa
 
 ## References
 
-- Kriegeskorte, N., Mur, M., & Bandettini, P. A. (2008). Representational similarity analysis – connecting the branches of systems neuroscience. *Frontiers in Systems Neuroscience*, 2. [doi:10.3389/neuro.06.004.2008](https://doi.org/10.3389/neuro.06.004.2008)
+- Kriegeskorte, N., Mur, M., & Bandettini, P. A. (2008). Representational similarity analysis – connecting the branches of systems neuroscience. *Frontiers in Systems Neuroscience*, 2, 4. [doi:10.3389/neuro.06.004.2008](https://doi.org/10.3389/neuro.06.004.2008)
 - Walther, A., Nili, H., Ejaz, N., Alink, A., Kriegeskorte, N., & Diedrichsen, J. (2016). Reliability of dissimilarity measures for multi-voxel pattern analysis. *NeuroImage*, 137, 188–200. [doi:10.1016/j.neuroimage.2015.12.012](https://doi.org/10.1016/j.neuroimage.2015.12.012)

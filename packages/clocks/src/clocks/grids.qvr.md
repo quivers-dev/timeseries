@@ -43,7 +43,7 @@ export define count[n : Nat]() : Int !{} =
 The block also defines the private helper `gcd`, which the rate quotients of the section on subgrids use. It is Euclid's algorithm, written as a recursion on its second argument, which decreases at each step. By Lamé's theorem the recursion takes at most five times as many steps as the smaller argument has decimal digits.
 
 ```qvr
-# Euclid's algorithm, a recursion on the decreasing second argument. By Lame's
+# Euclid's algorithm, a recursion on the decreasing second argument. By Lamé's
 # theorem it takes at most five times as many steps as the smaller argument has
 # decimal digits.
 define gcd(a : Int, b : Int) : Int !{} =

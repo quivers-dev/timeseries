@@ -19,7 +19,7 @@ These expressions require solving a system with as many equations as there are c
 
 $$(y - F^{\mathsf T} j)^{\mathsf T} R^{-1} (y - F^{\mathsf T} j) + j^{\mathsf T} Q^{-1} j.$$
 
-When $Q$ is a multiple of the identity, the penalty is a multiple of the squared Euclidean norm of the currents, and the posterior mean is the regularized minimum-norm estimate ([Hämäläinen & Ilmoniemi, 1994](https://doi.org/10.1007/BF02512476)). Other choices of $Q$ can compensate for the weaker response of the sensors to deep sources or encode the expectation that neighboring sources are active together. The posterior covariance does not depend on $y$, and so the precision of the estimate can be computed before any data are collected.
+When $Q$ is a multiple of the identity, the penalty is a multiple of the squared Euclidean norm of the currents, and the posterior mean is the regularized minimum-norm estimate ([Hämäläinen and Ilmoniemi, 1994](https://doi.org/10.1007/BF02512476)). Other choices of $Q$ can compensate for the weaker response of the sensors to deep sources or encode the expectation that neighboring sources are active together. The posterior covariance does not depend on $y$, and so the precision of the estimate can be computed before any data are collected.
 
 `posterior_mean` takes `field` $F$, `source_prior` $Q$, `noise` $R$ and `observed` $y$, and returns $\mathbb{E}[j \mid y]$. `posterior_covariance` takes the first three and returns $\operatorname{Cov}[j \mid y]$. The type checker establishes that the shapes agree. Neither function checks that $Q$ and $R$ are symmetric, and the code for the covariance relies on the symmetry of $Q$.
 

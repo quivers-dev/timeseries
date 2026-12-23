@@ -11,7 +11,7 @@ $$k = \max\Big\{ i : p_{(i)} \leq \frac{i}{m}\, q \Big\}$$
 
 and rejects the hypotheses with the $k$ smallest $p$-values, or none if no index satisfies the inequality. A $p$-value may thus exceed its own bound and still be rejected because a larger one meets its bound, and the procedure is a step-up rule in this sense.
 
-If the tests are independent, the false discovery rate is at most $q$. The bound also holds under some forms of positive dependence ([Benjamini & Yekutieli, 2001](https://doi.org/10.1214/aos/1013699998)). The package implements the rule and relies on these sources for the guarantee, which no test here checks.
+If the tests are independent, the false discovery rate is at most $q$. The bound also holds under some forms of positive dependence ([Benjamini and Yekutieli, 2001](https://doi.org/10.1214/aos/1013699998)). The package implements the rule and relies on these sources for the guarantee, which no test here checks.
 
 `benjamini_hochberg` takes the $p$-values as `probabilities` and $q$ as `level`, and it returns a decision for each test in the original order. It sorts the values, takes the largest sorted value that meets its bound as a cutoff, and rejects every test whose $p$-value is at most that cutoff. Tied $p$-values thus receive the same decision. The function expects at least one $p$-value, with all of them between zero and one, and it checks neither condition.
 

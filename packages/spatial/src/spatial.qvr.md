@@ -16,7 +16,7 @@ export import spatial.priors
 
 - Lindgren, F., Rue, H., & Lindström, J. (2011). An explicit link between Gaussian fields and Gaussian Markov random fields: The stochastic partial differential equation approach. *Journal of the Royal Statistical Society Series B: Statistical Methodology*, 73(4), 423–498. [doi:10.1111/j.1467-9868.2011.00777.x](https://doi.org/10.1111/j.1467-9868.2011.00777.x)
   Cited in [`spatial.priors`](spatial/priors.qvr.md).
-- Rue, H., & Held, L. (2005). *Gaussian Markov random fields*. [doi:10.1201/9780203492024](https://doi.org/10.1201/9780203492024)
+- Rue, H., & Held, L. (2005). *Gaussian Markov random fields: Theory and applications*. Chapman and Hall/CRC. [doi:10.1201/9780203492024](https://doi.org/10.1201/9780203492024)
   Cited in [`spatial.priors`](spatial/priors.qvr.md).
 
 ### Software
