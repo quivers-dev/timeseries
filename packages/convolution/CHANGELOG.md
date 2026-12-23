@@ -16,3 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - [`convolution.splines`](src/convolution/splines.qvr.md) provides `tabulated`, a kernel interpolated in a table of heights, and `bspline`, a B-spline basis of any degree on nondecreasing knots, each with its integral in closed form.
 - [`convolution.tables`](src/convolution/tables.qvr.md) provides `EventTable` and `encode_table`, which compute the predictors of `convolution.encode` from events stored as columns.
 - [`convolution.transfer`](src/convolution/transfer.qvr.md) provides `continuous`, `discrete`, and `transfer`, the transfer functions of stable linear state dynamics in continuous and discrete time, and `output_spectrum`, the output cross-spectrum under a drive and independent noise. An unstable system is refused with `Unstable`.
+
+## Lineage
+
+- Pending, unreleased. Package derivation that splits `@aaronstevenwhite.io/response_models` 0.1.0 among seven packages of this workspace, each at 0.1.0: `@quivers.dev/convolution` and `observation`, `chronometry`, `electrophysiology`, `eeg`, `meg`, `fmri`. The claim is declared with the first release of the workspace and no record exists yet, so this entry does not map the modules of `response_models` to their destinations. The [workspace changelog](https://github.com/quivers-dev/timeseries/blob/main/CHANGELOG.md#lineage) lists the related claims.
