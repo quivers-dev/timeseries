@@ -58,9 +58,11 @@ export module FlowInducing : V.Coupling
 
 ## Tests
 
-Since the rates are linear, they equal their linearization at rest for every state and drive. The property checks this identity with exact equality on 60 generated rational triples of signal, flow and drive at one parameter setting. A discrepancy of any size between a coefficient of `jacobian` and the corresponding coefficient of `rates` would thus fail it, though an error made identically in both would pass.
+Since the rates are linear, they equal their linearization at rest for every state and drive. The first property checks this identity with exact equality on 60 generated rational triples of signal, flow and drive at one parameter setting. A discrepancy of any size between a coefficient of `jacobian` and the corresponding coefficient of `rates` would thus fail it, though an error made identically in both would pass.
 
 The test checks the steady state without reference to `jacobian`. At the same parameters and a constant drive $u = 3$, the rates at the state $(0,\ 1 + \epsilon \tau_f u)$ are exactly zero.
+
+A second property runs the coupling laws of [`fmri.vascular.interfaces`](interfaces.qvr.md#laws-of-the-parts) at 18 settings of $\epsilon$, $\tau_s$ and $\tau_f$. These laws compare `jacobian` with central differences of `rates` and `inflow`, and so they also check the gradient of flow, which the first property does not use.
 
 ```qvr
 define linear_rates(signal : Real, flow : Real, drive : Real) : Bool !{} =
