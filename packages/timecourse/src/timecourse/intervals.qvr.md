@@ -235,7 +235,7 @@ where
 
 ## Example
 
-The test below checks seven pairs of intervals, one for each of `Before`, `Meets`, `Overlaps`, `Starts`, `Contains`, `Finishes` and `Equals`, and it checks each pair in both directions. Every one of the thirteen relations is thus returned at least once. The test also checks that $[1, 3)$ and $[2, 5)$ intersect in $[2, 3)$ and that $[1, 3)$ and $[3, 5)$, which only meet, have no intersection.
+The first test below checks seven pairs of intervals, one for each of `Before`, `Meets`, `Overlaps`, `Starts`, `Contains`, `Finishes` and `Equals`, and it checks each pair in both directions. Every one of the thirteen relations is thus returned at least once. The test also checks that $[1, 3)$ and $[2, 5)$ intersect in $[2, 3)$ and that $[1, 3)$ and $[3, 5)$, which only meet, have no intersection.
 
 The second test restricts streams on $[0, 1)$. Clipping the held values $[0, 0.4)$, $[0.3, 0.9)$ and $[0.95, 1)$ to $[0.2, 0.6)$ gives $[0.2, 0.4)$ and $[0.3, 0.6)$ with their payloads and drops the third, and `within` on $[0, 0.5)$ keeps only the first. Of events at 0.1, 0.2 and 0.6, `within` on $[0.2, 0.6)$ keeps the one at 0.2, since the window is closed below and open above. Each result has the window as its extent, and a window that misses the extent, or one whose ends are reversed, leaves no entry and an undeclared extent.
 
@@ -312,7 +312,9 @@ test "clip crops held values to a window and within keeps the entries that lie w
 
 ## Laws
 
-Two of the claims above are checked beyond single cases. The first is that `converse` is an [involution](https://en.wikipedia.org/wiki/Involution_(mathematics)) on the thirteen relations. The theory `Involution` states the law, and the model `AllenConverse` interprets it by `Relation` and `converse`. The theory `ConverseClassification` states that exchanging the two intervals of a configuration is an involution and turns the reading of `classify` into its converse, and the model `AllenClassification` interprets it by `Configuration`, `Reading`, `exchange`, `converse_reading` and `classify`. The carriers are finite, and the loader of Quivers checks every equation of both models at every assignment when it builds the theory layer of the module, which the workspace's checks run. `qvr test` does not build that layer, and so the last property below states the three equations again and checks them at all thirteen relations and all 81 configurations.
+Two of the claims above are checked beyond single cases. The first is that `converse` is an [involution](https://en.wikipedia.org/wiki/Involution_(mathematics)) on the thirteen relations. The theory `Involution` states the law, and the model `AllenConverse` interprets it by `Relation` and `converse`. The theory `ConverseClassification` states that exchanging the two intervals of a configuration is an involution and turns the reading of `classify` into its converse, and the model `AllenClassification` interprets it by `Configuration`, `Reading`, `exchange`, `converse_reading` and `classify`. The carriers are finite, and the loader of Quivers checks every equation of both models at every assignment when it builds the theory layer of the module, which the workspace's checks run.
+
+`qvr test` does not build that layer. The last property below thus states the three equations again and checks them at all thirteen relations and all 81 configurations (1053 assignments).
 
 The second claim is that $\mathsf{relate}(b, a) = \mathsf{converse}(\mathsf{relate}(a, b))$, where the two sides also refuse together when an interval is invalid. Endpoints range over the reals, which no model can enumerate, and so this law is stated as a property and checked at every assignment of the endpoints from $0, 1, 2, 3$. These 256 assignments include every relation and every pair with an empty or reversed interval.
 
@@ -414,7 +416,13 @@ property "converse is an involution, exchange is an involution, and classifying 
 
 ## Composition
 
-If $a$ stands in relation $r$ to $b$ and $b$ in $s$ to $c$, the relations that $a$ can then stand in to $c$ form the composition $r \circ s$ of Allen's table. We derive the table rather than state it. The deduction `Allen` reads the relation of two intervals from the order of their endpoints: the rules `lower`, `level` and `higher` compare two points, and `read` joins the four comparisons of a pair with a `table` fact, whose entries are the readings of `classify`, so that the thirteen relations are stated once, in `classify`, and the deduction derives `holds` from them. `compose` then derives $t \in r \circ s$ whenever three intervals realize $r$, $s$ and $t$. `facts` supplies the points $0, \ldots, 5$, the fifteen intervals between them, which suffice to realize any three intervals up to order, and the table, and `composes` reads an entry of the composition by a search for a certificate. The search has three outcomes, and `composes` keeps them apart as a `Verdict`: `Holds` when it finds a certificate, `Fails` when it refutes the entry, and `Undecided`, with the reason, when it stops at its limit on items or work before either.
+If $a$ stands in relation $r$ to $b$ and $b$ in $s$ to $c$, the relations that $a$ can then stand in to $c$ form the composition $r \circ s$ of Allen's table. We derive the table from the order of endpoints and do not state its entries.
+
+The deduction `Allen` reads the relation of two intervals from the order of their endpoints. The rules `lower`, `level` and `higher` compare two points, and `read` joins the four comparisons of a pair with a `table` fact, whose entries are the readings of `classify`. The thirteen relations are thus stated once, in `classify`, and the deduction derives `holds` from them. `compose` then derives $t \in r \circ s$ whenever three intervals realize $r$, $s$ and $t$.
+
+`facts` supplies the points $0, \ldots, 5$, the fifteen intervals between them, which suffice to realize any three intervals up to order, and the table. It builds the table from the 81 configurations, each of which `configuration_of` reads from a number below 81 as four base-3 digits that `digit` takes from integer remainders.
+
+`composes` reads an entry of the composition by a search for a certificate. The search has three outcomes, which `composes` returns as a `Verdict`. The verdict is `Holds` when the search finds a certificate, `Fails` when it refutes the entry, and `Undecided`, with the reason, when it stops at its limit on items or work before either. `composes` sets those limits to 100000 items and 10000000 units of work, and the unexported `composes_in` takes the facts and the limits as arguments.
 
 ```qvr
 object Point : FinSet 1
@@ -559,7 +567,9 @@ export define composes(first : Relation, second : Relation, result : Relation) :
     composes_in(known, first, second, result, 100000, 10000000)
 ```
 
-The first test checks, for one witness pair of each relation, that `relate` returns the relation, that the deduction derives it and derives the converse for the exchanged pair, and that it derives no other relation for the pair. The second checks the converse law of composition, $(r \circ s)^{\smile} = s^{\smile} \circ r^{\smile}$, at seven entries, and the third checks eleven entries of the table, each as `Holds` or `Fails`. The fourth starves the search, once of work for an entry that holds and once of items for one that fails, and requires `Undecided` for both.
+The first test of the block below checks, for one witness pair of each relation, that `relate` returns the relation, that the deduction derives it and derives the converse for the exchanged pair, and that it derives no other relation for the pair. The second checks the converse law of composition, $(r \circ s)^{\smile} = s^{\smile} \circ r^{\smile}$, at seven entries, and the third checks eleven entries of the table, each as `Holds` or `Fails`. The fourth starves the search, once of work for an entry that holds and once of items for one that fails, and requires `Undecided` for both.
+
+The fifth test compares the whole derived table with one computed independently. For each of the 169 pairs of relations, `realized` collects every relation that three intervals with endpoints among $0, \ldots, 7$ realize, reading the relation of each pair of intervals from the endpoint conditions of the first section and not from `classify`. The test requires `table_wrong() == 0`, that is, that `composes_in` returns `Holds` at every realized entry and `Fails` at every other. Eight points are more than the six of `facts`, and so agreement also checks that six points suffice.
 
 ```qvr
 define proves_holds(known : Allen.WeightedItems, a0 : Int, a1 : Int, b0 : Int, b1 : Int, r : Relation) : Verdict !{} =
