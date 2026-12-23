@@ -3,7 +3,7 @@ title: "Layers session annotations and streams"
 description: "Reads the temporal spans of a Layers annotation layer onto a session clock, and builds the clock map of a recorded stream from its offset and drift."
 ---
 
-A recording session can itself supply times. A [Layers](https://layers.pub) session can record times directly, without a token alignment. An annotation can have a span on the session's clock, and a session can list the streams recorded by its devices, each with the offset and drift that relate its clock to the session's. This module reads both onto the typed clocks of `clocks`. [`timecourse.layers`](layers.qvr.md) covers the other route, from a parser's tokens to the times of a recording's tokens.
+A recording session can itself supply times, without a token alignment. In a [Layers](https://layers.pub) session, an annotation can have a span on the session's clock, and a session can list the streams recorded by its devices, each with the offset and drift that relate its clock to the session's. This module reads both onto the typed clocks of `clocks`. [`timecourse.layers`](layers.qvr.md) covers the other route, from a parser's tokens to the times of a recording's tokens.
 
 ## Annotations on a session clock
 
@@ -13,13 +13,13 @@ An annotation may have a [temporal span](https://docs.layers.pub/lexicons/defs/#
 
 A span gives its endpoints in milliseconds, in the fields `start` and `ending`, and it may also give them in nanoseconds, in `startNanos` and `endingNanos`. Following the Layers definition, the nanosecond fields are used when they are present. On a clock with a unit of $u$ seconds, an endpoint of $n$ nanoseconds is at $10^{-9} n / u$ and one of $n$ milliseconds at $10^{-3} n / u$. Where the layer or the scope of a span names its session, that session must be the clock's `Run.session`.
 
-`spans` returns the first problem that it meets. `MissingRecord` names a layer for which the snapshot has no record, and `MissingField` and `InvalidField` name a field that is absent or holds a value of the wrong kind. `WrongSession` names the session that the record gives when it differs from the clock's. `InvalidStream` wraps the problem that `T.validate` reports for the assembled stream, as it does for a span whose end does not exceed its start.
+`spans` returns the first problem that it meets. `MissingRecord` holds the identifier of a layer for which the snapshot has no record, and `MissingField` and `InvalidField` hold the name of a field that is absent or has a value of the wrong kind. `WrongSession` holds the session that the record gives when it differs from the clock's. `InvalidStream` wraps the problem that `T.validate` reports for the assembled stream, as it does for a span whose end does not exceed its start.
 
 ## Calibrated streams
 
 A session can contain several [streams](https://docs.layers.pub/lexicons/acquisition/#stream), each recorded by a device with its own clock. `stream_map` finds a stream by its UUID and builds the clock map from the stream's clock to the session's from the recorded [offset and drift](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/sync.qvr.md#recorded-offsets-and-drift). It also returns the recorded uncertainty of the alignment in nanoseconds, if there is one. A missing offset or drift is reported as a problem, and neither is read as zero.
 
-`stream_map` refuses a target clock whose run belongs to a session other than the one requested (`WrongSession`), a session without a record (`MissingRecord`) and a UUID that no stream has (`UnknownStream`). `MissingField` and `InvalidField` name the field at fault among `streams`, `uuid`, `offsetNanos`, `driftPartsPerBillion` and `syncUncertaintyNanos`, where an uncertainty must be a nonnegative integer. Every stream of the session must give its `uuid` as text, and a session in which two streams have the requested UUID is refused with `InvalidField("uuid")`. `InvalidMap` wraps the problem that `Sync.from_drift` reports for the offset and drift.
+`stream_map` refuses a target clock whose run belongs to a session other than the one requested (`WrongSession`), a session without a record (`MissingRecord`) and a UUID that no stream has (`UnknownStream`). `MissingField` and `InvalidField` hold the name of the field at fault among `streams`, `uuid`, `offsetNanos`, `driftPartsPerBillion` and `syncUncertaintyNanos`, where an uncertainty must be a nonnegative integer. Every stream of the session must give its `uuid` as text, and a session in which two streams have the requested UUID is refused with `InvalidField("uuid")`. `InvalidMap` wraps the problem that `Sync.from_drift` reports for the offset and drift.
 
 Both operations read the elements of a Layers array in order. `std.layers` stores an array as a balanced tree of elements and exports no traversal of it, and so `array_values` lists the leaves from left to right by structural recursion over that tree. A fold over the list then reads each entry once.
 
@@ -275,7 +275,11 @@ export define stream_map[C0 : Type, C1 : Type](snapshot : L.Snapshot, session : 
                         return D.Err(InvalidField("streams"))
 ```
 
-The first test below reads two spans and refuses a layer in which one span names another session. Each span in the fixture gives a start of 100 milliseconds beside its start in nanoseconds, and the expected times are the nanosecond values, so that the test would fail if the millisecond field were read. The second test builds the map for a stream with an offset of 0.25 s and a drift of 100 parts per billion. It expects an affine map with scale $1 + 10^{-7}$ and offset 0.25, each to within $10^{-12}$, and a recorded uncertainty of 20 nanoseconds. The third test reads an annotation with neither text nor label and expects the empty string, and the fourth expects the refusal of a session with two streams of one UUID.
+The first test below reads two spans, over $[0.25, 0.5)$ and $[0.5, 0.75)$ on a clock in seconds, and refuses with `WrongSession("other")` a layer in which one span gives another session. Each span in the fixture gives a start of 100 milliseconds beside its start in nanoseconds, and the expected times are the nanosecond values, so that the test would fail if the millisecond field were read.
+
+The second test reads a span that gives only the millisecond fields, with a start of 250 and an ending of 500. On a clock whose unit is a second it expects 0.25 and 0.5 to within $10^{-12}$, and on a clock whose unit is a millisecond it expects 250 and 500 to within $10^{-9}$.
+
+The third test builds the map for a stream with an offset of 0.25 s and a drift of 100 parts per billion. It expects an affine map with scale $1 + 10^{-7}$ and offset 0.25, each to within $10^{-12}$, and a recorded uncertainty of 20 nanoseconds. The fourth test reads an annotation with neither text nor label and expects the empty string, and the fifth expects `InvalidField("uuid")` for a session with two streams of one UUID.
 
 ```qvr
 family SessionClock : Type
