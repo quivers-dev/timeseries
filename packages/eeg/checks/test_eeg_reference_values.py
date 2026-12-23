@@ -17,6 +17,10 @@ from scipy.special import eval_legendre
 # electrodes weights three degrees".
 INTERPOLATED = (3.7081581160639194, 1.6064943966034493, 1.0)
 
+# Values written in src/eeg/montage.qvr.md, test "a smoothing constant trades
+# the measured values for a smoother surface", at a smoothing constant of 1/2.
+SMOOTHED = (2.644258784344463, 2.356720598650543, 2.310995985480249)
+
 # Value of the closed form in src/eeg/forward.qvr.md, test "a tangential dipole
 # gets the boundary correction perpendicular to its position".
 _H = np.sqrt(1.25)
@@ -31,12 +35,32 @@ def _kernel(cosine: np.ndarray, order: float, top: int) -> np.ndarray:
     return total / (4.0 * np.pi)
 
 
-def _interpolate(electrodes: np.ndarray, targets: np.ndarray, order: float, top: int) -> np.ndarray:
+def _interpolate(electrodes: np.ndarray, targets: np.ndarray, order: float, top: int, smoothing: float = 0.0) -> np.ndarray:
+    """Solve the bordered system of the spherical spline for every target.
+
+    Parameters
+    ----------
+    electrodes : np.ndarray
+        The electrode positions, one row each.
+    targets : np.ndarray
+        The target positions, one row each.
+    order : float
+        The order m of the spline.
+    top : int
+        The highest degree N of the truncated series.
+    smoothing : float
+        The smoothing constant added to the diagonal of the kernel matrix.
+
+    Returns
+    -------
+    np.ndarray
+        The weights, a row for each electrode and a column for each target.
+    """
     measured = electrodes / np.linalg.norm(electrodes, axis=1, keepdims=True)
     query = targets / np.linalg.norm(targets, axis=1, keepdims=True)
     count = len(measured)
     system = np.zeros((count + 1, count + 1))
-    system[:count, :count] = _kernel(measured @ measured.T, order, top)
+    system[:count, :count] = _kernel(measured @ measured.T, order, top) + smoothing * np.eye(count)
     system[:count, count] = 1.0
     system[count, :count] = 1.0
     right = np.vstack([_kernel(measured @ query.T, order, top), np.ones((1, len(query)))])
@@ -73,6 +97,13 @@ def test_interpolation_through_four_electrodes():
     targets = np.array([[0.0, 0.0, -1.0], [1.0, 1.0, 1.0], [0.0, 0.0, 2.0]])
     values = np.array([1.0, 2.0, 3.0, 4.0]) @ _interpolate(electrodes, targets, 2.0, 3)
     assert np.abs(values - np.array(INTERPOLATED)).sum() < 1e-13
+
+
+def test_smoothed_interpolation_through_four_electrodes():
+    electrodes = np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])
+    targets = np.array([[0.0, 0.0, -1.0], [1.0, 1.0, 1.0], [0.0, 0.0, 2.0]])
+    values = np.array([1.0, 2.0, 3.0, 4.0]) @ _interpolate(electrodes, targets, 2.0, 3, 0.5)
+    assert np.abs(values - np.array(SMOOTHED)).sum() < 1e-13
 
 
 def test_tangential_dipole_series():
