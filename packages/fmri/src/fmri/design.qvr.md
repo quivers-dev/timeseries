@@ -7,9 +7,11 @@ An analysis must scale and combine the columns of a design, and it needs to know
 
 ## Scaling and products of columns
 
-A coefficient is interpretable only relative to the scale of its column. `normalize` divides a column by its sum (`UnitSum`), by its largest absolute value (`UnitPeak`), or by an area that the caller supplies (`UnitArea`), and it returns the column unchanged under `Unscaled`. The `area` argument is read only under `UnitArea`. The result is `InvalidNormalization` when the divisor is zero or not finite, or when `UnitPeak` is requested for a column of length zero.
+A coefficient is interpretable only relative to the scale of its column, and each convention for scaling a column is a choice of divisor. `Scaling` is the signature of that choice. An instance gives a parameter type and a `divisor` operation, which returns the divisor of a column or `None` when the column has none.
 
-Each convention is a choice of divisor. `Scaling` is the signature of that choice, with the instances `SumScaling`, `PeakScaling`, `AreaScaling` and `NoScaling`, whose divisor is one. `scaled` divides a column by the divisor of any instance and refuses a divisor that is missing, zero or not finite, and `normalize` is `scaled` at the instance that its convention names.
+The module defines four instances. The divisor of `SumScaling` is the sum of the column, and that of `PeakScaling` is its largest absolute value, which a column of length zero lacks. The divisor of `AreaScaling` is an area that the caller supplies as the parameter of the instance, and that of `NoScaling` is one. The other three instances take `unit` as their parameter.
+
+`normalize` takes an instance, its parameter and a column, and it divides the column by the divisor. The result is `InvalidNormalization` when the divisor is missing, zero or not finite.
 
 `modulated` gives the $k$ powers $1, x, \ldots, x^{k-1}$ of a value $x$ that varies across trials, such as the surprisal of a word. `volterra` gives the products $X_{tj} X_{tl}$ of every ordered pair of columns, including each column with itself, which allow the response to one event to depend on another ([Friston et al., 2000](https://doi.org/10.1006/nimg.2000.0630)). Since the products are symmetric in $j$ and $l$, a regression should use only one of each pair.
 
@@ -129,7 +131,11 @@ export define efficiency[n : Nat, k : Nat](
 
 ## Examples
 
-For an orthonormal design with independent unit-variance noise, the contrast $(1, 2)$ has variance $1 + 4 = 5$ and efficiency $0.2$. For the rows $(1, 0)$, $(1, 1)$, $(1, 2)$ and noise variances $1$, $1$, $2$, the information matrix is $\begin{pmatrix}2.5 & 2\\ 2 & 3\end{pmatrix}$, and the contrast $(0, 1)$ has variance $5/7$ and efficiency $1.4$. The test checks these two values, that the two single-trial columns sum to the total of the design in every row, and that the two orthogonalized columns of a second design have a zero inner product, each to within $10^{-12}$. Three further tests cover the remaining exports with exact expected values. The second applies `normalize` under each of its four conventions and requires `InvalidNormalization` for a zero sum, an empty column under `UnitPeak`, a zero area and an infinite area. The third compares `modulated`, `volterra` and `ppi_columns` with arrays worked by hand. The fourth checks that `orthogonalize` keeps the first column and returns the residual $(0.5, -0.5, 1)$ of the second to within $10^{-12}$, and that a design with more columns than rows, a trial index outside the design and a zero contrast are refused.
+For an orthonormal design with independent unit-variance noise, the contrast $(1, 2)$ has variance $1 + 4 = 5$ and efficiency $0.2$. For the rows $(1, 0)$, $(1, 1)$, $(1, 2)$ and noise variances $1$, $1$, $2$, the information matrix is $\begin{pmatrix}2.5 & 2\\ 2 & 3\end{pmatrix}$, and the contrast $(0, 1)$ has variance $5/7$ and efficiency $1.4$. The first test checks these two values, that the two single-trial columns sum to the total of the design in every row, and that the two orthogonalized columns of a second design have a zero inner product, each to within $10^{-12}$.
+
+Three further tests cover the remaining exports. The second applies `normalize` at each of the four instances and compares the results with exact expected values. It requires `InvalidNormalization` for a column whose sum is zero under `SumScaling`, an empty column under `PeakScaling`, and a zero area and an infinite area under `AreaScaling`. The third compares `modulated`, `volterra` and `ppi_columns` with arrays worked by hand, by exact equality.
+
+The fourth checks that `orthogonalize` keeps the first column and returns the residual $(0.5, -0.5, 1)$ of the second to within $10^{-12}$. It also checks that a design with more columns than rows and the trial indices $2$ and $-1$ of a design with two columns are refused with `InvalidDesign`, and a zero contrast with `InvalidContrast`.
 
 ```qvr
 define design_example() : Bool !{} =
@@ -226,7 +232,11 @@ test "orthogonalization keeps the first column and removes its projection from t
 
 ## Laws of a scaling
 
-Every instance of `Scaling` divides the column by one number, so a scaled column is proportional to the column it came from, with the divisor as the constant: multiplying the result by the divisor recovers the column. The sum and peak conventions also normalize: scaling a column that they have already scaled leaves it unchanged, since its sum, or its largest absolute value, is then one. The property below states the first law once against the signature and checks it for the four instances, and checks the second for `SumScaling` and `PeakScaling`, on drawn columns of three entries shifted away from a zero sum.
+Every instance of `Scaling` divides the column by one number, so a scaled column is proportional to the column it came from, and multiplying the result by the divisor recovers the column. Under `SumScaling` and `PeakScaling`, scaling a column that has already been scaled leaves it unchanged, since its sum, or its largest absolute value, is then one.
+
+The property below checks three laws on 40 cases, each a generated column of three entries with an area of $1/2$, $3$ or $-2$. `proportional` states the first law once against the signature, and the property checks it at the four instances on the generated column with 10 added to each entry. `idempotent` states the second, which the property checks at `SumScaling` and `PeakScaling` on the same column.
+
+The third law fixes what each instance divides by: a sum-scaled column sums to one, a peak-scaled column has largest absolute value one, an area-scaled column times the area is the column, and an unscaled column equals the column exactly. `pinned` checks it on a column with a positive sum whose largest absolute value is at a negative entry, so that an instance that divided by a sum of absolute values or by a largest signed value would fail. Each comparison but the last has a tolerance of $10^{-12}$, scaled for the first and third laws by the size of the column.
 
 ```qvr
 define proportional[n : Nat](module S : Scaling, p : S.Parameters, values : Real[Fin n]) : Bool !{} =
