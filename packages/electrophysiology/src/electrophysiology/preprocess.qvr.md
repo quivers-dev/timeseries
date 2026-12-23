@@ -19,7 +19,11 @@ The recording and the geometry often come from different files, so a program can
 
 A `Recording` holds the data $Y$ and a history, and a `Geometry` holds the lead field $G$, the covariance $\Sigma$ and a history. A `Measurement` is a pair of the two whose histories have been found to agree. Two histories agree when they have the same length and the same name and digest at each position. `pair` decides this with the structural equality that [`std.data`](https://quivers.dev/reference/stdlib/data/) derives for lists, given the comparison of two stages.
 
-The family `Problem` has three errors. `MismatchedHistory` and `MissingStageIdentity` are returned by this module, and `InvalidParameters` is the error that the other modules of the package, and the `eeg` and `meg` packages, return for an argument they refuse. `pair` returns the recording and the geometry together if their histories agree, and the error `MismatchedHistory` otherwise. `apply` first returns `MissingStageIdentity` if the name or the digest of the new stage is the empty string. It then makes the same check as `pair`, and on success returns the three transformed arrays, with the new stage added at the front of both histories. The type checker establishes that the operator maps the channel axis of the recording and of the geometry to one new axis. It does not establish that the operator is the map that the stage identifies.
+The family `Problem` has three errors. This module returns `MismatchedHistory` and `MissingStageIdentity`. `InvalidParameters` is the error that the other modules of the package, and the `eeg` and `meg` packages, return for an argument that they refuse.
+
+`pair` returns the recording and the geometry together if their histories agree, and the error `MismatchedHistory` otherwise. `apply` first returns `MissingStageIdentity` if the name or the digest of the new stage is the empty string. It then makes the same check as `pair`, and on success it returns the three transformed arrays, with the new stage added at the front of both histories.
+
+The type checker establishes that the operator maps the channel axis of the recording and of the geometry to one new axis. It does not establish that the operator is the map that the stage identifies.
 
 ```qvr
 import std.data as D
@@ -69,7 +73,9 @@ export define apply[Time : Nat, Source : Nat, Raw : Nat, Channel : Nat](
 
 ## Example
 
-The difference of two channels takes the recording $(3, 5)$ to $-2$ and the lead field $(1, 2)$ to $-1$. With noise variances 2 and 5 and covariance 1, the variance of the difference is $2 + 5 - 2 \cdot 1 = 5$. The test checks these three values exactly, and it also checks that `pair` refuses a geometry whose single stage has the same name and another digest. The second test checks that `apply` refuses a stage with an empty name, an empty digest or both with `MissingStageIdentity`. A stage with no name on a recording and a geometry whose histories differ gives the same error, which shows that the identity of the stage is checked before the histories are compared.
+The difference of two channels takes the recording $(3, 5)$ to $-2$ and the lead field $(1, 2)$ to $-1$. With noise variances 2 and 5 and covariance 1, the variance of the difference is $2 + 5 - 2 \cdot 1 = 5$. The first test checks these three values exactly, and it also checks that `pair` refuses a geometry whose single stage has the same name and another digest.
+
+The second test checks that `apply` refuses a stage with an empty name, an empty digest or both with `MissingStageIdentity`. A stage with no name, applied to a recording and a geometry whose histories differ, gives the same error, and so the identity of the stage is checked before the histories are compared.
 
 ```qvr
 define together() : Bool !{} =
@@ -122,7 +128,7 @@ test "a stage without a name or a digest is refused before the histories are com
 
 A history that extends another by one stage does not agree with it, though the stages they share are identical. The first test below checks that case and its converse, in which the two histories are equal.
 
-Two stages applied in turn act as one stage whose operator is their product, since $(YP)Q = Y(PQ)$ and $Q^{\mathsf T} P^{\mathsf T} \Sigma P Q = (PQ)^{\mathsf T} \Sigma (PQ)$. The property checks this identity in floating point on 50 drawn arrays. It allows a difference of $10^{-12}$ relative to a bound on the magnitude of the result, which admits rounding and would not admit a missing or misplaced factor on arrays of ordinary size.
+Two stages applied in turn act as one stage whose operator is their product, since $(YP)Q = Y(PQ)$ and $Q^{\mathsf T} P^{\mathsf T} \Sigma P Q = (PQ)^{\mathsf T} \Sigma (PQ)$. The property checks this identity in floating point on 50 drawn assignments of the arrays. For the data and the lead field it allows a difference of $10^{-12}$ times a bound on the magnitude of the result, and for the covariance $10^{-12}$ times the square of that bound. These tolerances admit rounding, and they would not admit a missing or misplaced factor on arrays of ordinary size.
 
 ```qvr
 define prefix_refused() : Bool !{} =
