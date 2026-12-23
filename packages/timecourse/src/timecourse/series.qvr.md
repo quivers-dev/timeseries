@@ -216,7 +216,7 @@ export define restrict[C0 : Type, n : Nat, k : Nat](source : Series[C0, n, k], k
 
 The test below builds five samples at a rate of 20 per clock unit, with segment starts at rows 0 and 3, for which `layout` gives the predecessors 0, 0, 1, 3 and 3. Decimating by two from row 0 retains rows 0, 2 and 4, with values 1, 3 and 5. Row 3 starts a segment and is not retained, and so the restart passes to row 4, the third retained row.
 
-The test also places two samples, at times 0.0005 and 0.0498, on the same grid with a tolerance of 0.001, and it checks that rows 0 and 1 are observed and that row 2 is missing. A second test decimates a series whose rows 1 and 2 are missing. Decimating by 2 from row 0 keeps the mask of the retained rows and starts a segment only at the first and third of them, and decimating from row 1 gives an origin of 0.05. The test then checks six refusals, each with its documented problem: a decimation that overruns the series, a channel index outside the series, an observed value that is infinite, a first row that starts no segment, a sample on an occupied row and a sample beyond the tolerance.
+The test also places two samples, at times 0.0005 and 0.0498, on the same grid with a tolerance of 0.001, and it checks that rows 0 and 1 are observed with the values 1 and 2 and that row 2 is missing. It then restricts the series to rows 0, 2 and 3 and checks that rows 1 and 4 become missing while their values and the segment starts stay as they were. A second test decimates a series whose rows 1 and 2 are missing. Decimating by 2 from row 0 keeps the mask of the retained rows and starts a segment only at the first and third of them, and decimating from row 1 gives an origin of 0.05. The test then checks six refusals, each with its documented problem: a decimation that overruns the series, a channel index outside the series, an observed value that is infinite, a first row that starts no segment, a sample on an occupied row and a sample beyond the tolerance.
 
 ```qvr
 family Recording : Type
@@ -232,13 +232,15 @@ define series_tests() : Bool !{} =
     let samples = T.Stream(clock, T.Declared(0.0, 0.25), D.Cons(T.Sample(0.0005, 1.0), D.Cons(T.Sample(0.0498, 2.0), D.Nil)))
     let placed <- onto[Recording, 5](samples, grid, 0.001)
     case (input, placed)
-        (D.Ok(data), D.Ok(Series(_, _, mask, _, _))) =>
+        (D.Ok(data), D.Ok(Series(_, put, mask, _, _))) =>
             let phases <- layout[Recording, 5, 1](data)
             let down <- decimate[Recording, 5, 3, 1](data, 2, 0)
-            case down
-                D.Ok(Series(_, values, _, new_starts, _)) =>
-                    return phases.predecessor[0] == 0 && phases.predecessor[1] == 0 && phases.predecessor[2] == 1 && phases.predecessor[3] == 3 && phases.predecessor[4] == 3 && mask[0, 0] && mask[1, 0] && not mask[2, 0] && values[0, 0] == 1.0 && values[1, 0] == 3.0 && values[2, 0] == 5.0 && new_starts[2]
-                D.Err(_) =>
+            let kept <- restrict[Recording, 5, 1](data, [true, false, true, true, false])
+            case (down, kept)
+                (D.Ok(Series(_, values, _, new_starts, _)), Series(_, kept_values, kept_mask, kept_starts, _)) =>
+                    let restricted = kept_mask[0, 0] && not kept_mask[1, 0] && kept_mask[2, 0] && kept_mask[3, 0] && not kept_mask[4, 0] && kept_values[1, 0] == 2.0 && kept_starts[3] && not kept_starts[2]
+                    return phases.predecessor[0] == 0 && phases.predecessor[1] == 0 && phases.predecessor[2] == 1 && phases.predecessor[3] == 3 && phases.predecessor[4] == 3 && mask[0, 0] && mask[1, 0] && not mask[2, 0] && put[0, 0] == 1.0 && put[1, 0] == 2.0 && values[0, 0] == 1.0 && values[1, 0] == 3.0 && values[2, 0] == 5.0 && new_starts[2] && restricted
+                _ =>
                     return false
         _ =>
             return false
