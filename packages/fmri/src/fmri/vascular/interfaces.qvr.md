@@ -405,6 +405,10 @@ export define simulate[m : Nat](module M : VascularModel, p : M.Parameters, driv
         let found <- fold(rows, none, s -> i -> first_problem(s, path[i], times[i]))
         case found
             D.None =>
+                # The comprehension writes the path in the axis order of the
+                # declared result: odeint types the path of a state indexed by
+                # an alphabet with the times axis first, which a declared type
+                # with an alphabet axis does not accept as it is.
                 return D.Ok(for i : Fin m, k : M.Component. path[i, k])
             D.Some(problem) =>
                 return D.Err(problem)

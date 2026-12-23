@@ -162,7 +162,7 @@ property "the classic model meets the model laws" [numbers=float64] forall (tran
 
 A stable linear system held at a unit input settles at the output $-c^{\mathsf T} A^{-1} b$, which is also the integral of its impulse response over all lags. For these parameters it is about $0.1274$.
 
-`Response.Linearized(Classic)` is the response basis with one component that [`fmri.response`](../response.qvr.md#responses-derived-from-a-vascular-model) derives from the linearization. The test checks three things: (i) that the integral of the response up to 60 seconds is within $10^{-6}$ of $-c^{\mathsf T} A^{-1} b$; (ii) that this quantity is $0.12738170068792845$ to within $10^{-12}$, the value that `checks/test_vascular_gain.py` derives in closed form from the steady state of the model; and (iii) that a central difference of the integral around 5 seconds, with a step of $10^{-4}$ seconds, is within $10^{-8}$ of the response at 5 seconds. The numbers are output for this one parameter setting and illustrate the calculation.
+`Response.Linearized(Classic)` is the response basis with one component that [`fmri.response`](../response.qvr.md#responses-derived-from-a-vascular-model) derives from the linearization. The test checks four things: (i) that the integral of the response up to 60 seconds is within $10^{-6}$ of $-c^{\mathsf T} A^{-1} b$; (ii) that this quantity is $0.12738170068792845$ to within $10^{-12}$, the value that `checks/test_vascular_gain.py` derives in closed form from the steady state of the model; (iii) that a central difference of the integral around 5 seconds, with a step of $10^{-4}$ seconds, is within $10^{-8}$ of the response at 5 seconds; and (iv) that the response at 5 seconds is $0.021995291541257089$ to within $10^{-12}$, the value that the same check computes from the matrix exponential of the linearized equations. The gain does not depend on the time constants of the signal and of the transit, and the response at 5 seconds does. The numbers are output for this one parameter setting and illustrate the calculation.
 
 ```qvr
 module ClassicBasis = Response.Linearized(Classic)
@@ -177,7 +177,7 @@ define classic_response_example() : Bool !{} =
     let value <- ClassicBasis.values(p, 5.0)
     let gain = -sum(linearization.readout * solve(linearization.dynamics, linearization.drive))
     let difference = (sum(right) - sum(left)) / 0.0002
-    return abs(sum(integrated) - gain) < 1e-6 && abs(gain - 0.12738170068792845) < 1e-12 && abs(difference - sum(value)) < 1e-8
+    return abs(sum(integrated) - gain) < 1e-6 && abs(gain - 0.12738170068792845) < 1e-12 && abs(difference - sum(value)) < 1e-8 && abs(sum(value) - 0.021995291541257089) < 1e-12
 
 test "the vascular impulse integral has the stated steady gain" [numbers=float64] =
     expect classic_response_example()
