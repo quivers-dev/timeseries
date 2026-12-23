@@ -11,7 +11,7 @@ $$k = \max\Big\{ i : p_{(i)} \leq \frac{i}{m}\, q \Big\}$$
 
 and rejects the hypotheses with the $k$ smallest $p$-values, or none if no index satisfies the inequality. A $p$-value may thus exceed its own bound and still be rejected because a larger one meets its bound, which is what makes the procedure a step-up rule. If the tests are independent, the false discovery rate is at most $q$. The bound also holds under some forms of positive dependence ([Benjamini & Yekutieli, 2001](https://doi.org/10.1214/aos/1013699998)). The package implements the rule and relies on these sources for the guarantee, which no test here checks.
 
-`benjamini_hochberg` takes the $p$-values as `probabilities` and $q$ as `level`, and it returns a decision for each test in the original order. It sorts the values, compares each with its bound using the non-strict inequality above, takes the largest sorted value that meets its bound as a cutoff, and rejects every test whose $p$-value is at most that cutoff. Tied $p$-values thus receive the same decision. The function expects at least one $p$-value, with all of them between zero and one, and it checks neither condition.
+`benjamini_hochberg` takes the $p$-values as `probabilities` and $q$ as `level`, and it returns a decision for each test in the original order. It sorts the values, compares each with its bound using the non-strict inequality above multiplied through by $m$, that is $m\, p_{(i)} \leq i\, q$, so that a $p$-value equal to its bound is not lost to the rounding of $q/m$, takes the largest sorted value that meets its bound as a cutoff, and rejects every test whose $p$-value is at most that cutoff. Tied $p$-values thus receive the same decision. The function expects at least one $p$-value, with all of them between zero and one, and it checks neither condition.
 
 ```qvr
 export define benjamini_hochberg[Tests : Nat](
@@ -19,14 +19,13 @@ export define benjamini_hochberg[Tests : Nat](
 ) : Bool[Fin Tests] !{} =
     let ordered = sort(probabilities)
     let ranks = cumsum(1.0 + 0.0 * ordered)
-    let boundary = (level / max(ranks)) * ranks
-    let cutoff = max(select(ordered <= boundary, ordered, -1.0))
+    let cutoff = max(select(max(ranks) * ordered <= level * ranks, ordered, -1.0))
     return probabilities <= cutoff
 ```
 
 ## Example
 
-At $q = 0.05$, the $p$-values $0.01, 0.02, 0.03, 0.5$ have bounds $0.0125, 0.025, 0.0375, 0.05$. The largest index that meets its bound is 3, so all but the last are rejected. The test passes the values in a different order and checks that each decision returns at the position of its $p$-value. In this input every rejected value also meets its own bound, and so a second test takes inputs on which a step-up rule and a step-down rule differ. For $0.04, 0.03$ both values are rejected, though $0.03$ exceeds its own bound of $0.025$, because $0.04$ meets the bound of $0.05$. For $0.02, 0.9, 0.02$ the two tied values are rejected and $0.9$ is not, and for $0.9, 0.8$ nothing is rejected.
+At $q = 0.05$, the $p$-values $0.01, 0.02, 0.03, 0.5$ have bounds $0.0125, 0.025, 0.0375, 0.05$. The largest index that meets its bound is 3, so all but the last are rejected. The test passes the values in a different order and checks that each decision returns at the position of its $p$-value. In this input every rejected value also meets its own bound, and so a second test takes inputs on which a step-up rule and a step-down rule differ. For $0.04, 0.03$ both values are rejected, though $0.03$ exceeds its own bound of $0.025$, because $0.04$ meets the bound of $0.05$. For $0.02, 0.9, 0.02$ the two tied values are rejected and $0.9$ is not, and for $0.9, 0.8$ nothing is rejected. A third test puts every $p$-value on its bound: $0.025, 0.05$ at $q = 0.05$ and $0.07, 0.14, 0.21$ at $q = 0.21$ are all rejected, though $(q/m)\,i$ rounds below $0.07$, $0.14$ and $0.21$ in binary arithmetic for the second input. Raising the largest value of the second input by one unit in the last place leaves nothing rejected.
 
 ```qvr
 define step_up_example() : Bool !{} =
@@ -45,6 +44,15 @@ define step_up_beyond_own_bound() : Bool !{} =
 
 test "step up rejects a p-value above its own bound when a larger one meets its bound" [numbers=float64] =
     expect step_up_beyond_own_bound()
+
+define step_up_on_bounds() : Bool !{} =
+    let pair <- benjamini_hochberg[2]([0.025, 0.05], 0.05)
+    let triple <- benjamini_hochberg[3]([0.07, 0.14, 0.21], 0.21)
+    let above <- benjamini_hochberg[3]([0.07, 0.14, 0.2100000000000001], 0.21)
+    return pair[0] && pair[1] && triple[0] && triple[1] && triple[2] && not above[0] && not above[1] && not above[2]
+
+test "p-values that lie exactly on their bounds are rejected" [numbers=float64] =
+    expect step_up_on_bounds()
 ```
 
 ## References
