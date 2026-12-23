@@ -136,3 +136,34 @@ export define record_laws(module R : RecordedLatency, p : R.Params, time : Real,
     let interval_ok = abs(interval - between) <= 1e-9 * (1.0 + abs(between))
     return exact_ok && right_ok && left_ok && interval_ok
 ```
+
+The test below checks that `record_laws` refuses a recording that scores one censoring code as another. `Misrecorded` scores the code named by its parameter `flaw` as a different code: an exact time as a right-censored one, and any censored time as an exact one. The law holds when `flaw` names no code and fails for each of the four codes.
+
+```qvr
+module Misrecorded : RecordedLatency
+    record Parameters {flaw : Int}
+    export family Params : Type = Parameters
+    export define law(p : Params) : Sampleable[Real] !{} =
+        return LogNormal(loc=0.0, scale=1.0)
+    export define valid(p : Params) : Bool !{} =
+        return true
+    program clock(p : Parameters, time : Real, upper : Real, code : Int) : Trial -> Trial
+        let latency <- law(p)
+        let swapped = select(code == 0, 1, 0)
+        let scored = select(code == p.flaw, swapped, code)
+        observe time <- latency [cens=scored, cens_upper=upper]
+        return time
+    export define record(p : Params, time : Real, upper : Real, code : Int) : Real !{score} =
+        clock(p, time, upper, code)
+
+define misrecording_refused() : Bool !{} =
+    let sound <- record_laws(Misrecorded, {flaw = 3}, 0.7, 1.2)
+    let exact <- record_laws(Misrecorded, {flaw = 0}, 0.7, 1.2)
+    let right <- record_laws(Misrecorded, {flaw = 1}, 0.7, 1.2)
+    let left <- record_laws(Misrecorded, {flaw = -1}, 0.7, 1.2)
+    let interval <- record_laws(Misrecorded, {flaw = 2}, 0.7, 1.2)
+    return sound && not (exact || right || left || interval)
+
+test "the recording law refuses a recording that scores one censoring code as another" [numbers=float64] =
+    expect misrecording_refused()
+```
