@@ -186,18 +186,18 @@ define support_tree(entries : D.List[Entry]) : SupportTree !{} =
     let built <- build_support(entries, count)
     return built.tree
 
-define window_row[K : Nat](module A : Contribution, basis : Cv.Basis[K], tree : SupportTree, at : Real, seconds : Real, total : Real[Fin K]) : Real[Fin K] !{} =
+define window_row[K : Nat](add : Real * Real * Real * Real[Fin K] -> Real[Fin K] !{}, basis : Cv.Basis[K], tree : SupportTree, at : Real, seconds : Real, total : Real[Fin K]) : Real[Fin K] !{} =
     case tree
         EmptySupport =>
             return total
         SupportEntry(start, stop, value) =>
-            A.add[K](basis, (at - start) * seconds, (at - stop) * seconds, value, total)
+            add((at - start) * seconds, (at - stop) * seconds, value, total)
         SupportBranch(earliest, latest, first, second) =>
             if (at - earliest) * seconds < basis.low || (at - latest) * seconds > basis.high then
                 return total
             else
-                let before <- window_row[K](A, basis, first, at, seconds, total)
-                window_row[K](A, basis, second, at, seconds, before)
+                let before <- window_row[K](add, basis, first, at, seconds, total)
+                window_row[K](add, basis, second, at, seconds, before)
 
 # Why two clocks that are not interchangeable differ.
 export define clock_mismatch[C0 : Type](a : C.Clock[C0](C.Metric), b : C.Clock[C0](C.Metric)) : Cv.Problem !{} =
@@ -227,10 +227,15 @@ export define encode_stream[C0 : Type, n : Nat, K : Nat](module A : Contribution
                         let seconds <- C.seconds_per_unit[C0](stream.clock)
                         let tree <- support_tree(stream.entries)
                         let zero = for k : Fin K. 0.0
-                        let rows <- traverse(times, time -> window_row[K](A, basis, tree, time, seconds, zero))
+                        let rows <- traverse(times, time -> row(tree, time, seconds, zero))
                         checked_rows[n, K](rows)
                     else
                         return D.Err(Cv.NonFinite)
+where
+    define contribute(upper : Real, lower : Real, value : Real, total : Real[Fin K]) : Real[Fin K] !{} =
+        A.add[K](basis, upper, lower, value, total)
+    define row(tree : SupportTree, time : Real, seconds : Real, total : Real[Fin K]) : Real[Fin K] !{} =
+        window_row[K](contribute, basis, tree, time, seconds, total)
 
 export define encode[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x : Predictor[C0], at : G.Times[C0, n]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
     case x
@@ -277,7 +282,7 @@ where
 
 The first test uses a clock in milliseconds and a triangle that peaks at 0.5 s and ends at 1 s. An event of amplitude 2 at 1 s gives a prediction of 2 at 1.5 s and of 0 at 0.5 s and 2.25 s. A value of 2 held from 1 s to 2 s gives 0.5 at 1.5 s, 1 at 2 s, and 0 at 3 s. The same held value through a box on $[0, 1)$ gives 1 at 1.5 s and 1.5 at 2.25 s. The stream of held values lists two other intervals first, one that ends at $-4$ s and one that starts at 5 s, so the test also checks that entries out of temporal order and outside the bounds leave the result unchanged.
 
-The second test superposes two unit events one second apart through an FIR basis with two bins of one second, and it weights the bins by 1 and 2. The predictions at 0 s, 1 s, and 2 s are 1, 3, and 2, the last because a lag equal to the upper bound falls outside the half-open second bin. The test also checks that `encode_stream` through `Points` refuses prediction times on a clock of another run with `WrongRun`.
+The second test superposes two unit events one second apart through an FIR basis with two bins of one second, and it weights the bins by 1 and 2. The predictions at 0 s, 1 s, and 2 s are 1, 3, and 2, the last because a lag equal to the upper bound falls outside the half-open second bin. The test also checks that `encode_stream` through `Points` refuses prediction times on a clock of another run with `WrongRun`. A further test passes `design` the event and the held value of the first test as two predictors and requires each column to equal `encode` of its own predictor, which are 2 and $1/2$ at 1.5 s.
 
 The third test calls `sample_points` with the triangle at the times of two events, one of them with a negative amplitude, and with an empty list. The last checks that `design` reports the first input it refuses, here a stream with an event outside its declared extent that precedes a stream on another run, and that it refuses three inputs where two are declared.
 
@@ -341,6 +346,33 @@ test "impulse and held inputs use kernel values and differences of integrals" [n
 
 test "FIR design superposes two events and refuses another run" [numbers=float64] =
     expect direct_design()
+
+define two_predictors() : Bool !{} =
+    let base <- clock("first", 0.001)
+    let events : D.List[T.Timed[Real](T.Point)] = D.Cons(T.Event(1000.0, 2.0), D.Nil)
+    let loads : D.List[T.Timed[Real](T.Interval)] = D.Cons(T.Held(1000.0, 2000.0, 2.0), D.Nil)
+    let impulse : T.Stream[Real, Acquisition, T.Point] = T.Stream(base, T.Undeclared, events)
+    let span : T.Stream[Real, Acquisition, T.Interval] = T.Stream(base, T.Undeclared, loads)
+    let grid : G.Times[Acquisition, 3] = G.Times(base, [1500.0, 2000.0, 3000.0])
+    let inputs : D.List[Predictor[Acquisition]] = D.Cons(Impulses(impulse), D.Cons(Spans(span), D.Nil))
+    let pulse <- Cv.triangle(0.5, 1.0)
+    case pulse
+        D.Ok(t) =>
+            let joint <- design[Acquisition, 3, 2, 1](t, inputs, grid)
+            let first <- encode[Acquisition, 3, 1](t, Impulses(impulse), grid)
+            let second <- encode[Acquisition, 3, 1](t, Spans(span), grid)
+            case (joint, first, second)
+                (D.Ok(z), D.Ok(a), D.Ok(b)) =>
+                    let left = for i : Fin 3. z[i, 0, 0] - a[i, 0]
+                    let right = for i : Fin 3. z[i, 1, 0] - b[i, 0]
+                    return sum(abs(left)) == 0.0 && sum(abs(right)) == 0.0 && a[0, 0] == 2.0 && b[0, 0] == 0.5 && b[1, 0] == 1.0
+                _ =>
+                    return false
+        D.Err(_) =>
+            return false
+
+test "a design places each of two different predictors in its own column" [numbers=float64] =
+    expect two_predictors()
 
 
 define sampled_points() : Bool !{} =
