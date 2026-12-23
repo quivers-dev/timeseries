@@ -19,7 +19,7 @@ qvr add spatial
 
 ## Interface
 
-The package has two principal abstractions. A `Support` pairs the coordinates of `n` locations with `m` weighted edges and records in its type whether the locations are voxels of a volume, vertices of a surface or parcels. A prior is returned as a dense `n` by `n` precision matrix, which the client passes to its own Gaussian density.
+The package has two principal abstractions. A `Support` pairs the coordinates of `n` locations with `m` weighted edges and records in its type whether the locations are voxels of a volume, vertices of a surface or parcels. A `FieldPrior` takes the edges and its own parameters to a dense `n` by `n` precision matrix and to the projector onto the null space of that precision. The client can pass the precision to its own Gaussian density, or it can score a field with `field_log_density`, which also covers the singular precision of the intrinsic prior.
 
 The following table links each public module, lists its exports and gives their mathematical content.
 
@@ -27,9 +27,9 @@ The following table links each public module, lists its exports and gives their 
 |---|---|---|
 | [`spatial`](src/spatial.qvr.md) | re-exports the two modules below | |
 | [`spatial.support`](src/spatial/support.qvr.md) | `Geometry`, `Edges`, `Support`, `Problem`, `valid_edges`, `aggregation_matrix`, `aggregate` | weighted graphs of locations; regional means |
-| [`spatial.priors`](src/spatial/priors.qvr.md) | `graph_laplacian`, `icar_precision`, `proper_car_precision`, `spde_precision` | $L = D - A$, $\tau L$, $\tau(D - \rho A)$, and $\tau^2(\kappa^2 C + L)C^{-1}(\kappa^2 C + L)$ |
+| [`spatial.priors`](src/spatial/priors.qvr.md) | `graph_laplacian`, `icar_precision`, `proper_car_precision`, `spde_precision`, `level_projector`, `FieldPrior`, `Intrinsic`, `ProperCar`, `Spde`, `field_law`, `field_log_density` | $L = D - A$, $\tau L$, $\tau(D - \rho A)$, and $\tau^2(\kappa^2 C + L)C^{-1}(\kappa^2 C + L)$; the log density of a field under a precision that may be singular |
 
-Every function is pure. Those that can fail return a `Result` whose error is a `Problem`: `InvalidEdge` for an endpoint outside the support, a self-loop, or a negative or non-finite weight; `EmptyRegion` for a region without locations; and `InvalidPrecision` for a scale, correlation, $\kappa$ or mass outside its admissible range, or for a proper conditional autoregression on a graph in which some location has zero degree.
+No exported function has an effect. `field_law` is a program that observes a field, and `field_log_density` returns its log weight. Those that can fail return a `Result` whose error is a `Problem`: `InvalidEdge` for an endpoint outside the support, a self-loop, or a negative or non-finite weight; `EmptyRegion` for a region without locations; and `InvalidPrecision` for a scale, correlation, $\kappa$ or mass outside its admissible range, or for a proper conditional autoregression on a graph in which some location has zero degree.
 
 The client chooses the edges and their weights, the region membership, and the parameters of each prior. The package does not derive edges from coordinates, and it does not check that the edge weights discretize a differential operator. Whether `spde_precision` approximates a continuous field thus depends on the weights the client supplies.
 
@@ -43,7 +43,9 @@ The client chooses the edges and their weights, the region membership, and the p
 
 Run `qvr ci source --member spatial` at the workspace root to stage dependencies and check this package. With a lockfile in this package, `qvr test --no-cache src` runs the literate checks.
 
-The tests compare the regional means and selected entries of the conditional autoregressive precisions of a three-location path with hand calculations by exact equality, and they compare the entries of one two-location `spde_precision` with a hand calculation to an absolute tolerance of $10^{-12}$. Three properties check, on 60 generated cases each and to a tolerance of $10^{-9}$ scaled by the size of the inputs, that the Laplacian's rows sum to zero, that its quadratic form ignores a common shift, that duplicate edges add, and that $D - A$ equals the incidence form. These checks support the claims for the tested graphs and the generated weights only.
+The tests compare the regional means and the entries of the conditional autoregressive precisions of a three-location path with hand calculations by exact equality, and they compare the entries of one two-location `spde_precision` with a hand calculation to an absolute tolerance of $10^{-12}$. Three properties check, on 60 generated cases each and to a tolerance of $10^{-9}$ scaled by the size of the inputs, that the Laplacian's rows sum to zero, that its quadratic form ignores a common shift, that duplicate edges add, and that $D - A$ equals the incidence form.
+
+Eight further properties, on 30 or 40 generated cases each, check the quadratic form and the log densities of the three priors against values derived without the Gaussian density of the precision, and they run four laws of a field prior at each of the three instances. One test compares the intrinsic log density on a graph with a cycle, to within $10^{-12}$, with a value that the host check `checks/test_intrinsic_density.py` computes from the eigenvalues of the precision with NumPy. Run `python -m pytest -q checks` in this package directory for the host check. These checks support the claims for the tested graphs and the generated values only.
 
 ## Versions
 
