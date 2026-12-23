@@ -9,7 +9,7 @@ The forward model for EEG gives the potential that a current in the brain produc
 
 Let $F \in \mathbb{R}^{S \times E}$ give the potential at each of $E$ electrodes for a unit current at each of $S$ sources, and let $R \in \mathbb{R}^{E \times C}$ be the reference, which maps electrode potentials to $C$ channels. For source amplitudes $J \in \mathbb{R}^{T \times S}$ at $T$ times, the predicted recording is $JFR$.
 
-The `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md) pairs $F$ and $R$, and the `project` of that module computes the product. The types ensure that the two matrices agree on the number of electrodes. They cannot ensure that the columns of $F$ are in the electrode order that $R$ assumes, which is a precondition on the caller. The lead field may come from this module or from a numerical model of a realistic head.
+The `Field` of [`electrophysiology.forward`](../../../electrophysiology/src/electrophysiology/forward.qvr.md) pairs $F$ and $R$, and the `project` of that module computes the product. The types ensure that the two matrices agree on the number of electrodes. They cannot ensure that the columns of $F$ are in the electrode order that $R$ assumes, which is a precondition on the caller. The lead field may come from this module or from a numerical model of a realistic head.
 
 In the test below, the lead field is the identity and one channel records the second of two electrodes relative to the first, so that source amplitudes $(3, 5)$ give the value $2$.
 
@@ -70,7 +70,7 @@ The first term in the parentheses is twice the unbounded potential, and the seco
 
 `sphere_dipole` evaluates the closed form for positions relative to the center of the sphere. It divides the electrode position by its own length, and so an electrode that is off the surface is projected onto it along the line from the center. The radius and the conductivity must be positive, the dipole must lie strictly inside the sphere, and no electrode may lie at the center. None of these conditions is checked.
 
-A model of the head is a `PotentialConductor` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the potential at a point for a dipole. This module has two instances. `InfiniteMedium` reads `infinite_dipole`, and its one parameter is the conductivity. `OriginSphere` reads `sphere_dipole` for a sphere centered at the origin, and its parameters are the radius and the conductivity. `HomogeneousSphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the parameters of the sphere as `medium`.
+A model of the head is a `PotentialConductor` of [`electrophysiology.forward`](../../../electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the potential at a point for a dipole. This module has two instances. `InfiniteMedium` reads `infinite_dipole`, and its one parameter is the conductivity. `OriginSphere` reads `sphere_dipole` for a sphere centered at the origin, and its parameters are the radius and the conductivity. `HomogeneousSphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the parameters of the sphere as `medium`.
 
 `Electrodes(M)` is the sensor array of a conductor `M` whose sensors are electrode positions, and its `respond` reads the conductor at each position. The `values` of `F.ArrayField(Electrodes(M))` computes $F$ by evaluating the potential for each source and electrode. Each source has a fixed moment, and so a source with free orientation occupies three rows. None of these modules checks its parameters, and the preconditions of the two dipole functions thus pass to their callers.
 
@@ -117,7 +117,7 @@ export module Electrodes(Medium : F.PotentialConductor) : F.SensorArray
         return row
 ```
 
-All positions and moments must be expressed in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames.
+All positions and moments must be expressed in one coordinate frame, and [`electrophysiology.frames`](../../../electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames.
 
 The first test below compares the centered dipole with the unbounded medium, and requires the factor of three to within $10^{-12}$. It then places a dipole halfway between the center and an electrode, pointing along the axis that joins them, in a unit sphere whose center is at $(2, 3, 4)$, and computes the lead field through `F.ArrayField`. That electrode has $4\pi\sigma R^2 V = 10$, the opposite one has $-14/9$, and a bipolar channel records their difference. Both values follow from the series as well as from the closed form, since $\sum_n (2n+1)\,2^{1-n}(\pm 1)^n$ is $10$ and $-14/9$.
 

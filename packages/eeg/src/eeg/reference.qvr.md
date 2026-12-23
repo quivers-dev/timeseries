@@ -15,11 +15,11 @@ For $C$ electrodes, the module constructs three such maps. Write $\mathbf{1}$ fo
 
 Electrodes are identified by integer labels, and the order of the labels is the order of the columns in the data. `average` uses only the number of labels and has no failure case.
 
-`common` and `bipolar` compare labels for equality, and both return `InvalidParameters`, the error of [`electrophysiology.preprocess`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/preprocess.qvr.md), when the electrode labels repeat. `common` also refuses a reference label that is the label of no electrode, and `bipolar` a positive or negative label that is the label of none. A bipolar channel whose two labels coincide is a zero column.
+`common` and `bipolar` compare labels for equality, and both return `InvalidParameters`, the error of [`electrophysiology.preprocess`](../../../electrophysiology/src/electrophysiology/preprocess.qvr.md), when the electrode labels repeat. `common` also refuses a reference label that is the label of no electrode, and `bipolar` a positive or negative label that is the label of none. A bipolar channel whose two labels coincide is a zero column.
 
 ## Directions retained by the average reference
 
-The average reference is an orthogonal projection of rank $C - 1$, since the only direction that it removes is $\mathbf{1}$. A noise density for average-referenced data needs an orthonormal basis of the remaining directions, as [`electrophysiology.noise`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/noise.qvr.md) explains. `average_basis` gives the Helmert basis, whose column $k$, for $k = 1, \ldots, C - 1$, compares electrode $k + 1$ with the mean of the electrodes before it:
+The average reference is an orthogonal projection of rank $C - 1$, since the only direction that it removes is $\mathbf{1}$. A noise density for average-referenced data needs an orthonormal basis of the remaining directions, as [`electrophysiology.noise`](../../../electrophysiology/src/electrophysiology/noise.qvr.md) explains. `average_basis` gives the Helmert basis, whose column $k$, for $k = 1, \ldots, C - 1$, compares electrode $k + 1$ with the mean of the electrodes before it:
 
 $$U_{jk} = \frac{1}{\sqrt{k(k+1)}} \times \begin{cases} 1 & j \leq k\\ -k & j = k + 1\\ 0 & j > k + 1.\end{cases}$$
 
