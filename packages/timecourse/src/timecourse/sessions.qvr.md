@@ -329,6 +329,30 @@ define map_checks() : Bool !{} =
 test "temporal anchors prefer nanoseconds and check session scope" [numbers=float64] =
     expect span_checks()
 
+# A span that gives only the millisecond fields, read on clocks whose units are
+# a second and a millisecond.
+define millisecond_checks() : Bool !{} =
+    let run : C.Run = {session = "session", run = "r"}
+    let seconds = C.MetricClock(SessionClock, run, "session", 1.0)
+    let millis = C.MetricClock(SessionClock, run, "session", 0.001)
+    let scope = L.Fields(L.FieldEntry("sessionRef", L.Text("session"), L.FieldsEmpty, L.FieldsEmpty))
+    let span = L.Fields(L.FieldEntry("scope", scope, L.FieldEntry("ending", L.Integer(500), L.FieldsEmpty, L.FieldsEmpty), L.FieldEntry("start", L.Integer(250), L.FieldsEmpty, L.FieldsEmpty)))
+    let anchor = L.Fields(L.FieldEntry("temporalSpan", span, L.FieldsEmpty, L.FieldsEmpty))
+    let annotation = L.Fields(L.FieldEntry("anchor", anchor, L.FieldsEmpty, L.FieldEntry("text", L.Text("rounded"), L.FieldsEmpty, L.FieldsEmpty)))
+    let entries = L.Array(L.ElementsOne(annotation))
+    let layer = L.Fields(L.FieldEntry("annotations", entries, L.FieldsEmpty, L.FieldsEmpty))
+    let snapshot = L.BoundSnapshot("pin", "schema", D.None, L.FieldEntry("layer", layer, L.FieldsEmpty, L.FieldsEmpty))
+    let in_seconds <- spans[SessionClock](snapshot, "layer", seconds)
+    let in_millis <- spans[SessionClock](snapshot, "layer", millis)
+    case (in_seconds, in_millis)
+        (D.Ok(T.Stream(_, _, D.Cons(T.Held(a, b, "rounded"), D.Nil))), D.Ok(T.Stream(_, _, D.Cons(T.Held(c, d, "rounded"), D.Nil)))) =>
+            return abs(a - 0.25) < 1.0e-12 && abs(b - 0.5) < 1.0e-12 && abs(c - 250.0) < 1.0e-9 && abs(d - 500.0) < 1.0e-9
+        _ =>
+            return false
+
+test "a span with only millisecond fields is read in the clock's unit" [numbers=float64] =
+    expect millisecond_checks()
+
 test "a session stream map preserves the calibrated alignment uncertainty" [numbers=float64] =
     expect map_checks()
 

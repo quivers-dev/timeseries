@@ -139,7 +139,7 @@ export define merge[P : Type, C0 : Type, s : T.Support](a : T.Stream[P, C0, s], 
 
 The test below uses a piecewise affine map on one clock whose knots 0, 1 and 3 are sent to 0, 2 and 3. A held value of 4 on $[0.5, 2)$ with extent $[0, 3)$ becomes the same value on $[1, 2.5)$, so that the two ends of the interval move by different amounts, and the extent is unchanged because the map fixes 0 and 3. The test also checks that the onset and the offset of the original interval lie at 0.5 and 2.
 
-Two further tests cover `merge`, the refusals and the closing bound. Merging $[0, 1)$ with $[1, 2)$ declares the extent $[0, 2)$, while merging it with $[2, 3)$ leaves the extent undeclared, and samples at 0.5 and then 0.25 keep that order. A clock in another run is refused with `WrongRun`. The offset of an interval that is held from 0.5 to 3.0 in the extent $[0, 3)$ is an event at 3.0 with an undeclared extent. `convert` refuses a foreign clock, a stream in another unit, an invalid stream and an invalid map, in that order. Its last refusal, of a converted stream that is itself invalid, has no test.
+Two further tests cover `merge`, the refusals and the closing bound. Merging $[0, 1)$ with $[1, 2)$ declares the extent $[0, 2)$, while merging it with $[2, 3)$ leaves the extent undeclared, and samples at 0.5 and then 0.25 keep that order. A clock in another run is refused with `WrongRun`. The offset of an interval that is held from 0.5 to 3.0 in the extent $[0, 3)$ is an event at 3.0 with an undeclared extent. `convert` refuses a foreign clock, a stream in another unit, an invalid stream and an invalid map, in that order. A further test gives `convert` streams and maps with several of these faults at once and checks that it reports the earliest. The same test checks that a point mapped to an infinite time is refused with `InvalidTime`.
 
 ```qvr
 family Recording : Type
@@ -211,6 +211,27 @@ define conversion_refusals() : Bool !{} =
 
 test "conversion refuses a foreign clock, an invalid stream, and an invalid map in order" [numbers=float64] =
     expect conversion_refusals()
+
+define conversion_precedence() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let other_run : C.Run = {session = "s", run = "2"}
+    let recording = C.MetricClock(Recording, run, "recording", 1.0)
+    let milliseconds = C.MetricClock(Recording, run, "recording", 0.001)
+    let distant = C.MetricClock(Recording, other_run, "recording", 0.001)
+    let reversed = T.Stream(recording, T.Declared(0.0, 3.0), D.Cons(T.Held(2.0, 0.5, 4), D.Nil))
+    let point = T.Stream(recording, T.Undeclared, D.Cons(T.Event(2.0, 4), D.Nil))
+    let every <- convert[Int, Recording, Recording, T.Interval](M.Affine(distant, recording, -1.0, 0.0), reversed)
+    let unit_first <- convert[Int, Recording, Recording, T.Interval](M.Affine(milliseconds, recording, -1.0, 0.0), reversed)
+    let stream_first <- convert[Int, Recording, Recording, T.Interval](M.Affine(recording, recording, -1.0, 0.0), reversed)
+    let overflow <- convert[Int, Recording, Recording, T.Point](M.Affine(recording, recording, 1e308, 0.0), point)
+    case (every, unit_first, stream_first, overflow)
+        (D.Err(T.TimeProblem(C.WrongRun)), D.Err(T.TimeProblem(C.UnitMismatch)), D.Err(T.InvalidInterval), D.Err(T.InvalidTime)) =>
+            return true
+        _ =>
+            return false
+
+test "conversion reports the earliest of several faults and refuses a point mapped to an infinite time" [numbers=float64] =
+    expect conversion_precedence()
 ```
 
 ## Laws of conversion

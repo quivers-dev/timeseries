@@ -422,38 +422,66 @@ where
             (a, b) =>
                 return a == b
 
-define starts(entries : D.List[Timed[Int](Point)]) : D.List[Real] !{} =
-    D.List.map[Timed[Int](Point), Real](start, entries)
+define starts[s : Support](entries : D.List[Timed[Int](s)]) : D.List[Real] !{} =
+    D.List.map[Timed[Int](s), Real](start, entries)
 where
-    define start(entry : Timed[Int](Point)) : Real !{} =
-        start_of[Int, Point](entry)
+    define start(entry : Timed[Int](s)) : Real !{} =
+        start_of[Int, s](entry)
+
+define stops[s : Support](entries : D.List[Timed[Int](s)]) : D.List[Real] !{} =
+    D.List.map[Timed[Int](s), Real](stop, entries)
+where
+    define stop(entry : Timed[Int](s)) : Real !{} =
+        case entry
+            Event(time, _) =>
+                return time
+            Sample(time, _) =>
+                return time
+            Held(_, ending, _) =>
+                return ending
+
+# The identity and composite laws on one stream, with the times and endpoints
+# of every entry unchanged and the composite's payloads equal to `expected`.
+define support_laws[s : Support](source : Stream[Int, Recording, s], shift : Int, multiple : Int, expected : D.List[Int]) : Bool !{} =
+    let unchanged <- map_payload[Int, Int, Recording, s](x -> x, source)
+    let first <- map_payload[Int, Int, Recording, s](x -> x + shift, source)
+    let staged <- map_payload[Int, Int, Recording, s](x -> multiple * x, first)
+    let direct <- map_payload[Int, Int, Recording, s](x -> multiple * (x + shift), source)
+    case (source, unchanged, staged, direct)
+        (Stream(_, _, e0), Stream(_, _, e1), Stream(_, _, e2), Stream(_, _, e3)) =>
+            let p0 <- payloads[s](e0)
+            let p1 <- payloads[s](e1)
+            let p2 <- payloads[s](e2)
+            let p3 <- payloads[s](e3)
+            let identity <- same_ints(p0, p1)
+            let composite <- same_ints(p2, p3)
+            let values <- same_ints(p2, expected)
+            let t0 <- starts[s](e0)
+            let t1 <- starts[s](e1)
+            let t2 <- starts[s](e2)
+            let t3 <- starts[s](e3)
+            let u0 <- stops[s](e0)
+            let u1 <- stops[s](e1)
+            let u2 <- stops[s](e2)
+            let u3 <- stops[s](e3)
+            let kept_starts <- same_reals(t0, t1)
+            let staged_starts <- same_reals(t0, t2)
+            let direct_starts <- same_reals(t0, t3)
+            let kept_stops <- same_reals(u0, u1)
+            let staged_stops <- same_reals(u0, u2)
+            let direct_stops <- same_reals(u0, u3)
+            return identity && composite && values && kept_starts && staged_starts && direct_starts && kept_stops && staged_stops && direct_stops
 
 define functor_laws(shift : Int, multiple : Int) : Bool !{} =
     let run : C.Run = {session = "s", run = "1"}
     let recording = C.MetricClock(Recording, run, "recording", 1.0)
     let events = Stream(recording, Declared(0.0, 1.0), D.Cons(Event(0.25, 3), D.Cons(Event(0.5, -2), D.Nil)))
+    let samples = Stream(recording, Declared(0.0, 1.0), D.Cons(Sample(0.125, 4), D.Cons(Sample(0.375, -1), D.Nil)))
     let held = Stream(recording, Declared(0.0, 1.0), D.Cons(Held(0.25, 0.75, 7), D.Nil))
-    let unchanged <- map_payload[Int, Int, Recording, Point](x -> x, events)
-    let first <- map_payload[Int, Int, Recording, Point](x -> x + shift, events)
-    let staged <- map_payload[Int, Int, Recording, Point](x -> multiple * x, first)
-    let direct <- map_payload[Int, Int, Recording, Point](x -> multiple * (x + shift), events)
-    let held_staged <- map_payload[Int, Int, Recording, Interval](x -> multiple * x, held)
-    let held_direct <- map_payload[Int, Int, Recording, Interval](x -> x * multiple, held)
-    case (events, unchanged, staged, direct, held_staged, held_direct)
-        (Stream(_, _, e0), Stream(_, _, e1), Stream(_, _, e2), Stream(_, _, e3), Stream(_, _, h0), Stream(_, _, h1)) =>
-            let p0 <- payloads[Point](e0)
-            let p1 <- payloads[Point](e1)
-            let p2 <- payloads[Point](e2)
-            let p3 <- payloads[Point](e3)
-            let q0 <- payloads[Interval](h0)
-            let q1 <- payloads[Interval](h1)
-            let moved <- starts(e2)
-            let original <- starts(e0)
-            let identity <- same_ints(p0, p1)
-            let composite <- same_ints(p2, p3)
-            let held_composite <- same_ints(q0, q1)
-            let times <- same_reals(moved, original)
-            return identity && composite && held_composite && times
+    let point_ok <- support_laws[Point](events, shift, multiple, D.Cons(multiple * (3 + shift), D.Cons(multiple * (-2 + shift), D.Nil)))
+    let sampled_ok <- support_laws[Sampled](samples, shift, multiple, D.Cons(multiple * (4 + shift), D.Cons(multiple * (-1 + shift), D.Nil)))
+    let interval_ok <- support_laws[Interval](held, shift, multiple, D.Cons(multiple * (7 + shift), D.Nil))
+    return point_ok && sampled_ok && interval_ok
 
 property "mapping payloads preserves identities and composites and leaves the times" [numbers=exact] forall (shift : Int in [-3, 0, 5], multiple : Int in [-1, 0, 2]) =
     expect functor_laws(shift, multiple)

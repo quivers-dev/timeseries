@@ -21,6 +21,7 @@ The extent of the result runs from the start of the declared extent, or from the
 import clocks as C
 import clocks.grids as G
 import std.data as D
+import std.math as Math
 import timecourse as T
 
 # The samples read so far: the first refusal, the last sample, and the intervals closed so far in reverse order.
@@ -200,4 +201,25 @@ define reconstruction_refusals() : Bool !{} =
 
 test "holding and interpolation refuse unordered samples and times outside the samples" [numbers=float64] =
     expect reconstruction_refusals()
+
+# Empty streams with and without a declared extent, and an end that is not finite.
+define empty_holds() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Recording, run, "recording", 1.0)
+    let declared = T.Stream[Real, Recording, T.Sampled](clock, T.Declared(0.0, 1.0), D.Nil)
+    let undeclared = T.Stream[Real, Recording, T.Sampled](clock, T.Undeclared, D.Nil)
+    let samples = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.25, 2.0), D.Nil))
+    let infinity <- Math.inf()
+    let closed <- held[Real, Recording](declared)
+    let stretched <- hold[Real, Recording](declared, 2.0)
+    let open <- hold[Real, Recording](undeclared, 1.0)
+    let endless <- hold[Real, Recording](samples, infinity)
+    case (closed, stretched, open, endless)
+        (D.Ok(T.Stream(_, T.Declared(a, b), D.Nil)), D.Ok(T.Stream(_, T.Declared(c, d), D.Nil)), D.Ok(T.Stream(_, T.Undeclared, D.Nil)), D.Err(T.InvalidTime)) =>
+            return a == 0.0 && b == 1.0 && c == 0.0 && d == 2.0
+        _ =>
+            return false
+
+test "holding an empty stream keeps or omits its extent, and an end must be finite" [numbers=float64] =
+    expect empty_holds()
 ```

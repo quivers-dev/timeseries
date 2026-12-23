@@ -423,16 +423,17 @@ define order_of(k : Int) : Order !{} =
         else
             return Gt
 
-define digit(k : Int, place : Real) : Int !{} =
-    let shifted = int(floor(real(k) / place))
-    return shifted % 3
+# The base-3 digit of k at the given place value, from integer remainders.
+define digit(k : Int, place : Int) : Int !{} =
+    let rest = k % (3 * place)
+    return select(rest >= 2 * place, 2, select(rest >= place, 1, 0))
 
 # Configuration k of the 81, read as four base-3 digits.
 define configuration_of(k : Int) : Configuration !{} =
-    let d0 <- digit(k, 1.0)
-    let d1 <- digit(k, 3.0)
-    let d2 <- digit(k, 9.0)
-    let d3 <- digit(k, 27.0)
+    let d0 <- digit(k, 1)
+    let d1 <- digit(k, 3)
+    let d2 <- digit(k, 9)
+    let d3 <- digit(k, 27)
     let s <- order_of(d0)
     let t <- order_of(d1)
     let u <- order_of(d2)
@@ -518,7 +519,7 @@ where
         let proved <- proves_holds(known, a0, a1, b0, b1, other)
         return count + select(proved, 1, 0)
 
-test "each relation and its converse are derived from the endpoint order, and no other relation is" [numbers=float64] =
+test "each relation and its converse are derived from the endpoint order, and no other relation is" =
     expect only_relation(Before, 0, 1, 2, 3)
     expect only_relation(Meets, 0, 1, 1, 2)
     expect only_relation(Overlaps, 0, 2, 1, 3)
@@ -541,7 +542,7 @@ define converse_law(r : Relation, s : Relation, t : Relation) : Bool !{} =
     let backward <- composes(cs, cr, ct)
     return forward == backward
 
-test "composition respects converses" [numbers=float64] =
+test "composition respects converses" =
     expect converse_law(Before, Meets, Before)
     expect converse_law(Overlaps, During, Overlaps)
     expect converse_law(Overlaps, During, During)
@@ -550,7 +551,7 @@ test "composition respects converses" [numbers=float64] =
     expect converse_law(Meets, Overlaps, Before)
     expect converse_law(StartedBy, Overlaps, Overlaps)
 
-test "the composition table follows from endpoint order" [numbers=float64] =
+test "the composition table follows from endpoint order" =
     expect composes(Before, Before, Before)
     expect not composes(Before, Before, After)
     expect composes(Meets, Meets, Before)
@@ -619,16 +620,32 @@ define count_wrong(known : Allen.WeightedItems, r : Relation, s : Relation, expe
             let later <- count_wrong(known, r, s, expected, rest)
             return later + select(derived == expected[k], 0, 1)
 
-# Every entry of row (r, s) of the derived table agrees with the realized one.
-define row_agrees(r : Relation, s : Relation) : Bool !{} =
-    let known <- facts()
-    let expected <- realized(r, s)
-    let relations <- every_relation()
-    let wrong <- count_wrong(known, r, s, expected, relations)
-    return wrong == 0
+# The number of entries of row (r, s) of the derived table, for every s of the
+# list, that differ from the realized ones.
+define row_wrong(known : Allen.WeightedItems, r : Relation, relations : D.List[Relation]) : Int !{} =
+    D.fold_left[Relation, Int](by_second, 0, relations)
+where
+    define by_second(total : Int, s : Relation) : Int !{} =
+        let expected <- realized(r, s)
+        let wrong <- count_wrong(known, r, s, expected, relations)
+        return total + wrong
 
-property "the deduction derives exactly the compositions that three intervals realize" [numbers=float64, fuel=20000000] forall (r : Relation, s : Relation) =
-    expect row_agrees(r, s)
+# The number of entries of the whole derived table that differ from the
+# realized one, with the facts built once for all 169 rows.
+define table_wrong() : Int !{} =
+    let known <- facts()
+    let relations <- every_relation()
+    rows_wrong(known, relations)
+
+define rows_wrong(known : Allen.WeightedItems, relations : D.List[Relation]) : Int !{} =
+    D.fold_left[Relation, Int](by_first, 0, relations)
+where
+    define by_first(total : Int, r : Relation) : Int !{} =
+        let row <- row_wrong(known, r, relations)
+        return total + row
+
+test "the deduction derives exactly the compositions that three intervals realize" [fuel=4000000000] =
+    expect table_wrong() == 0
 ```
 
 ## References
