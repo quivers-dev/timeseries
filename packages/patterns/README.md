@@ -33,7 +33,7 @@ Two functions report failure in their result. `correlation` returns `None` when 
 
 The client also chooses how the data are partitioned for the cross-validated distance, how the observations are centered for the likelihood, and the tolerance for the rank comparison, which is relative to the largest singular value.
 
-[`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg), [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg), and [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri) model the recordings from which patterns are estimated, and [`spatial`](https://github.com/quivers-dev/timeseries/tree/main/packages/spatial) the arrangement of their channels.
+[`eeg`](../eeg/), [`meg`](../meg/), and [`fmri`](../fmri/) model the recordings from which patterns are estimated, and [`spatial`](../spatial/) the arrangement of their channels.
 
 ## Examples
 
