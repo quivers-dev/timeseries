@@ -87,7 +87,7 @@ export signature VascularModel
 
 ## Laws of the parts
 
-The obligations are stated once, against each signature, by the four computations below, and the module that defines each part runs them at its instances. Each compares an analytic derivative with a central difference of step $10^{-6}$, to within $10^{-8}$ relative to the size of the derivative.
+The obligations are stated once, against each signature, by the four functions below, and the module that defines each part runs them at its instances. Each takes the module and its parameters and returns whether the obligations hold there. Each compares an analytic derivative with a central difference of step $10^{-6}$, to within $10^{-8}$ relative to the size of the derivatives, and requires the rates at rest to be zero to within $10^{-12}$.
 
 - `coupling_laws`: `rest` is a stationary point at zero drive, and `jacobian` holds the derivatives of `rates` in the state and the drive and the gradient of `inflow` in the state.
 - `balloon_laws`: `rest` is a stationary point at unit inflow, the observables there are all one, and `jacobian` holds the derivatives of `rates` in the state and the inflow, the gradients of volume and deoxyhemoglobin in the state, and the derivative of oxygen metabolism in the inflow.
@@ -228,7 +228,7 @@ where
 
 ## Tests
 
-The test evaluates `valid_baseline` on three baselines: one with $E_0 = 0.4$ and $V_0 = 0.04$, which it accepts, one with $E_0 = 1$ and one with $V_0 = 0$, which it rejects. It thus checks the upper bound on extraction and the lower bound on volume. A second test rejects $E_0 = 0$ and $V_0 = 1$, the other two bounds.
+The first test evaluates `valid_baseline` on three baselines: one with $E_0 = 0.4$ and $V_0 = 0.04$, which it accepts, one with $E_0 = 1$ and one with $V_0 = 0$, which it rejects. It thus checks the upper bound on extraction and the lower bound on volume. A second test rejects $E_0 = 0$ and $V_0 = 1$, the other two bounds.
 
 ```qvr
 define baselines() : Bool !{} =
@@ -254,7 +254,7 @@ test "a baseline refuses zero extraction and a voxel filled with venous blood" =
     expect remaining_bounds()
 ```
 
-The laws must also fail where an obligation fails. The modules below are linear parts whose derivatives are exact when `flaw` is zero, and each other value of `flaw` breaks one obligation: the rates at rest, an observable or the signal at rest, one block of the Jacobian or gradient, the agreement of `linearize` with `linearization`, or the agreement of `field` with `rates`. The test checks that each law holds at the sound part and fails at every flawed one.
+The laws must also fail where an obligation fails. The modules below are linear parts whose derivatives are exact when `flaw` is zero. Each value of `flaw` that the test passes breaks one obligation, among them the rates at rest, an observable or the signal at rest, one block of the Jacobian or gradient, the agreement of `linearize` with `linearization`, and the agreement of `field` with `rates`. The test checks that each law holds at the sound part and fails at every flawed one: four flawed couplings, seven balloons, five readouts and eight models.
 
 ```qvr
 module LinearCoupling : Coupling
@@ -390,9 +390,11 @@ test "each law holds at a sound linear part and fails at every part that breaks 
 
 ## Simulation
 
-A vascular model is a system of ordinary differential equations in its state, driven by the neural input. `simulate(M, p, drive, times)` solves it with the builtin `odeint`: it starts from `M.rest(p)` at `times[0]` and integrates `M.field` with the drive `drive(t)` by the Tsitouras method with relative and absolute tolerances $10^{-10}$ and $10^{-12}$, returning the state at each of the times. It returns `InvalidParameters` when `M.valid(p)` is false, and the first problem that `M.rates` reports at a state of the path, so that a path that leaves the domain of the model is refused.
+A vascular model is a system of ordinary differential equations in its state, driven by the neural input. `simulate(M, p, drive, times)` solves it with the builtin `odeint`. It starts from `M.rest(p)` at `times[0]` and integrates `M.field` with the drive `drive(t)` by the Tsitouras method with relative and absolute tolerances $10^{-10}$ and $10^{-12}$, and it returns the state at each of the times.
 
-For `LinearModel` at `flaw` zero with a constant drive $u$, the solution from rest is $n(t) = u(1 - e^{-t})$ and $v(t) = u(1 - e^{-t} - t e^{-t})$. The test compares the path at four times with these values to within $10^{-8}$. At `flaw` nine, `LinearModel.rates` refuses a state whose first component exceeds 0.4. With $u = 0.5$ that component is about 0.316 at one second and 0.432 at two, so the second test expects a path to one second to be accepted and a path to two seconds to be refused with `InvalidState`.
+`simulate` returns `InvalidParameters` when `M.valid(p)` is false. Otherwise it evaluates `M.rates` at each returned state and returns the first problem that it reports, so that a path whose returned states leave the domain of the model is refused.
+
+For `LinearModel` at `flaw` zero with a constant drive $u$, the solution from rest is $n(t) = u(1 - e^{-t})$ and $v(t) = u(1 - e^{-t} - t e^{-t})$. The first test below compares the path at four times with these values, for $u = 0.5$, to within $10^{-8}$. At `flaw` nine, `LinearModel.rates` refuses a state whose first component exceeds 0.4. With $u = 0.5$ that component is about 0.316 at one second and 0.432 at two, so the second test expects a path to one second to be accepted and a path to two seconds to be refused with `InvalidState`.
 
 ```qvr
 export define simulate[m : Nat](module M : VascularModel, p : M.Parameters, drive : Real -> Real !{}, times : Real[Fin m]) : D.Result[VascularProblem, Real[Fin m, M.Component]] !{} =
