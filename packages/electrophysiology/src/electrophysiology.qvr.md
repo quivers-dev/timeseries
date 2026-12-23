@@ -13,7 +13,7 @@ where $F$ is the lead field, with a row for each source and a column for each se
 
 The root re-exports the modules that define these parts. [`forward`](electrophysiology/forward.qvr.md) computes $JFR$, [`noise`](electrophysiology/noise.qvr.md) scores a recording against that prediction, and [`preprocess`](electrophysiology/preprocess.qvr.md) applies one linear transformation to the recording, the lead field, and the noise covariance together. Each of those pages gives the contracts of the declarations that it defines, and the root adds no declaration of its own.
 
-The modules for source estimation ([`inverse`](electrophysiology/inverse.qvr.md) and [`beamformer`](electrophysiology/beamformer.qvr.md)), for phase synchronization ([`connectivity`](electrophysiology/connectivity.qvr.md)), and for coordinate frames ([`frames`](electrophysiology/frames.qvr.md)) are imported separately. The package does not compute a lead field. Lead fields come from [`eeg`](https://github.com/quivers-dev/timeseries/blob/main/packages/eeg/src/eeg/forward.qvr.md) and [`meg`](https://github.com/quivers-dev/timeseries/blob/main/packages/meg/src/meg/forward.qvr.md).
+The modules for source estimation ([`inverse`](electrophysiology/inverse.qvr.md) and [`beamformer`](electrophysiology/beamformer.qvr.md)), for phase synchronization ([`connectivity`](electrophysiology/connectivity.qvr.md)), and for coordinate frames ([`frames`](electrophysiology/frames.qvr.md)) are imported separately. The package does not compute a lead field. Lead fields come from [`eeg`](../../eeg/src/eeg/forward.qvr.md) and [`meg`](../../meg/src/meg/forward.qvr.md).
 
 ```qvr
 export import electrophysiology.forward

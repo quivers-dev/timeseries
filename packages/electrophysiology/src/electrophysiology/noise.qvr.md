@@ -11,9 +11,9 @@ $$\log p(Z) = -\frac{\lVert Z \rVert_F^2}{2\sigma^2} - T K \log\!\big(\sigma \sq
 
 Scoring the $C$ processed channels as though they were independent would instead count $TC$ observations where there are $TK$, and the maximum likelihood estimate of $\sigma$ would be too small by the factor $\sqrt{K/C}$.
 
-Another orthonormal basis for the same directions gives the same density, since the change of basis is an orthogonal map of the coordinates and leaves $\lVert Z \rVert_F$ unchanged. The basis must span the range of the processing that was applied to the data, and the prediction must have been processed in the same way. [`eeg.reference`](https://github.com/quivers-dev/timeseries/blob/main/packages/eeg/src/eeg/reference.qvr.md) constructs $U$ for the average reference.
+Another orthonormal basis for the same directions gives the same density, since the change of basis is an orthogonal map of the coordinates and leaves $\lVert Z \rVert_F$ unchanged. The basis must span the range of the processing that was applied to the data, and the prediction must have been processed in the same way. [`eeg.reference`](../../../eeg/src/eeg/reference.qvr.md) constructs $U$ for the average reference.
 
-`coordinates` returns the product of `values` with `basis` for any two matrices of matching shape, and it has no failure case. It also gives the projected values for another noise law, such as one of the models in [`observation.series`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series.qvr.md).
+`coordinates` returns the product of `values` with `basis` for any two matrices of matching shape, and it has no failure case. It also gives the projected values for another noise law, such as one of the models in [`observation.series`](../../../observation/src/observation/series.qvr.md).
 
 The program `coordinate_law` states the density. It observes a matrix of coordinates, with a row for each time and a column for each retained direction, under independent normal laws with mean zero and standard deviation `scale`, and the log weight of that observation is $\log p(Z)$.
 
