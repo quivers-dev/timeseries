@@ -15,7 +15,9 @@ where $\omega$ is in radians per unit of time. For a system in discrete time, $x
 
 $$H(\omega)=C(e^{i\omega}I-A)^{-1}B,$$
 
-with $\omega$ in radians per step. These describe the response once the effect of the initial state has died out, which requires $A$ to be stable: its eigenvalues must have negative real parts in continuous time and moduli below one in discrete time. The functions do not check stability. If $i\omega$, or $e^{i\omega}$ in discrete time, is an eigenvalue of $A$, then the matrix to be inverted is singular and the linear solve raises an error.
+with $\omega$ in radians per step. These describe the response once the effect of the initial state has died out, which requires $A$ to be stable: its eigenvalues must have negative real parts in continuous time and moduli below one in discrete time. The functions return `Unstable` for an $A$ that is not. A point $i\omega$ or $e^{i\omega}$ at which the matrix to be inverted is singular is an eigenvalue of $A$ on the imaginary axis or on the unit circle, so such an $A$ is not stable and the call returns `Unstable` before any solve.
+
+The test of stability needs no eigenvalues. By Lyapunov's theorem, $A$ is stable in continuous time exactly when the equation $A^{\mathsf T} P + P A = -I$ has a positive definite solution $P$, and in discrete time exactly when $A^{\mathsf T} P A - P = -I$ has one (the [Lyapunov equation](https://en.wikipedia.org/wiki/Lyapunov_equation) and its discrete form, the Stein equation). Both equations are linear in the $n^2$ entries of $P$. When their matrix is singular, two eigenvalues of $A$ satisfy $\lambda_i + \lambda_j = 0$ or $\lambda_i \lambda_j = 1$, and $A$ is not stable; otherwise the module solves for $P$ and requires the eigenvalues of its symmetric part to be positive.
 
 ## Spectra
 
@@ -25,11 +27,29 @@ $$S_y(\omega) = H(\omega)\, S_u(\omega)\, H(\omega)^{*} + S_e(\omega),$$
 
 where $H^{*}$ is the conjugate transpose. The off-diagonal entries predict the coherence and phase difference between pairs of outputs. The two input spectra must use the same units and normalization, which `output_spectrum` cannot check.
 
-The two transfer functions differ only in the point at which the resolvent $(zI - A)^{-1}$ is taken, $z = i\omega$ or $z = e^{i\omega}$. `TimeDomain` is the signature of that choice, with the instances `Continuous` and `Discrete`, and `transfer` takes the domain as a module argument; `continuous` and `discrete` are `transfer` at the two instances.
+The two transfer functions differ only in the point at which the resolvent $(zI - A)^{-1}$ is taken, $z = i\omega$ or $z = e^{i\omega}$, and in their test of stability. `TimeDomain` is the signature of that choice, with the instances `Continuous` and `Discrete`, and `transfer` takes the domain as a module argument; `continuous` and `discrete` are `transfer` at the two instances.
 
-The following block defines `continuous` and `discrete`, which return the matrix $H(\omega)$ with one row for each output and one column for each input, and `output_spectrum`, which evaluates $S_y$ at one frequency from $H$, $S_u$ and $S_e$ at that frequency. The type checker establishes that the three matrices have compatible shapes.
+The following block defines `continuous` and `discrete`, which return `Unstable` or the matrix $H(\omega)$ with one row for each output and one column for each input, and `output_spectrum`, which evaluates $S_y$ at one frequency from $H$, $S_u$ and $S_e$ at that frequency. The type checker establishes that the three matrices have compatible shapes.
 
 ```qvr
+import std.data as D
+
+export family Problem : Type deriving (Eq)
+    constructor Unstable : Problem
+
+# Whether the Lyapunov or Stein operator has a positive definite solution of
+# operator vec(P) = -vec(I). Position p of the vectorized n by n matrix P is
+# its entry at row floor(p / n) and column p % n.
+define positive_solution[State : Nat](operator : Real[Fin nat_mul(State, State), Fin nat_mul(State, State)], n : Int) : Bool !{} =
+    let determinant = det(operator)
+    if determinant == 0.0 || determinant - determinant != 0.0 then
+        return false
+    else
+        let target = for p : Fin nat_mul(State, State). select(int(floor(real(int(p)) / real(n))) == int(p) % n, -1.0, 0.0)
+        let solution = solve(operator, target)
+        let matrix = for i : Fin State, j : Fin State. solution[int(i) * n + int(j)]
+        return min(eigvalsh(0.5 * (matrix + transpose(matrix)))) > 0.0
+
 define resolvent[State : Nat, Drive : Nat, Output : Nat](
     a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
     c : Real[Fin Output, Fin State], z : Complex,
@@ -41,32 +61,48 @@ define resolvent[State : Nat, Drive : Nat, Output : Nat](
 
 export signature TimeDomain
     define point(omega : Real) : Complex !{}
+    define stable[State : Nat](a : Real[Fin State, Fin State]) : Bool !{}
 
 export module Continuous : TimeDomain
     export define point(omega : Real) : Complex !{} =
         return complex(0.0, omega)
 
+    export define stable[State : Nat](a : Real[Fin State, Fin State]) : Bool !{} =
+        let n = length(a)
+        let operator = for p : Fin nat_mul(State, State), q : Fin nat_mul(State, State). select(int(floor(real(int(q)) / real(n))) == int(floor(real(int(p)) / real(n))), a[int(q) % n, int(p) % n], 0.0) + select(int(q) % n == int(p) % n, a[int(floor(real(int(q)) / real(n))), int(floor(real(int(p)) / real(n)))], 0.0)
+        positive_solution[State](operator, n)
+
 export module Discrete : TimeDomain
     export define point(omega : Real) : Complex !{} =
         return complex(cos(omega), sin(omega))
 
+    export define stable[State : Nat](a : Real[Fin State, Fin State]) : Bool !{} =
+        let n = length(a)
+        let operator = for p : Fin nat_mul(State, State), q : Fin nat_mul(State, State). a[int(floor(real(int(q)) / real(n))), int(floor(real(int(p)) / real(n)))] * a[int(q) % n, int(p) % n] - select(int(p) == int(q), 1.0, 0.0)
+        positive_solution[State](operator, n)
+
 export define transfer[State : Nat, Drive : Nat, Output : Nat](
     module T : TimeDomain, a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
     c : Real[Fin Output, Fin State], omega : Real,
-) : Complex[Fin Output, Fin Drive] !{} =
-    let z <- T.point(omega)
-    resolvent[State, Drive, Output](a, b, c, z)
+) : D.Result[Problem, Complex[Fin Output, Fin Drive]] !{} =
+    let stable <- T.stable[State](a)
+    if stable then
+        let z <- T.point(omega)
+        let response <- resolvent[State, Drive, Output](a, b, c, z)
+        return D.Ok(response)
+    else
+        return D.Err(Unstable)
 
 export define continuous[State : Nat, Drive : Nat, Output : Nat](
     a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
     c : Real[Fin Output, Fin State], omega : Real,
-) : Complex[Fin Output, Fin Drive] !{} =
+) : D.Result[Problem, Complex[Fin Output, Fin Drive]] !{} =
     transfer[State, Drive, Output](Continuous, a, b, c, omega)
 
 export define discrete[State : Nat, Drive : Nat, Output : Nat](
     a : Real[Fin State, Fin State], b : Real[Fin State, Fin Drive],
     c : Real[Fin Output, Fin State], omega : Real,
-) : Complex[Fin Output, Fin Drive] !{} =
+) : D.Result[Problem, Complex[Fin Output, Fin Drive]] !{} =
     transfer[State, Drive, Output](Discrete, a, b, c, omega)
 
 export define output_spectrum[Output : Nat, Drive : Nat](
@@ -84,33 +120,60 @@ The test requires these four values to within $10^{-12}$. Each of them is real, 
 
 ```qvr
 define spectra_example() : Bool !{} =
-    let zero <- continuous[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 0.0)
-    let nonzero <- continuous[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 1.0)
-    let drive : Complex[Fin 1, Fin 1] = complex([[1.0]], [[0.0]])
-    let noise : Complex[Fin 1, Fin 1] = complex([[0.25]], [[0.0]])
-    let predicted <- output_spectrum[1, 1](nonzero, drive, noise)
-    let dc <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 0.0)
-    let nyquist <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 3.141592653589793)
-    return abs(zero[0, 0] - complex(1.0, 0.0)) < 1e-12 && abs(predicted[0, 0] - complex(0.75, 0.0)) < 1e-12 && abs(dc[0, 0] - complex(2.0, 0.0)) < 1e-12 && abs(nyquist[0, 0] - complex(-2.0 / 3.0, 0.0)) < 1e-12
+    let zero_result <- continuous[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 0.0)
+    let nonzero_result <- continuous[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 1.0)
+    let dc_result <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 0.0)
+    let nyquist_result <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 3.141592653589793)
+    case (zero_result, nonzero_result, dc_result, nyquist_result)
+        (D.Ok(zero), D.Ok(nonzero), D.Ok(dc), D.Ok(nyquist)) =>
+            let drive : Complex[Fin 1, Fin 1] = complex([[1.0]], [[0.0]])
+            let noise : Complex[Fin 1, Fin 1] = complex([[0.25]], [[0.0]])
+            let predicted <- output_spectrum[1, 1](nonzero, drive, noise)
+            return abs(zero[0, 0] - complex(1.0, 0.0)) < 1e-12 && abs(predicted[0, 0] - complex(0.75, 0.0)) < 1e-12 && abs(dc[0, 0] - complex(2.0, 0.0)) < 1e-12 && abs(nyquist[0, 0] - complex(-2.0 / 3.0, 0.0)) < 1e-12
+        _ =>
+            return false
 
 test "continuous and discrete resolvents give the forced response and output spectrum" [numbers=float64] =
     expect spectra_example()
 
 define phase_example() : Bool !{} =
-    let lowpass <- continuous[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 1.0)
-    let quarter <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 1.5707963267948966)
-    let chain <- continuous[2, 1, 2]([[-1.0, 0.0], [1.0, -1.0]], [[1.0], [0.0]], [[1.0, 0.0], [0.0, 1.0]], 1.0)
-    let drive : Complex[Fin 1, Fin 1] = complex([[1.0]], [[0.0]])
-    let noise : Complex[Fin 2, Fin 2] = complex([[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 0.0]])
-    let predicted <- output_spectrum[2, 1](chain, drive, noise)
-    let first = abs(lowpass[0, 0] - complex(0.5, -0.5)) < 1e-12 && abs(quarter[0, 0] - complex(-0.4, -0.8)) < 1e-12
-    let second = abs(chain[0, 0] - complex(0.5, -0.5)) < 1e-12 && abs(chain[1, 0] - complex(0.0, -0.5)) < 1e-12
-    let third = abs(predicted[0, 0] - complex(0.5, 0.0)) < 1e-12 && abs(predicted[1, 1] - complex(0.25, 0.0)) < 1e-12
-    let fourth = abs(predicted[0, 1] - complex(0.25, 0.25)) < 1e-12 && abs(predicted[1, 0] - complex(0.25, -0.25)) < 1e-12
-    return first && second && third && fourth
+    let lowpass_result <- continuous[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 1.0)
+    let quarter_result <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 1.5707963267948966)
+    let chain_result <- continuous[2, 1, 2]([[-1.0, 0.0], [1.0, -1.0]], [[1.0], [0.0]], [[1.0, 0.0], [0.0, 1.0]], 1.0)
+    case (lowpass_result, quarter_result, chain_result)
+        (D.Ok(lowpass), D.Ok(quarter), D.Ok(chain)) =>
+            let drive : Complex[Fin 1, Fin 1] = complex([[1.0]], [[0.0]])
+            let noise : Complex[Fin 2, Fin 2] = complex([[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 0.0]])
+            let predicted <- output_spectrum[2, 1](chain, drive, noise)
+            let first = abs(lowpass[0, 0] - complex(0.5, -0.5)) < 1e-12 && abs(quarter[0, 0] - complex(-0.4, -0.8)) < 1e-12
+            let second = abs(chain[0, 0] - complex(0.5, -0.5)) < 1e-12 && abs(chain[1, 0] - complex(0.0, -0.5)) < 1e-12
+            let third = abs(predicted[0, 0] - complex(0.5, 0.0)) < 1e-12 && abs(predicted[1, 1] - complex(0.25, 0.0)) < 1e-12
+            let fourth = abs(predicted[0, 1] - complex(0.25, 0.25)) < 1e-12 && abs(predicted[1, 0] - complex(0.25, -0.25)) < 1e-12
+            return first && second && third && fourth
+        _ =>
+            return false
 
 test "the transfer functions carry the phase of the response and the output cross-spectrum is Hermitian" [numbers=float64] =
     expect phase_example()
+
+define unstable_refused() : Bool !{} =
+    let pole <- continuous[1, 1, 1]([[0.0]], [[1.0]], [[1.0]], 0.0)
+    let growing <- continuous[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 1.0)
+    let rotating <- continuous[2, 1, 1]([[0.0, -1.0], [1.0, 0.0]], [[1.0], [0.0]], [[1.0, 0.0]], 1.0)
+    let unit_root <- discrete[1, 1, 1]([[1.0]], [[1.0]], [[1.0]], 0.0)
+    let alternating <- discrete[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 3.141592653589793)
+    let exploding <- discrete[2, 1, 1]([[1.5, 0.0], [0.0, 0.2]], [[1.0], [1.0]], [[1.0, 1.0]], 0.5)
+    let discrete_only <- continuous[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 0.0)
+    let stable_discrete <- discrete[1, 1, 1]([[0.5]], [[1.0]], [[1.0]], 0.0)
+    let coupled <- continuous[2, 1, 1]([[-0.1, 2.0], [-2.0, -0.1]], [[1.0], [0.0]], [[1.0, 0.0]], 2.0)
+    case (pole, growing, rotating, unit_root, alternating, exploding, discrete_only, stable_discrete, coupled)
+        (D.Err(Unstable), D.Err(Unstable), D.Err(Unstable), D.Err(Unstable), D.Err(Unstable), D.Err(Unstable), D.Err(Unstable), D.Ok(_), D.Ok(_)) =>
+            return true
+        _ =>
+            return false
+
+test "a system whose resolvent has a pole at the point, or that is not stable, is refused" [numbers=float64] =
+    expect unstable_refused()
 ```
 
 ## Laws
@@ -119,10 +182,14 @@ For a system with real matrices, both points satisfy $z(-\omega) = \overline{z(\
 
 ```qvr
 define conjugate_symmetric(module T : TimeDomain, a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real) : Bool !{} =
-    let ahead <- transfer[2, 1, 2](T, a, b, c, omega)
-    let behind <- transfer[2, 1, 2](T, a, b, c, 0.0 - omega)
-    let size = 1.0 + sum(sum(abs(ahead)))
-    return sum(sum(abs(behind - conj(ahead)))) <= 1e-10 * size
+    let ahead_result <- transfer[2, 1, 2](T, a, b, c, omega)
+    let behind_result <- transfer[2, 1, 2](T, a, b, c, 0.0 - omega)
+    case (ahead_result, behind_result)
+        (D.Ok(ahead), D.Ok(behind)) =>
+            let size = 1.0 + sum(sum(abs(ahead)))
+            return sum(sum(abs(behind - conj(ahead)))) <= 1e-10 * size
+        _ =>
+            return false
 
 define symmetric_in_both(raw : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real) : Bool !{} =
     let shrunk = 0.3 * tanh(raw)
@@ -141,9 +208,13 @@ define impulse_agrees(a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[F
     let start = ([[1.0, 0.0], [0.0, 1.0]], [[0.0], [0.0]], [[0.0], [0.0]])
     let summed <- fold(lags, start, state -> k -> add_lag(state, k))
     let expected = complex(summed[1], summed[2])
-    let found <- transfer[2, 1, 2](Discrete, a, b, c, omega)
-    let size = 1.0 + sum(sum(abs(found)))
-    return sum(sum(abs(found - expected))) <= 1e-10 * size
+    let result <- transfer[2, 1, 2](Discrete, a, b, c, omega)
+    case result
+        D.Ok(found) =>
+            let size = 1.0 + sum(sum(abs(found)))
+            return sum(sum(abs(found - expected))) <= 1e-10 * size
+        D.Err(_) =>
+            return false
 where
     define add_lag(state : (Real[Fin 2, Fin 2]) * (Real[Fin 2, Fin 1]) * (Real[Fin 2, Fin 1]), k : Int) : (Real[Fin 2, Fin 2]) * (Real[Fin 2, Fin 1]) * (Real[Fin 2, Fin 1]) !{} =
         let response = matmul(matmul(c, state[0]), b)

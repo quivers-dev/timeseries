@@ -61,7 +61,7 @@ $$
 
 The phase of entry $(i, j)$ includes the difference between the phases of $g_i$ and $g_j$. If two regions differ in their vascular responses, then one can appear to precede the other without any difference in the timing of their neural activity.
 
-`regional_spectrum` takes the state matrix, input matrix, and output matrix of the dynamics, the gains, and the two spectra, and it evaluates all of them at one angular frequency $\omega$, in units consistent with the rates in the dynamics. The caller supplies the gains already evaluated at $\omega$.
+`regional_spectrum` takes the state matrix, input matrix, and output matrix of the dynamics, the gains, and the two spectra, and it evaluates all of them at one angular frequency $\omega$, in units consistent with the rates in the dynamics. The caller supplies the gains already evaluated at $\omega$. The function returns `Unstable` from `convolution.transfer` when the neural dynamics are not stable.
 
 ```qvr
 export define regional_spectrum[State : Nat, Drive : Nat, Region : Nat](
@@ -69,17 +69,22 @@ export define regional_spectrum[State : Nat, Drive : Nat, Region : Nat](
     c : Real[Fin Region, Fin State], omega : Real,
     vascular_gain : Complex[Fin Region],
     drive : Complex[Fin Drive, Fin Drive], noise : Complex[Fin Region, Fin Region],
-) : Complex[Fin Region, Fin Region] !{} =
-    let neural <- T.continuous[State, Drive, Region](a, b, c, omega)
-    let measured = for i : Fin Region, j : Fin Drive. vascular_gain[i] * neural[i, j]
-    T.output_spectrum[Region, Drive](measured, drive, noise)
+) : D.Result[T.Problem, Complex[Fin Region, Fin Region]] !{} =
+    let transfer <- T.continuous[State, Drive, Region](a, b, c, omega)
+    case transfer
+        D.Ok(neural) =>
+            let measured = for i : Fin Region, j : Fin Drive. vascular_gain[i] * neural[i, j]
+            let spectrum <- T.output_spectrum[Region, Drive](measured, drive, noise)
+            return D.Ok(spectrum)
+        D.Err(problem) =>
+            return D.Err(problem)
 ```
 
 ## Examples
 
 An effect of $1/2$ from the first region to the second, with independent unit-variance innovations, gives variances $1$ and $1 + 1/4$ and covariance $1/2$. Trial estimates in opposite orders have correlation $-1$, the columns $(1, 2, 3)$ and $(0, 0, 3)$, of unequal norms, have correlation $\sqrt{3}/2$, and a constant column has no correlation, so the result is `None`. The first test checks these values.
 
-In the spectral example, $\dot{x} = -x + u$ has $|H(1)|^2 = 1/2$, so a gain of 2 gives power $4 \times 1/2 = 2$, and noise raises it to $2.25$. The gain in the second test is real and there is one region, and so it checks the amplitude of the gain alone. The third test gives two regions the same input through $\dot{x} = -x + u$ at $\omega = 1$, with gains of $2$ and $i$. The spectrum then has the diagonal $(2, 1/2)$ and the entry $-i$ between the regions, a phase of $-\pi/2$, and it is Hermitian. All three tests compare to within $10^{-12}$.
+In the spectral example, $\dot{x} = -x + u$ has $|H(1)|^2 = 1/2$, so a gain of 2 gives power $4 \times 1/2 = 2$, and noise raises it to $2.25$. The gain in the second test is real and there is one region, and so it checks the amplitude of the gain alone; the test also requires the unstable dynamics $\dot x = x + u$ to be refused with `Unstable`. The third test gives two regions the same input through $\dot{x} = -x + u$ at $\omega = 1$, with gains of $2$ and $i$. The spectrum then has the diagonal $(2, 1/2)$ and the entry $-i$ between the regions, a phase of $-\pi/2$, and it is Hermitian. All three tests compare to within $10^{-12}$.
 
 ```qvr
 define connectivity_example() : Bool !{} =
@@ -98,8 +103,13 @@ define spectral_example() : Bool !{} =
     let gain = complex([2.0], [0.0])
     let drive = complex([[1.0]], [[0.0]])
     let noise = complex([[0.25]], [[0.0]])
-    let spectrum <- regional_spectrum[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 1.0, gain, drive, noise)
-    return abs(spectrum[0, 0] - complex(2.25, 0.0)) < 1e-12
+    let result <- regional_spectrum[1, 1, 1]([[-1.0]], [[1.0]], [[1.0]], 1.0, gain, drive, noise)
+    let unstable <- regional_spectrum[1, 1, 1]([[1.0]], [[1.0]], [[1.0]], 1.0, gain, drive, noise)
+    case (result, unstable)
+        (D.Ok(spectrum), D.Err(T.Unstable)) =>
+            return abs(spectrum[0, 0] - complex(2.25, 0.0)) < 1e-12
+        _ =>
+            return false
 
 test "a structural link and paired trial estimates give their regional covariance and correlation" [numbers=float64] =
     expect connectivity_example()
@@ -111,11 +121,15 @@ define phase_example() : Bool !{} =
     let gain = complex([2.0, 0.0], [0.0, 1.0])
     let drive = complex([[1.0]], [[0.0]])
     let noise = complex([[0.0, 0.0], [0.0, 0.0]], [[0.0, 0.0], [0.0, 0.0]])
-    let spectrum <- regional_spectrum[1, 1, 2]([[-1.0]], [[1.0]], [[1.0], [1.0]], 1.0, gain, drive, noise)
-    let diagonal_ok = abs(spectrum[0, 0] - complex(2.0, 0.0)) < 1e-12 && abs(spectrum[1, 1] - complex(0.5, 0.0)) < 1e-12
-    let lagged = abs(spectrum[0, 1] - complex(0.0, -1.0)) < 1e-12
-    let hermitian = abs(spectrum[1, 0] - conj(spectrum[0, 1])) < 1e-12
-    return diagonal_ok && lagged && hermitian
+    let result <- regional_spectrum[1, 1, 2]([[-1.0]], [[1.0]], [[1.0], [1.0]], 1.0, gain, drive, noise)
+    case result
+        D.Ok(spectrum) =>
+            let diagonal_ok = abs(spectrum[0, 0] - complex(2.0, 0.0)) < 1e-12 && abs(spectrum[1, 1] - complex(0.5, 0.0)) < 1e-12
+            let lagged = abs(spectrum[0, 1] - complex(0.0, -1.0)) < 1e-12
+            let hermitian = abs(spectrum[1, 0] - conj(spectrum[0, 1])) < 1e-12
+            return diagonal_ok && lagged && hermitian
+        D.Err(_) =>
+            return false
 
 test "a quarter-cycle difference in vascular gain appears as a phase of minus pi over two between two regions with identical neural input" [numbers=float64] =
     expect phase_example()

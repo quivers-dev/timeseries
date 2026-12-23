@@ -34,7 +34,7 @@ The client chooses the basis and its bounds, the prediction times, and, for [`co
 | [`convolution.history`](src/convolution/history.qvr.md) | `History`, `history_points` | responses to events that depend on the events strictly before them |
 | [`convolution.adaptation`](src/convolution/adaptation.qvr.md) | `recovery`, `causal_history` | divisive reduction of amplitude by earlier drive |
 | [`convolution.filters`](src/convolution/filters.qvr.md) | `filtered`, `conditioned` | causal and zero-phase filters that restart at each segment |
-| [`convolution.transfer`](src/convolution/transfer.qvr.md) | `continuous`, `discrete`, `output_spectrum` | transfer functions; $S_y = H S_u H^{*} + S_e$ |
+| [`convolution.transfer`](src/convolution/transfer.qvr.md) | `Problem`, `TimeDomain`, `Continuous`, `Discrete`, `transfer`, `continuous`, `discrete`, `output_spectrum` | transfer functions; $S_y = H S_u H^{*} + S_e$ |
 
 [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) scores the residuals of a fitted response, and [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri) provides hemodynamic bases.
 
