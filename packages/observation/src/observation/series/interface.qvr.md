@@ -163,7 +163,7 @@ export module Iid
 
 ## Tests
 
-The first test runs `kalman_filter_varying` on a two-state model whose transition changes at the third of four positions and whose second observation is missing. The log evidences must sum to `std.statespace.log_likelihood_varying` of the same model, and with the matrices held fixed the predicted means must equal those of `std.statespace.kalman_filter`, each to within $10^{-12}$. The second test checks that `factorizes` holds for `Iid` and fails for a model that scores like `Iid` but predicts with half its standard deviation.
+The first test runs `kalman_filter_varying` on a two-state model whose transition changes at the third of four positions and whose second observation is missing. The log evidences must sum to `std.statespace.log_likelihood_varying` of the same model, and with the matrices held fixed the predicted means must equal those of `std.statespace.kalman_filter`, each to within $10^{-12}$. The second test checks that `factorizes` and `marginal_consistent` hold for `Iid` and fail for a model that scores like `Iid` but predicts with half its standard deviation.
 
 ```qvr
 define filter_agrees() : Bool !{} =
@@ -208,8 +208,10 @@ define factorization_refused() : Bool !{} =
     let first = [true, false, false, false]
     let sound <- factorizes[4](Iid, 1.5, residual, observed, first)
     let wrong <- factorizes[4](Overconfident, 1.5, residual, observed, first)
-    return sound && not wrong
+    let marginal <- marginal_consistent[4](Iid, 1.5, residual, observed, first)
+    let unmarginal <- marginal_consistent[4](Overconfident, 1.5, residual, observed, first)
+    return sound && not wrong && marginal && not unmarginal
 
-test "the product law holds for independent noise and fails for predictions that disagree with the law" [numbers=float64] =
+test "the product and marginal laws hold for independent noise and fail for predictions that disagree with the law" [numbers=float64] =
     expect factorization_refused()
 ```
