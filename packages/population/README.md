@@ -6,7 +6,7 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package requires Quivers 0.97 or later with its `layers` extra, and it depends on its sibling [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation). In a checkout of this workspace, set the `population` dependency of your project to the path of this package and run `qvr lock`. `qvr add population` resolves the package from the index only once a workspace release that contains it has been published.
+The package requires Quivers 0.97 or later with its `layers` extra, and it depends on its sibling [`observation`](../observation/). In a checkout of this workspace, set the `population` dependency of your project to the path of this package and run `qvr lock`. `qvr add population` resolves the package from the index only once a workspace release that contains it has been published.
 
 A module then imports the root, `import population as P`, or a single submodule such as `import population.thresholds as T`. The [first worked example](src/population/examples/step_up.qvr.md) is a runnable test that applies the step-up rule to two $p$-values.
 
@@ -36,7 +36,7 @@ The table lists the public modules with their exports and the quantity that each
 | [`population.frequencies`](src/population/frequencies.qvr.md) | `marginal`, `score`, `cohort` | $\sum_s \log \sum_m r_m e^{\ell_{sm}}$ |
 | [`population.thresholds`](src/population/thresholds.qvr.md) | `benjamini_hochberg` | control of the false discovery rate |
 
-[`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) provides the mixture likelihood that `population.frequencies` applies to each participant. The estimates and log evidences can come from any model, including those of [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg), [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg), [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri), and [`reading`](https://github.com/aaronstevenwhite/process-models/tree/main/packages/reading).
+[`observation`](../observation/) provides the mixture likelihood that `population.frequencies` applies to each participant. The estimates and log evidences can come from any model, including those of [`eeg`](../eeg/), [`meg`](../meg/), [`fmri`](../fmri/), and [`reading`](https://github.com/aaronstevenwhite/process-models/tree/v0.1.0/packages/reading).
 
 ## Examples
 

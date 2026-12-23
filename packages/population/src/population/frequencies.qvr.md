@@ -13,7 +13,7 @@ $$\log p(y \mid r) = \sum_s \log \sum_m r_m\, e^{\ell_{sm}}.$$
 
 The argument `log_frequency` gives the logarithms of the frequencies up to an additive constant, since both functions normalize them. A value of $-\infty$ excludes a model. Row $s$ of `log_evidence` holds the log evidences of participant $s$, with one column per model.
 
-`marginal` is the `mixture` of [`observation`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation.qvr.md) with the frequencies as weights, and it returns that function's problems: `InvalidParameters` for an entry that is $+\infty$ or not a number, and `NoAlternatives` when every model is excluded.
+`marginal` is the `mixture` of [`observation`](../../../observation/src/observation.qvr.md) with the frequencies as weights, and it returns that function's problems: `InvalidParameters` for an entry that is $+\infty$ or not a number, and `NoAlternatives` when every model is excluded.
 
 `cohort` states the model as a program. It traverses the participants' rows, and for each row it runs `mixture_law` of `observation`, which marginalizes the participant's model under the frequencies and scores the chosen row entry, so that the weight of the program is $\log p(y \mid r)$. The private `cohort_run` handles the program's score effect with `weigh` of `std.weights`, and `score` returns the resulting weight once its checks pass.
 
