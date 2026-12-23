@@ -3,7 +3,7 @@ title: "Hemodynamic responses"
 description: "Double-gamma, perturbation, and linearized vascular response bases whose closed-form integrals allow exact convolution at scan times."
 ---
 
-A model of fMRI data must predict, from a sequence of events, the signal at the times the scanner measured. The blood oxygenation signal rises for several seconds after a brief event, falls, and undershoots its baseline. If the responses to successive events add, then the predicted signal is the convolution of the events with a hemodynamic response function (HRF). This module defines HRFs together with their integrals, which is what an exact convolution requires.
+A model of fMRI data must predict, from a sequence of events, the signal at the times the scanner measured. The blood oxygenation signal rises for several seconds after a brief event, falls, and undershoots its baseline. If the responses to successive events add, then the predicted signal is the convolution of the events with a hemodynamic response function (HRF). This module defines HRFs together with their integrals, since an exact convolution requires both.
 
 ## Responses and their integrals
 
@@ -13,7 +13,7 @@ $$\int_a^b h(t - s)\,\mathrm{d}s = H(t - a) - H(t - b).$$
 
 With both functions available in closed form, the prediction can be evaluated at the measurement times themselves, without first sampling the stimulus on a fine grid.
 
-A `ResponseBasis` provides the two functions for one or more components at once, so that a response can be modeled as a weighted sum of the components. An implementation gives the set `Component`, a parameter type with a validity predicate, `values` and `integrals`, each of which returns one number per component at a lag, and the bounds `low` and `high` outside which every component is zero. The signature fixes these types and nothing more: that `integrals` is the integral of `values` is a property of each implementation, which the tests below check through the laws of a lag basis.
+A `ResponseBasis` provides the two functions for one or more components at once, so that a response can be modeled as a weighted sum of the components. An implementation gives the set `Component`, a parameter type with a validity predicate, `values` and `integrals`, each of which returns one number per component at a lag, and the bounds `low` and `high` outside which every component is zero. The signature fixes only these types. That `integrals` is the integral of `values` is a property of each implementation, which the tests below check through the laws of a lag basis.
 
 ```qvr
 import convolution as Cv
@@ -44,7 +44,7 @@ $$g(\ell;\, d, w) = \frac{1}{w\,\Gamma(d/w)} \Big(\frac{\ell}{w}\Big)^{d/w - 1} 
 
 This is a gamma density with shape $d/w$ and scale $w$, so its mean is $d$ and its variance is $dw$. Since each density integrates to one, the integral of $h$ over all lags is $1 - 1/r$, and the amplitude of the response is left to the coefficient that multiplies it.
 
-`GammaDifference` is the `ResponseBasis` with this single component. Its parameters are valid when the two delays, the two dispersions, and the ratio are positive and finite and the onset is finite. Both `values` and `integrals` return zero at any lag that does not exceed the onset, and the integral is computed from the regularized incomplete gamma function `gammainc`. 
+`GammaDifference` is the `ResponseBasis` with this single component. Its parameters are valid when the two delays, the two dispersions, and the ratio are positive and finite and the onset is finite. Both `values` and `integrals` return zero at any lag that does not exceed the onset, and the integral is computed from the regularized incomplete gamma function `gammainc`. The lower bound of the basis is the onset, and it has no upper bound.
 
 ```qvr
 define positive_finite(x : Real) : Bool !{} =
@@ -99,7 +99,7 @@ export module GammaDifference : ResponseBasis
 
 ## Variation in onset and width
 
-Responses differ across regions and people. A common way to allow for this, without fitting a nonlinear model, is to add columns that approximate the effect of a change in onset and of a change in width (Friston et al., 1998). `GammaPerturbations` gives the reference response $h$ together with two finite differences,
+Responses differ across regions and people. A common way to allow for this, without fitting a nonlinear model, is to add columns that approximate the effect of a change in onset and of a change in width ([Friston et al., 1998](https://doi.org/10.1006/nimg.1997.0306)). `GammaPerturbations` gives the reference response $h$ together with two finite differences,
 
 $$\frac{h - h_{\delta + \Delta}}{\Delta}, \qquad \frac{h - h_{w_1 + \Delta'}}{\Delta'},$$
 
@@ -220,9 +220,11 @@ export module Positional(R : ResponseBasis) : Cv.ComponentFamily
 
 ## Tests
 
-The test fixes a double-gamma response with an onset of half a second and a ratio of 6. It checks that the response is exactly zero before the onset, that the integral is exactly zero at the onset, and that the integral at a lag of 200 seconds is within $10^{-12}$ of $1 - 1/6$. It also checks that the positional view of `GammaPerturbations` returns its three columns in order and refuses counts of two and four.
+The test fixes a double-gamma response with an onset of half a second and a ratio of 6. It checks that the response is exactly zero before the onset, that the integral is exactly zero at the onset, and that the integral at a lag of 200 seconds is within $10^{-12}$ of $1 - 1/6$.
 
-The property runs the laws of a lag basis from `convolution` at the positional views of both gamma bases: before the onset every component and its integral are zero, and `integrals` is an antiderivative of `values`, checked by a central difference of width $10^{-5}$ to within $10^{-6}$ of the size of the values. The [classic vascular example](examples/classic_vascular.qvr.md) runs them at `Positional(Linearized(Classic))`.
+The test also builds a lag basis from the positional view of `GammaPerturbations`. It checks that the basis returns the three columns and their integrals in order at a lag of 5 seconds, by exact equality with the values of `GammaPerturbations` itself, that its lower bound is the onset, and that counts of two and four are refused with `InvalidParameters`.
+
+The property runs `Cv.component_laws`, the laws of a lag basis from `convolution`, at the positional views of both gamma bases, for six lags relative to each of three onsets (18 assignments). The laws require that every component and its integral are zero before the onset, and that `integrals` is an antiderivative of `values`, which is checked by a centered difference with step $10^{-5}$ to within $10^{-6}$ relative to the size of the values. The [classic vascular example](examples/classic_vascular.qvr.md) runs the same laws at `Positional(Linearized(Classic))`.
 
 ```qvr
 module SingleGamma = Positional(GammaDifference)
