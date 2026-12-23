@@ -5,7 +5,7 @@ description: "Posterior mean and covariance of source currents under a Gaussian 
 
 The inverse problem is to estimate source currents from a recording. There are typically many more sources than channels, so infinitely many currents predict the same recording exactly, and an estimate must rest on further assumptions about the sources. This module computes the estimate under a Gaussian prior.
 
-Let a vector of currents $j$ have prior mean zero and covariance $Q$, and let the channels at one time be $y = F^{\mathsf T} j + e$, where $F$ has a row for each source and a column for each channel and the noise $e$ is Gaussian with mean zero and covariance $R$. Here $F$ is the lead field after any map from sensors to channels has been applied, and $R$ denotes the noise covariance, not the sensor map of [`forward`](forward.qvr.md). The covariance of the recording and the posterior of the currents are
+Let a vector of currents $j$ have prior mean zero and covariance $Q$, and let the channels at one time be $y = F^{\mathsf T} j + e$, where $F$ has a row for each source and a column for each channel and the noise $e$ is Gaussian with mean zero and covariance $R$. Here $F$ is the lead field after any map from sensors to channels has been applied. The letter $R$ denotes the noise covariance on this page, where [`forward`](forward.qvr.md) uses it for the sensor map. The covariance of the recording and the posterior of the currents are
 
 $$
 \begin{aligned}
@@ -15,11 +15,11 @@ V &= F^{\mathsf T} Q F + R,\\
 \end{aligned}
 $$
 
-These expressions require solving a system with as many equations as channels, not sources. For positive definite $Q$ and $R$, the posterior mean is the vector of currents that minimizes
+These expressions require solving a system with as many equations as there are channels, which are typically far fewer than the sources. For positive definite $Q$ and $R$, the posterior mean is the vector of currents that minimizes
 
 $$(y - F^{\mathsf T} j)^{\mathsf T} R^{-1} (y - F^{\mathsf T} j) + j^{\mathsf T} Q^{-1} j.$$
 
-When $Q$ is a multiple of the identity, the penalty is a multiple of the squared Euclidean norm of the currents, and the posterior mean is the regularized minimum-norm estimate ([Hämäläinen & Ilmoniemi, 1994](https://doi.org/10.1007/BF02512476)). Other choices of $Q$ can compensate for the weaker response of the sensors to deep sources or encode the expectation that neighboring sources are active together. The posterior covariance does not depend on $y$, so the precision of the estimate can be computed before any data are collected.
+When $Q$ is a multiple of the identity, the penalty is a multiple of the squared Euclidean norm of the currents, and the posterior mean is the regularized minimum-norm estimate ([Hämäläinen & Ilmoniemi, 1994](https://doi.org/10.1007/BF02512476)). Other choices of $Q$ can compensate for the weaker response of the sensors to deep sources or encode the expectation that neighboring sources are active together. The posterior covariance does not depend on $y$, and so the precision of the estimate can be computed before any data are collected.
 
 `posterior_mean` takes `field` $F$, `source_prior` $Q$, `noise` $R$ and `observed` $y$, and returns $\mathbb{E}[j \mid y]$. `posterior_covariance` takes the first three and returns $\operatorname{Cov}[j \mid y]$. The type checker establishes that the shapes agree. Neither function checks that $Q$ and $R$ are symmetric, and the code for the covariance relies on the symmetry of $Q$.
 
@@ -47,7 +47,11 @@ export define posterior_covariance[Source : Nat, Channel : Nat](
 
 ## Example
 
-For one source and one channel with $F = 2$ and $Q = R = 1$, the covariance of the recording is $V = 2 \cdot 1 \cdot 2 + 1 = 5$. The observation $y = 3$ then gives posterior mean $2 \cdot 3/5 = 6/5$ and variance $1 - 4/5 = 1/5$. The test compares both returned values with these to within $10^{-12}$. A scalar case cannot distinguish $F$ from $F^{\mathsf T}$, so this test checks the arithmetic of the formulas and not the placement of the transposes. The second test takes two sources and one channel, with $F = (1, 2)^{\mathsf T}$, $R = 1$ and $y = 6$. With $Q = \mathrm{diag}(1, 2)$ the posterior mean is $(0.6, 2.4)$ and the covariance is $\begin{pmatrix} 0.9 & -0.4 \\ -0.4 & 0.4 \end{pmatrix}$, and with $Q = I$ the mean is $(1, 2)$. The property then compares the posterior with its information form on 50 drawn cases: for $Q = AA^{\mathsf T} + I$, $R = BB^{\mathsf T} + I$ and a drawn square $F$ and $y$, the covariance should equal $(Q^{-1} + F R^{-1} F^{\mathsf T})^{-1}$ and the mean should equal that matrix times $F R^{-1} y$.
+For one source and one channel with $F = 2$ and $Q = R = 1$, the covariance of the recording is $V = 2 \cdot 1 \cdot 2 + 1 = 5$. The observation $y = 3$ then gives posterior mean $2 \cdot 3/5 = 6/5$ and variance $1 - 4/5 = 1/5$. The first test compares both returned values with these to within $10^{-12}$. A scalar case cannot distinguish $F$ from $F^{\mathsf T}$, and so this test checks the arithmetic of the formulas and leaves the placement of the transposes unchecked.
+
+The second test takes two sources and one channel, with $F = (1, 2)^{\mathsf T}$, $R = 1$ and $y = 6$. With $Q = \mathrm{diag}(1, 2)$ the posterior mean is $(0.6, 2.4)$ and the covariance is $\begin{pmatrix} 0.9 & -0.4 \\ -0.4 & 0.4 \end{pmatrix}$. With $Q = I$ the mean is $(1, 2)$ and the covariance is $\begin{pmatrix} 5/6 & -1/3 \\ -1/3 & 1/3 \end{pmatrix}$. The test requires the absolute differences from these values to sum to less than $10^{-12}$.
+
+The property then compares the posterior with its information form on 50 drawn cases in floating point. For $Q = AA^{\mathsf T} + I$, $R = BB^{\mathsf T} + I$ and a drawn square $F$ and $y$, the covariance should equal $(Q^{-1} + F R^{-1} F^{\mathsf T})^{-1}$ and the mean should equal that matrix times $F R^{-1} y$. The property computes the information form with explicit inverses, and it allows a difference of $10^{-10}$ times a bound on the magnitudes of $Q$, $R$ and $F$, with a further factor of $1 + \lVert y \rVert_1$ for the mean.
 
 ```qvr
 define source_fixture() : Bool !{} =
@@ -93,7 +97,11 @@ property "the posterior agrees with the information form" [numbers=float64, case
 
 ## The sources as a program
 
-`source_joint` states the model behind the posterior: the sources are drawn from $\mathcal{N}(0, \Sigma)$ and the channels are observed around $L^{\mathsf T}s$ with noise covariance $N$. Run with the sources given, its weight is the joint log density $\log p(s) + \log p(y \mid s)$. By Bayes' rule, subtracting the log posterior density of $s$ leaves $\log p(y)$, which does not depend on $s$. `recording_marginal` observes $y$ under that marginal law, $\mathcal{N}(0, L^{\mathsf T}\Sigma L + N)$, and `evidence` is its weight, the log evidence of the recording. The property below checks that the posterior of `posterior_mean` and `posterior_covariance` leaves the same constant at two source vectors, that the constant is `evidence`, and that `evidence` agrees with the Gaussian log density computed from an explicit inverse and determinant.
+The program `source_joint` states the model from which the posterior above follows. This section writes $s$ for the currents, $\Sigma$ for their prior covariance `source_prior`, $L$ for the lead field `field`, and $N$ for the noise covariance `noise`. The sources are observed under $\mathcal{N}(0, \Sigma)$ and the channels are observed around $L^{\mathsf T}s$ with noise covariance $N$. Run with the sources given, its weight is the joint log density $\log p(s) + \log p(y \mid s)$.
+
+By Bayes' rule, subtracting the log posterior density of $s$ leaves $\log p(y)$, which does not depend on $s$. The program `recording_marginal` observes $y$ under that marginal law, $\mathcal{N}(0, L^{\mathsf T}\Sigma L + N)$, and `evidence` is its weight, the log evidence of the recording. Neither program checks its covariances, and `evidence` has no failure case of its own.
+
+The property below checks three things on 40 drawn cases with two sources and two channels. The joint weight minus the log density of the posterior that `posterior_mean` and `posterior_covariance` give, with the covariance symmetrized, is the same constant at two drawn source vectors. That constant is `evidence`. And `evidence` agrees with the Gaussian log density computed from an explicit inverse and determinant. Each comparison allows a relative difference of $10^{-8}$.
 
 ```qvr
 object Recording : FinSet 1
