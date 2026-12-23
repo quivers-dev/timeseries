@@ -13,11 +13,13 @@ $$\log p(y \mid r) = \sum_s \log \sum_m r_m\, e^{\ell_{sm}}.$$
 
 The argument `log_frequency` gives the logarithms of the frequencies up to an additive constant, since both functions normalize them. A value of $-\infty$ excludes a model. Row $s$ of `log_evidence` holds the log evidences of participant $s$, with one column per model.
 
-`marginal` is the `mixture` of [`observation`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation.qvr.md) with the frequencies as weights, and it returns that function's problems: `InvalidParameters` for an entry that is $+\infty$ or not a number, and `NoAlternatives` when every model is excluded. `score` folds `marginal` over the rows with a `Result` as its accumulator. Once a row has produced a problem, the later rows are not scored, and so `score` returns the problem of the earliest participant that has one. With no participants, the score is zero when some model has positive frequency, and it is otherwise the problem that the frequencies raise.
+`marginal` is the `mixture` of [`observation`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation.qvr.md) with the frequencies as weights, and it returns that function's problems: `InvalidParameters` for an entry that is $+\infty$ or not a number, and `NoAlternatives` when every model is excluded.
 
-The block below defines both functions and the private fold step `add_participant`.
+`cohort` states the model as a program. It traverses the participants' rows, and for each row it runs `mixture_law` of `observation`, which marginalizes the participant's model under the frequencies and scores the chosen row entry, so that the weight of the program is $\log p(y \mid r)$. The private `cohort_run` handles the program's score effect with `weigh` of `std.weights`, and `score` returns the resulting weight once its checks pass.
 
-`cohort` states the model as a program. It traverses the participants' rows, and for each row it runs `mixture_law` of `observation`, which marginalizes the participant's model under the frequencies and scores the chosen row entry, so that the weight of the program is $\log p(y \mid r)$. `score` checks the frequencies and every row first, in the order given above, and then returns the weight of `cohort`.
+`score` checks the frequencies and every row with array operations before it runs the program, and it returns the problem that scoring the participants in order would meet first. A log frequency that is $+\infty$ or not a number gives `InvalidParameters`. If the frequencies are valid but exclude every model, the result is `InvalidParameters` when the first participant's row has such an entry and `NoAlternatives` otherwise. If some model remains, a row with such an entry gives `InvalidParameters`, whichever participant it belongs to. With no participants, the score is zero when some model has positive frequency, and it is otherwise the problem that the frequencies raise.
+
+The block below defines the two functions, the program, and its handled run.
 
 ```qvr
 import std.data as D
@@ -109,7 +111,9 @@ test "the empty cohort has unit likelihood only with a valid model population" [
     expect empty_controls()
 ```
 
-The next block checks the order of problems and the normalization. In its first call, the first participant has a log evidence that is not a number, and the score is `InvalidParameters`. In its second call, every model is excluded and the invalid entry belongs to the second participant. The score is `NoAlternatives`, which the first participant raises, so the second participant's row was not reached. The property then checks that a common shift of the log frequencies changes the score by less than $10^{-12}$ at each of the five listed shifts.
+The next block checks the order of problems and the normalization. In the first call of its test, the first participant has a log evidence that is not a number, and the score is `InvalidParameters`. In the second call, every model is excluded and the invalid entry belongs to the second participant, and the score is `NoAlternatives`, the problem that the first participant's valid row meets. The three remaining calls check that a log frequency of $+\infty$, a log evidence of $+\infty$, and a log frequency that is not a number each give `InvalidParameters`.
+
+The property then checks that a common shift of the log frequencies changes the score by less than $10^{-12}$ at each of the five listed shifts.
 
 ```qvr
 define first_problem() : Bool !{} =
