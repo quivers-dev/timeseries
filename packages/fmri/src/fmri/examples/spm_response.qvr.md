@@ -9,7 +9,7 @@ $$h(\ell) = \frac{\ell^5 e^{-\ell}}{5!} - \frac{1}{6} \cdot \frac{\ell^{15} e^{-
 
 This example sets these parameters and compares the general implementation with the formula. SPM12 divides its sampled response by its sum, so its values differ from $h$ by a constant factor that depends on the sampling.
 
-The code below writes $h$ and its integral directly, the latter as a difference of [Erlang integrals](../response.qvr.md#the-erlang-integral), and then gives the same response as parameters of `GammaDifference` and of `GammaPerturbations` with the SPM12 steps of 1 and 0.01 seconds.
+The code below writes $h$ directly, and then gives the same response as parameters of `GammaDifference` and of `GammaPerturbations` with the SPM12 steps of 1 and 0.01 seconds.
 
 ```qvr
 import fmri.response as Response
@@ -25,12 +25,6 @@ define canonical_density(lag : Real) : Real !{} =
     else
         return 0.0
 
-
-define canonical_integral(lag : Real) : Real !{} =
-    let peak <- Response.erlang_cdf[5](lag)
-    let undershoot <- Response.erlang_cdf[15](lag)
-    return peak - undershoot / 6.0
-
 define spm_canonical() : Response.GammaDifference.Parameters !{} =
     return {peak_delay = 6.0, undershoot_delay = 16.0, peak_dispersion = 1.0, undershoot_dispersion = 1.0, ratio = 6.0, onset = 0.0}
 
@@ -43,19 +37,16 @@ define spm_continuous_perturbations() : Response.GammaPerturbations.Parameters !
 
 At five seconds, $h$ is about $0.1754$ and its integral is about $0.3840$. By 32 seconds, the integral is about $0.8334$, close to its limit of $1 - 1/6$. The response crosses zero between 12 and 12.1 seconds.
 
-The test checks that `GammaDifference` and the two scalar functions agree with the direct formula at five seconds, and that the formula takes the three values above, each to within $10^{-12}$. It also checks that the direct formula is zero at and before a lag of zero, positive at 12 seconds, and negative at 12.1 seconds.
+The test checks that `GammaDifference` agrees with the direct formula at five seconds, and that its value and integrals take the three values above, each to within $10^{-12}$; `checks/test_response_values.py` computes those values from the finite Erlang sums. It also checks that the direct formula is zero at and before a lag of zero, positive at 12 seconds, and negative at 12.1 seconds.
 
 ```qvr
 define canonical_values() : Bool !{} =
     let canonical <- spm_canonical()
     let p <- Response.GammaDifference.values(canonical, 5.0)
-    let integral <- Response.GammaDifference.integrals(canonical, 5.0)
+    let early <- Response.GammaDifference.integrals(canonical, 5.0)
+    let late <- Response.GammaDifference.integrals(canonical, 32.0)
     let h <- canonical_density(5.0)
-    let early <- canonical_integral(5.0)
-    let late <- canonical_integral(32.0)
-    let value <- Response.double_gamma(canonical, 5.0)
-    let area <- Response.double_gamma_integral(canonical, 5.0)
-    return abs(value - h) < 1e-12 && abs(area - early) < 1e-12 && abs(h - 0.17544116219546388) < 1e-12 && abs(early - 0.3840278437932944) < 1e-12 && abs(late - 0.8334433170882383) < 1e-12 && abs(sum(p) - h) < 1e-12 && abs(sum(integral) - early) < 1e-12
+    return abs(h - 0.17544116219546388) < 1e-12 && abs(sum(p) - h) < 1e-12 && abs(sum(early) - 0.3840278437932944) < 1e-12 && abs(sum(late) - 0.8334433170882383) < 1e-12
 
 test "the double-gamma density and integral agree with the gamma basis" [numbers=float64] =
     expect canonical_values()
@@ -67,7 +58,7 @@ test "the double-gamma density and integral agree with the gamma basis" [numbers
 
 ## Onset and dispersion columns
 
-With a step of one second, the onset column at a lag of 5 seconds is $h(5) - h(4)$, which the test checks to within $10^{-12}$. The test also compares each of the three columns of values with a central difference of the corresponding column of integrals over $2 \times 10^{-4}$ seconds, requiring the absolute errors to sum to less than $10^{-8}$. This comparison illustrates, at one lag, that `integrals` is the integral of `values`.
+With a step of one second, the onset column at a lag of 5 seconds is $h(5) - h(4)$, which the test checks to within $10^{-12}$, together with the dispersion column against the value that `checks/test_response_values.py` computes. The test also compares each of the three columns of values with a central difference of the corresponding column of integrals over $2 \times 10^{-4}$ seconds, requiring the absolute errors to sum to less than $10^{-8}$. This comparison illustrates, at one lag, that `integrals` is the integral of `values`.
 
 ```qvr
 define perturbation_example() : Bool !{} =
@@ -79,8 +70,9 @@ define perturbation_example() : Bool !{} =
     let h <- canonical_density(5.0)
     let shifted <- canonical_density(4.0)
     let at_onset : Real[Response.GammaPerturbations.Component] = [0.0, 1.0, 0.0]
+    let at_dispersion : Real[Response.GammaPerturbations.Component] = [0.0, 0.0, 1.0]
     let onset_column = sum(value * at_onset)
-    return valid && abs(onset_column - (h - shifted)) < 1e-12 && sum(abs((after - before) / 0.0002 - value)) < 1e-8
+    return valid && abs(onset_column - (h - shifted)) < 1e-12 && abs(sum(value * at_dispersion) - 0.07325651876353145) < 1e-12 && sum(abs((after - before) / 0.0002 - value)) < 1e-8
 
 test "the continuous onset and dispersion columns integrate the lag kernels" [numbers=float64] =
     expect perturbation_example()

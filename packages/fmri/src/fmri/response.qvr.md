@@ -13,7 +13,7 @@ $$\int_a^b h(t - s)\,\mathrm{d}s = H(t - a) - H(t - b).$$
 
 With both functions available in closed form, the prediction can be evaluated at the measurement times themselves, without first sampling the stimulus on a fine grid.
 
-A `ResponseBasis` provides the two functions for one or more components at once, so that a response can be modeled as a weighted sum of the components. An implementation gives the set `Component`, a parameter type with a validity predicate, and `values` and `integrals`, each of which returns one number per component at a lag. The signature fixes these types and nothing more: that `integrals` is the integral of `values` is a property of each implementation, which the tests below and in the [SPM12 example](examples/spm_response.qvr.md) check at particular lags.
+A `ResponseBasis` provides the two functions for one or more components at once, so that a response can be modeled as a weighted sum of the components. An implementation gives the set `Component`, a parameter type with a validity predicate, `values` and `integrals`, each of which returns one number per component at a lag, and the bounds `low` and `high` outside which every component is zero. The signature fixes these types and nothing more: that `integrals` is the integral of `values` is a property of each implementation, which the tests below check through the laws of a lag basis.
 
 ```qvr
 import convolution as Cv
@@ -28,29 +28,8 @@ export signature ResponseBasis
     define valid(p : Parameters) : Bool !{}
     define values(p : Parameters, lag : Real) : Real[Component] !{}
     define integrals(p : Parameters, lag : Real) : Real[Component] !{}
-```
-
-## The Erlang integral
-
-A gamma density with integer shape $k$ and unit scale, which is the density of the Erlang distribution, has an integral with a finite form,
-
-$$H(\ell) = 1 - e^{-\ell} \sum_{j=0}^{k-1} \frac{\ell^j}{j!}, \qquad \ell > 0.$$
-
-`erlang_cdf[order]` computes it for $k = \mathtt{order} + 1$, summing the terms in log space. It returns zero for a lag at or below zero and one for an infinite lag.
-
-```qvr
-#! The Erlang CDF with shape order + 1 and unit scale.
-export define erlang_cdf[order : Nat](lag : Real) : Real !{} =
-    let bound <- Math.inf()
-    if lag <= 0.0 then
-        return 0.0
-    else
-        if lag == bound then
-            return 1.0
-        else
-            let terms = for j : Fin nat_add(order, 1). real(j) * log(lag) - lgamma(real(j) + 1.0)
-            return -expm1(min(logsumexp(terms) - lag, 0.0))
-
+    define low(p : Parameters) : Real !{}
+    define high(p : Parameters) : Real !{}
 ```
 
 ## The double-gamma response
@@ -65,7 +44,7 @@ $$g(\ell;\, d, w) = \frac{1}{w\,\Gamma(d/w)} \Big(\frac{\ell}{w}\Big)^{d/w - 1} 
 
 This is a gamma density with shape $d/w$ and scale $w$, so its mean is $d$ and its variance is $dw$. Since each density integrates to one, the integral of $h$ over all lags is $1 - 1/r$, and the amplitude of the response is left to the coefficient that multiplies it.
 
-`GammaDifference` is the `ResponseBasis` with this single component. Its parameters are valid when the two delays, the two dispersions, and the ratio are positive and finite and the onset is finite. Both `values` and `integrals` return zero at any lag that does not exceed the onset, and the integral is computed from the regularized incomplete gamma function `gammainc`. `double_gamma` and `double_gamma_integral` return the same two quantities as scalars.
+`GammaDifference` is the `ResponseBasis` with this single component. Its parameters are valid when the two delays, the two dispersions, and the ratio are positive and finite and the onset is finite. Both `values` and `integrals` return zero at any lag that does not exceed the onset, and the integral is computed from the regularized incomplete gamma function `gammainc`. 
 
 ```qvr
 define positive_finite(x : Real) : Bool !{} =
@@ -111,13 +90,11 @@ export module GammaDifference : ResponseBasis
         else
             return [0.0]
 
-export define double_gamma(p : GammaDifference.Parameters, lag : Real) : Real !{} =
-    let value <- GammaDifference.values(p, lag)
-    return sum(value)
+    export define low(p : Parameters) : Real !{} =
+        return p.onset
 
-export define double_gamma_integral(p : GammaDifference.Parameters, lag : Real) : Real !{} =
-    let value <- GammaDifference.integrals(p, lag)
-    return sum(value)
+    export define high(p : Parameters) : Real !{} =
+        Math.inf()
 ```
 
 ## Variation in onset and width
@@ -167,6 +144,12 @@ export module GammaPerturbations : ResponseBasis
         let dispersed <- GammaDifference.integrals(wider, lag)
         let h = sum(center)
         return [h, (h - sum(delayed)) / p.onset_step, (h - sum(dispersed)) / p.dispersion_step]
+
+    export define low(p : Parameters) : Real !{} =
+        return p.reference.onset
+
+    export define high(p : Parameters) : Real !{} =
+        Math.inf()
 ```
 
 ## Responses derived from a vascular model
@@ -204,96 +187,87 @@ export module Linearized(V : Vascular.VascularModel) : ResponseBasis
         let integral <- Response.antiderivative(m.dynamics, m.drive, m.readout, lag)
         return [integral]
 
+    export define low(p : Parameters) : Real !{} =
+        return 0.0
+
+    export define high(p : Parameters) : Real !{} =
+        Math.inf()
+
+```
+
+## Response bases as component families
+
+A response basis is also a [component family](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution.qvr.md#the-kernel-family) of `convolution` whose components are counted by position: component $k$ is the symbol of `Component` at position $k$. `Positional(R)` is that family for a basis `R`. Its parameters are valid for a count of components exactly when they are valid for `R` and the count is the size of `Component`, and its bounds are those of `R`. `Cv.components[K](Positional(R), p)` is thus a lag basis that every consumer of `convolution` accepts.
+
+```qvr
+export module Positional(R : ResponseBasis) : Cv.ComponentFamily
+    export family Parameters : Type = R.Parameters
+    export define valid(p : Parameters, count : Int) : Bool !{} =
+        let ok <- R.valid(p)
+        let size = length(for c : R.Component. c)
+        return ok && count == size
+    export define value(p : Parameters, component : Int, lag : Real) : Real !{} =
+        let row <- R.values(p, lag)
+        return sum over c : R.Component. select(int(c) == component, row[c], 0.0)
+    export define integral(p : Parameters, component : Int, lag : Real) : Real !{} =
+        let row <- R.integrals(p, lag)
+        return sum over c : R.Component. select(int(c) == component, row[c], 0.0)
+    export define low(p : Parameters, count : Int) : Real !{} =
+        R.low(p)
+    export define high(p : Parameters, count : Int) : Real !{} =
+        R.high(p)
 ```
 
 ## Tests
 
-At an integer shape the Erlang form is the regularized incomplete gamma function, so the property compares `erlang_cdf[3]` with `gammainc` at shape four, to within $10^{-12}$, over 60 generated lags that include negative ones. It thus supports the agreement of the two for that generator and that shape only.
+The test fixes a double-gamma response with an onset of half a second and a ratio of 6. It checks that the response is exactly zero before the onset, that the integral is exactly zero at the onset, and that the integral at a lag of 200 seconds is within $10^{-12}$ of $1 - 1/6$. It also checks that the positional view of `GammaPerturbations` returns its three columns in order and refuses a count of two.
 
-The test fixes a double-gamma response with an onset of half a second and a ratio of 6. It checks that the response is exactly zero before the onset, that the integral is exactly zero at the onset, and that the integral at a lag of 200 seconds is within $10^{-12}$ of $1 - 1/6$.
+The property runs the laws of a lag basis from `convolution` at the positional views of both gamma bases: before the onset every component and its integral are zero, and `integrals` is an antiderivative of `values`, checked by a central difference of width $10^{-5}$ to within $10^{-6}$ of the size of the values. The [classic vascular example](examples/classic_vascular.qvr.md) runs them at `Positional(Linearized(Classic))`.
 
 ```qvr
-define erlang_matches_gamma(lag : Real) : Bool !{} =
-    let closed <- erlang_cdf[3](lag)
-    let incomplete = select(lag > 0.0, gammainc(4.0, max(lag, 0.0)), 0.0)
-    return abs(closed - incomplete) <= 1e-12
-
-property "the Erlang form equals the incomplete gamma function at shape four" [numbers=float64, cases=60, seed=19] forall (lag : Real) =
-    expect erlang_matches_gamma(lag)
+module SingleGamma = Positional(GammaDifference)
+module PerturbedGamma = Positional(GammaPerturbations)
 
 define double_gamma_limits() : Bool !{} =
     let p : GammaDifference.Parameters = {peak_delay = 6.0, undershoot_delay = 16.0, peak_dispersion = 1.0, undershoot_dispersion = 1.0, ratio = 6.0, onset = 0.5}
-    let before <- double_gamma(p, 0.25)
-    let at_onset <- double_gamma_integral(p, 0.5)
-    let total <- double_gamma_integral(p, 200.0)
-    return before == 0.0 && at_onset == 0.0 && abs(total - (1.0 - 1.0 / 6.0)) < 1e-12
+    let before <- GammaDifference.values(p, 0.25)
+    let at_onset <- GammaDifference.integrals(p, 0.5)
+    let total <- GammaDifference.integrals(p, 200.0)
+    return sum(abs(before)) == 0.0 && sum(abs(at_onset)) == 0.0 && abs(sum(total) - (1.0 - 1.0 / 6.0)) < 1e-12
+
+define positional_columns() : Bool !{} =
+    let reference : GammaDifference.Parameters = {peak_delay = 6.0, undershoot_delay = 16.0, peak_dispersion = 1.0, undershoot_dispersion = 1.0, ratio = 6.0, onset = 0.5}
+    let p : GammaPerturbations.Parameters = {reference = reference, onset_step = 1.0, dispersion_step = 0.01}
+    let made <- Cv.components[3](PerturbedGamma, p)
+    let miscounted <- Cv.components[2](PerturbedGamma, p)
+    let direct <- GammaPerturbations.values(p, 5.0)
+    let area <- GammaPerturbations.integrals(p, 5.0)
+    case (made, miscounted)
+        (D.Ok(b), D.Err(Cv.InvalidParameters)) =>
+            let at <- b.values(5.0)
+            let integrated <- b.integrals(5.0)
+            let first : Real[GammaPerturbations.Component] = [1.0, 0.0, 0.0]
+            let second : Real[GammaPerturbations.Component] = [0.0, 1.0, 0.0]
+            let third : Real[GammaPerturbations.Component] = [0.0, 0.0, 1.0]
+            let values_ok = at[0] == sum(direct * first) && at[1] == sum(direct * second) && at[2] == sum(direct * third)
+            let integrals_ok = integrated[0] == sum(area * first) && integrated[1] == sum(area * second) && integrated[2] == sum(area * third)
+            return values_ok && integrals_ok && b.low == 0.5
+        _ =>
+            return false
 
 test "the double-gamma response starts at its onset and integrates to one minus the inverse ratio" [numbers=float64] =
     expect double_gamma_limits()
-```
-
-
-## Laws of a response basis
-
-The signature leaves two laws to each implementation, and the property below states them once against `ResponseBasis` and checks them for both gamma bases. The first is causality: before the onset, every component and its integral are zero. The second is that `integrals` is an antiderivative of `values`, checked by a central difference of width $10^{-5}$ at lags past the onset, to within $10^{-6}$ of the size of the values.
-
-```qvr
-define basis_laws(module R : ResponseBasis, p : R.Parameters, lag : Real, onset : Real) : Bool !{} =
-    let step = 0.00001
-    let before <- R.values(p, onset - 0.25)
-    let before_area <- R.integrals(p, onset - 0.25)
-    let ahead <- R.integrals(p, lag + step)
-    let behind <- R.integrals(p, lag - step)
-    let center <- R.values(p, lag)
-    let slope = (ahead - behind) / (2.0 * step)
-    return sum(abs(before)) == 0.0 && sum(abs(before_area)) == 0.0 && sum(abs(slope - center)) <= 1e-6 * (1.0 + sum(abs(center)))
+    expect positional_columns()
 
 define both_bases(lag : Real, onset : Real) : Bool !{} =
     let reference : GammaDifference.Parameters = {peak_delay = 6.0, undershoot_delay = 16.0, peak_dispersion = 1.0, undershoot_dispersion = 1.0, ratio = 6.0, onset = onset}
     let perturbed : GammaPerturbations.Parameters = {reference = reference, onset_step = 0.5, dispersion_step = 0.1}
-    let single <- basis_laws(GammaDifference, reference, onset + lag, onset)
-    let several <- basis_laws(GammaPerturbations, perturbed, onset + lag, onset)
+    let single <- Cv.component_laws[1](SingleGamma, reference, onset + lag)
+    let several <- Cv.component_laws[3](PerturbedGamma, perturbed, onset + lag)
     return single && several
 
-property "each gamma basis is causal and integrates to its values" [numbers=float64] forall (lag : Real in [1/2, 3, 6, 15, 30], onset : Real in [0, 1/2, 2]) =
+property "each gamma basis obeys the laws of a lag basis" [numbers=float64] forall (lag : Real in [-1/4, 1/2, 3, 6, 15, 30], onset : Real in [0, 1/2, 2]) =
     expect both_bases(lag, onset)
-```
-
-## The canonical response as a convolution kernel
-
-The double-gamma response is also a single kernel in the sense of [`convolution`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution.qvr.md): its parameters have a validity condition, it has a value and an integral at each lag, and it vanishes before its onset. `Canonical` is that instance of `KernelFamily`, so `Cv.single(Canonical, p)` is a basis that every consumer of a convolution basis accepts. The property checks that `Cv.basis` accepts it at five checkpoints past the onset, which tests the anchoring of the integral at the onset, the vanishing of the response before it, and the antiderivative law with a tolerance of $10^{-6}$.
-
-```qvr
-export module Canonical : Cv.KernelFamily
-    export family Parameters : Type = GammaDifference.Parameters
-    export define valid(p : Parameters) : Bool !{} =
-        GammaDifference.valid(p)
-    export define value(p : Parameters, lag : Real) : Real !{} =
-        double_gamma(p, lag)
-    export define integral(p : Parameters, lag : Real) : Real !{} =
-        double_gamma_integral(p, lag)
-    export define low(p : Parameters) : Real !{} =
-        return p.onset
-    export define high(p : Parameters) : Real !{} =
-        Math.inf()
-
-define canonical_kernel(onset : Real, ratio : Real) : Bool !{} =
-    let p : GammaDifference.Parameters = {peak_delay = 6.0, undershoot_delay = 16.0, peak_dispersion = 1.0, undershoot_dispersion = 1.0, ratio = ratio, onset = onset}
-    let made <- Cv.single(Canonical, p)
-    case made
-        D.Ok(b) =>
-            let checkpoints = [onset + 0.75, onset + 3.0, onset + 5.5, onset + 11.0, onset + 24.0]
-            let checked <- Cv.basis[1, 5](b.values, b.integrals, b.low, b.high, checkpoints, 1e-6)
-            case checked
-                D.Ok(_) =>
-                    return b.low == onset
-                D.Err(_) =>
-                    return false
-        D.Err(_) =>
-            return false
-
-property "the canonical response is a convolution kernel that the basis check accepts" [numbers=float64] forall (onset : Real in [0, 1/2, 2], ratio : Real in [3, 6]) =
-    expect canonical_kernel(onset, ratio)
 ```
 
 ## References
