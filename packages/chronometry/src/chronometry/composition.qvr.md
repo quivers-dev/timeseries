@@ -73,7 +73,7 @@ export module Contaminated(Base : C.LatencyLaw, Lapse : C.LatencyLaw) : C.Latenc
 
 ## Tests
 
-A log-normal law with $\mu = 0$ and $\sigma = 1$ has median 1. Delaying it by 0.5 moves the median to 1.5, and conditioning on latencies of at least 1 doubles the density at 2. The mixture puts weight 0.8 on this law and 0.2 on one with $\mu = \log 2$, and it is evaluated at 1. The test below scores each composed law through `chronometry.events.score` and compares with these values to within $10^{-12}$. It also checks that a window whose stop precedes its start is reported as a problem.
+A log-normal law with $\mu = 0$ and $\sigma = 1$ has median 1. Delaying it by 0.5 moves the median to 1.5, and conditioning on latencies of at least 1 doubles the density at 2. The mixture puts weight 0.8 on this law and 0.2 on one with $\mu = \log 2$, and it is evaluated at 1. The test below scores each composed law through `chronometry.events.score` and compares with these values to within $10^{-12}$. It also checks that a window whose stop precedes its start is reported as a problem. A property runs `record_laws` of the [root module](../chronometry.qvr.md#the-law-of-a-recorded-latency) at the three recorded compositions.
 
 ```qvr
 module LaterFamily = Shifted(L.LogNormalLaw)
@@ -115,6 +115,19 @@ define before_delay() : Bool !{} =
             return value == -infinity
         D.Err(_) =>
             return false
+
+define composed_records(time : Real, width : Real) : Bool !{} =
+    let infinity <- Math.inf()
+    let base : L.LogNormalLaw.Params = {mu = 0.0, sigma = 1.0}
+    let lapse : L.LogNormalLaw.Params = {mu = 0.6931471805599453, sigma = 1.0}
+    let upper = time + width
+    let later <- C.record_laws(Later, {base = base, delay = 0.1}, time, upper)
+    let observed <- C.record_laws(Observed, {base = base, start = 0.1, stop = infinity}, time, upper)
+    let lapsing <- C.record_laws(WithLapses, {base = base, lapse = lapse, fraction = 0.2}, time, upper)
+    return later && observed && lapsing
+
+property "each composed law, recorded, weighs a time by the density or the mass its code names" [numbers=float64] forall (time : Real in [1/2, 2], width : Real in [1/10, 1]) =
+    expect composed_records(time, width)
 
 test "a time before the delay is impossible under a shifted law" [numbers=float64] =
     expect before_delay()

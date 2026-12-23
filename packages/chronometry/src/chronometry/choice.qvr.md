@@ -90,7 +90,7 @@ test "two offered positions agree with binary scoring" [numbers=float64] =
     expect odds_example()
 ```
 
-A position outside the offered alternatives is reported before any problem with the logits, and an alternative with a logit of $-\infty$ contributes nothing to the normalizer. The test below checks each reported problem and that the sole alternative with positive probability scores zero.
+A position outside the offered alternatives is reported before any problem with the logits, and an alternative with a logit of $-\infty$ contributes nothing to the normalizer. The test below checks each reported problem, among them a logit that is not a number, and that the sole alternative with positive probability scores zero.
 
 ```qvr
 define problem_order() : Bool !{} =
@@ -101,8 +101,9 @@ define problem_order() : Bool !{} =
     let invalid <- choice[2]([0.0, infinity], 0)
     let excluded <- choice[2]([-infinity, -infinity], 0)
     let excluded_partner <- choice[2]([-infinity, 0.5], 1)
-    case (outside, negative, invalid, excluded, excluded_partner)
-        (D.Err(O.InvalidObservation), D.Err(O.InvalidObservation), D.Err(O.InvalidParameters), D.Err(O.NoAlternatives), D.Ok(score)) =>
+    let undefined_logit <- choice[2]([undefined, 0.0], 1)
+    case (outside, negative, invalid, excluded, excluded_partner, undefined_logit)
+        (D.Err(O.InvalidObservation), D.Err(O.InvalidObservation), D.Err(O.InvalidParameters), D.Err(O.NoAlternatives), D.Ok(score), D.Err(O.InvalidParameters)) =>
             return abs(score) < 1e-12
         _ =>
             return false

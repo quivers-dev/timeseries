@@ -28,6 +28,7 @@ The block below defines the record, the signature and the two functions.
 ```qvr
 import std.data as D
 import std.math as M
+import std.weights as weights
 
 export family Duration : Type
     constructor Time : Real -> Duration
@@ -103,4 +104,35 @@ define codes() : Bool !{} =
 
 test "only recorded durations have censoring codes" =
     expect codes()
+```
+
+## The law of a recorded latency
+
+Every `Recorded(L)` owes one law: the weight of `record` is the log density of `L.law(p)` at an exact time, and the log mass of the law above, below or between the recorded bounds for the three censoring codes. `record_laws` states it once against `RecordedLatency`, reading each mass with `log_mass` of the law restricted to the event, and the modules that apply `Recorded` run it at every application. Each comparison allows $10^{-9}$ relative to the size of the value.
+
+```qvr
+define recorded_run(module R : RecordedLatency, p : R.Params, time : Real, upper : Real, code : Int) : Real * LogWeight !{} =
+    handle score with weights.weigh in
+        R.record(p, time, upper, code)
+
+define recorded_weight(module R : RecordedLatency, p : R.Params, time : Real, upper : Real, code : Int) : Real !{} =
+    let run <- recorded_run(R, p, time, upper, code)
+    return weight_value(run[1])
+
+export define record_laws(module R : RecordedLatency, p : R.Params, time : Real, upper : Real) : Bool !{} =
+    let law <- R.law(p)
+    let infinity <- M.inf()
+    let exact <- recorded_weight(R, p, time, upper, 0)
+    let right <- recorded_weight(R, p, time, upper, 1)
+    let left <- recorded_weight(R, p, time, upper, -1)
+    let interval <- recorded_weight(R, p, time, upper, 2)
+    let density = weight_value(log_prob(law, time))
+    let above = weight_value(log_mass(Restrict(base=law, low=time, high=infinity)))
+    let below = weight_value(log_mass(Restrict(base=law, low=0.0 - infinity, high=time)))
+    let between = weight_value(log_mass(Restrict(base=law, low=time, high=upper)))
+    let exact_ok = abs(exact - density) <= 1e-9 * (1.0 + abs(density))
+    let right_ok = abs(right - above) <= 1e-9 * (1.0 + abs(above))
+    let left_ok = abs(left - below) <= 1e-9 * (1.0 + abs(below))
+    let interval_ok = abs(interval - between) <= 1e-9 * (1.0 + abs(between))
+    return exact_ok && right_ok && left_ok && interval_ok
 ```

@@ -92,7 +92,21 @@ export module GammaLaw = C.Recorded(GammaFamily)
 export module WeibullLaw = C.Recorded(WeibullFamily)
 ```
 
+A property runs `record_laws` of the [root module](../chronometry.qvr.md#the-law-of-a-recorded-latency) at each of the five recorded laws, at three times and two interval widths.
+
 ```qvr
+define recorded_laws(time : Real, width : Real) : Bool !{} =
+    let upper = time + width
+    let lognormal <- C.record_laws(LogNormalLaw, {mu = -1.0, sigma = 0.5}, time, upper)
+    let exgaussian <- C.record_laws(ExGaussianLaw, {mu = 0.3, sigma = 0.8, tau = 2.0}, time, upper)
+    let wald <- C.record_laws(Wald, {drift = 2.0, threshold = 3.0}, time, upper)
+    let gamma <- C.record_laws(GammaLaw, {shape = 2.0, rate = 3.0}, time, upper)
+    let weibull <- C.record_laws(WeibullLaw, {shape = 1.5, scale = 0.8}, time, upper)
+    return lognormal && exgaussian && wald && gamma && weibull
+
+property "each recorded law weighs a time by the density or the mass its code names" [numbers=float64] forall (time : Real in [1/5, 7/10, 2], width : Real in [1/10, 1]) =
+    expect recorded_laws(time, width)
+
 define ex_gaussian_density() : Bool !{} =
     let p : ExGaussianLaw.Params = {mu = 0.3, sigma = 0.8, tau = 2.0}
     let law <- ExGaussianLaw.law(p)
