@@ -127,7 +127,9 @@ define composed_tests() : Bool !{} =
             case comp
                 D.Ok(identity) =>
                     let check <- agree[Acquisition, Acquisition, 3](identity, M.Affine(seconds, seconds, 1.0, 0.0), [0.5, 2.0, 5.0], 1.0e-12)
-                    return start == 1.75 && end == 3.75 && beyond == 4.0 && original == 2.0 && check
+                    let tight <- agree[Acquisition, Acquisition, 1](M.Affine(seconds, seconds, 1.0, 0.0), M.Affine(seconds, seconds, 1.0, 1.0), [0.0], 0.5)
+                    let loose <- agree[Acquisition, Acquisition, 1](M.Affine(seconds, seconds, 1.0, 0.0), M.Affine(seconds, seconds, 1.0, 1.0), [0.0], 2.0)
+                    return start == 1.75 && end == 3.75 && beyond == 4.0 && original == 2.0 && check && not tight && loose
                 D.Err(_) =>
                     return false
         _ =>

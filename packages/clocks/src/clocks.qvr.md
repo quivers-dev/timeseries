@@ -146,8 +146,11 @@ define clock_checks() : Bool !{} =
             let presentation = OrdinalClock(Presentation, run, "presentation")
             let matches <- same_run[Acquisition, Presentation, Metric, Ordinal](clock, presentation)
             let crosses <- same_metric[Acquisition](clock, elsewhere)
+            let millis = MetricClock(Acquisition, run, "receiver", 0.001)
+            let rescaled <- same_metric[Acquisition](clock, millis)
+            let itself <- same_metric[Acquisition](clock, clock)
             let name <- name_of[Acquisition, Metric](clock)
-            return matches && not crosses && name == "receiver"
+            return matches && not crosses && not rescaled && itself && name == "receiver"
         _ =>
             return false
 
