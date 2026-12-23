@@ -3,7 +3,7 @@ title: "Scores of recorded durations"
 description: "The log likelihood of an exact, censored, or missing duration under any latency law, with shortcuts for log-normal times."
 ---
 
-This module gives the log likelihood of a [recorded duration](../chronometry.qvr.md#recorded-durations) under a latency law. Let the law have density $f$ and cumulative distribution function $F$. The display below gives the contribution of each kind of record.
+A likelihood for response times must score what was recorded about each trial, which is an exact time on some trials and only a bound on others. This module gives the log likelihood of a [recorded duration](../chronometry.qvr.md#recorded-durations) under a latency law. Let the law have density $f$ and cumulative distribution function $F$. The display below gives the contribution of each kind of record.
 
 $$
 \begin{array}{ll}
@@ -19,9 +19,15 @@ An exact time contributes a density, whose value depends on the unit of time, wh
 
 Discarding censored trials in place of scoring them would bias a model toward short latencies, since the trials that reach a deadline are the slow ones.
 
-`score` takes a law as a module argument, with its parameters and a duration. It first reports `InvalidParameters` if the law's `valid` check fails, whatever the duration. It then reports `InvalidObservation` if a recorded time is not positive and finite, or if the bounds of a `Between` record do not satisfy $t < t'$. A `Missing` record under valid parameters scores zero. The censored cases are evaluated as the log mass of an interval of the law. The two kinds of record thus treat nonpositive times differently: `Time(t)` with $t \leq 0$ is refused as a record that cannot occur, while `AtMost(t)` is $\log F(t)$ of the law as given and includes whatever mass the law puts below zero. A model that excludes that mass conditions on $T > 0$ with [`Selected`](composition.qvr.md).
+`score` takes a [recorded law](../chronometry.qvr.md#latency-laws), a module that implements `RecordedLatency`, with its parameters and a duration. It first reports `InvalidParameters` if the law's `valid` check fails, whatever the duration. It then reports `InvalidObservation` if a recorded time is not positive and finite, or if the bounds of a `Between` record do not satisfy $t < t'$. A `Missing` record under valid parameters scores zero.
+
+Every other record is scored as the weight of the law's `record`, which observes the time under the law with the censoring code of the record. The private `recorded_run` handles the score effect of `record` with `weigh` of `std.weights`, and `censored_weight` reads the weight.
+
+Exact and left-censored records treat nonpositive times differently. `Time(t)` with $t \leq 0$ is refused as a record that cannot occur, while `AtMost(t)` is $\log F(t)$ of the law as given and includes whatever mass the law puts below zero. A model that excludes that mass conditions on $T > 0$ with [`Selected`](composition.qvr.md).
 
 `lognormal` is `score` for the log-normal law with $\mu$ = `log_mean` and $\sigma$ = `log_sd`. `observed_lognormal` returns the log densities of an array of exact times `y`, with one location `center[i]` per time and a common `scale`. It checks nothing, so the times and the scale must be positive.
+
+The program `lognormal_times` observes the same array of times in one plate under the declared `LogNormal` family, and `observed_lognormal_joint` returns its weight, which is the joint log density of the times. Neither checks its arguments.
 
 ```qvr
 import chronometry as C
@@ -127,9 +133,13 @@ test "censoring uses tail probabilities and exact times use measure densities" [
 
 ## The censored observation and the distribution function
 
-`score` reads every record through the program `recorded`, whose censored observation the compiler measures with the distribution function of the law. The first property below checks that this measure is the one in the display above for the log-normal law, whose distribution function is $F(t) = \Phi\big((\log t - \mu)/\sigma\big)$: at four times, three locations and three scales, the left, right and interval records must score $\log F(t)$, $\log[1 - F(t)]$ and $\log[F(2t) - F(t)]$, each computed from `erfc`, to within $10^{-10}$ relative to the value. The interval is computed as a difference of upper tails when $t$ lies above the median and of lower tails otherwise, so that it does not lose its digits to cancellation.
+`score` reads every censored record through the `record` of its law, whose censored observation the compiler measures with the distribution function of the law. The first property below checks that this measure is the one in the display above for the log-normal law, whose distribution function is $F(t) = \Phi\big((\log t - \mu)/\sigma\big)$. At four times, three locations and three scales (36 assignments), the left, right and interval records must score $\log F(t)$, $\log[1 - F(t)]$ and $\log[F(2t) - F(t)]$, each computed from `erfc`, to within $10^{-10}$ relative to one plus the magnitude of the value. The interval is computed as a difference of upper tails when $t$ lies above the median and of lower tails otherwise, so that it does not lose its digits to cancellation.
 
-The test after it draws a latency from the log-normal law inside a program and checks that the draw is positive and that `lognormal` scores it with the density in closed form, including the term $-\log t$. That test checks the scorer at a random point and says nothing of the sampler. The next one checks the sampler: it draws 2000 latencies and requires the standardized log times $z = (\log t - \mu)/\sigma$ to have a mean within $4/\sqrt{n}$ of 0, a variance within $4\sqrt{2/n}$ of 1, and a fraction below 0 within $2/\sqrt{n}$ of $1/2$, each four standard errors. A sampler whose location is off by $\sigma/5$ or whose scale is off by a tenth would fail it with probability above 0.99. The last property checks that `observed_lognormal` scores each time with the declared `LogNormal` family, that its sum is the weight of `lognormal_times`, the plate that observes every time, and that both equal the density of the normal law of $\log t$ with the change of variables, $\log \varphi\big((\log t - \mu)/\sigma\big) - \log \sigma - \log t$.
+The test after it draws a latency from the log-normal law inside a program and checks that the draw is positive and that `lognormal` scores it with the density in closed form, including the term $-\log t$. This test checks the scorer at a random point and does not constrain the sampler.
+
+The next test checks the sampler. It draws 2000 latencies and requires the standardized log times $z = (\log t - \mu)/\sigma$ to have a mean within $4/\sqrt{n}$ of 0, a variance within $4\sqrt{2/n}$ of 1, and a fraction below 0 within $2/\sqrt{n}$ of $1/2$, each of which is four standard errors. Under a normal approximation to the three statistics, a sampler whose location is off by $\sigma/5$ or whose scale is off by a tenth would fail it with probability above 0.98.
+
+The last property checks, at three times, three locations and three scales (27 assignments), that `observed_lognormal` scores each time with the declared `LogNormal` family and that the sum of its scores is the weight of `lognormal_times`, the plate that observes every time. It compares both with the density of the normal law of $\log t$ with the change of variables, $\log \varphi\big((\log t - \mu)/\sigma\big) - \log \sigma - \log t$, to within $10^{-10}$ relative to one plus its magnitude.
 
 ```qvr
 define tails(time : Real, log_mean : Real, log_sd : Real) : Bool !{} =
