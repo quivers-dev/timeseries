@@ -35,7 +35,7 @@ The client chooses the clock domains, the tolerances for admissibility and for p
 | [`timecourse.series`](src/timecourse/series.qvr.md) | `Series`, `Step`, `series`, `layout`, `to_samples`, `onto`, `decimate`, `restrict` | sampled arrays with missing values and segments |
 | [`timecourse.sessions`](src/timecourse/sessions.qvr.md) | `spans`, `stream_map`, `RecordingProblem` | spans and stream clock maps from Layers session records |
 
-[`clocks`](https://github.com/quivers-dev/timeseries/tree/main/packages/clocks) defines the clocks and the maps between them, and [`convolution`](https://github.com/quivers-dev/timeseries/tree/main/packages/convolution) computes the response to a stream.
+[`clocks`](../clocks/) defines the clocks and the maps between them, and [`convolution`](../convolution/) computes the response to a stream.
 
 ## Examples
 

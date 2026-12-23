@@ -3,7 +3,7 @@ title: "Streams on typed clocks"
 description: "Timed streams whose type records point, interval, or sampled support, with evidence cuts that keep predictors from anticipating their input."
 ---
 
-A list of times and values does not say how it should be read between its entries. Word onsets, fixations and the samples of an amplifier can all be stored as such a list, but a list of onsets says that nothing occurred between two entries, a list of fixations says that a state persisted, and a list of samples says nothing about the intervening time. This module defines a *stream*, a list of timed values on one [metric clock](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks.qvr.md), whose type records which of these readings is intended. For values derived from linguistic input, a stream also records how much of that input each value depends on, so that a program can check that no predictor is placed before the evidence from which it was computed.
+A list of times and values does not say how it should be read between its entries. Word onsets, fixations and the samples of an amplifier can all be stored as such a list, but a list of onsets says that nothing occurred between two entries, a list of fixations says that a state persisted, and a list of samples says nothing about the intervening time. This module defines a *stream*, a list of timed values on one [metric clock](../../clocks/src/clocks.qvr.md), whose type records which of these readings is intended. For values derived from linguistic input, a stream also records how much of that input each value depends on, so that a program can check that no predictor is placed before the evidence from which it was computed.
 
 ## What an entry asserts
 
@@ -29,7 +29,7 @@ $$\mathsf{through}(S, k) = \{e \in S : \mathsf{available}(e) \leq k\}.$$
 
 Cuts are nested, in that $\mathsf{through}(\mathsf{through}(S, k), k') = \mathsf{through}(S, \min(k, k'))$. This identity follows from the definition, because both cuts filter on the same integer.
 
-The second operation compares the position of each mark with the position of its evidence. Given a [placement](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md#placements) $\pi$ of evidence ticks on the metric clock and a tolerance $\epsilon \geq 0$, an entry $e$ that starts at $t$ is *admissible* when
+The second operation compares the position of each mark with the position of its evidence. Given a [placement](../../clocks/src/clocks/grids.qvr.md#placements) $\pi$ of evidence ticks on the metric clock and a tolerance $\epsilon \geq 0$, an entry $e$ that starts at $t$ is *admissible* when
 
 $$t \geq \pi(\mathsf{available}(e)) - \epsilon.$$
 

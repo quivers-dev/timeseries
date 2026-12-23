@@ -23,7 +23,7 @@ All of the rows of a window must exist. A row that was not observed remains miss
 
 The times of an epoch are relative to its event, and so they are readings of a different clock. The grid of the epochs has the domain `Locked[C0]`, with origin $-p\Delta$ and the rate of the series, and the type checker thus keeps a latency from being used as a recording time.
 
-`lock` gives the [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event, as an affine map with unit scale from the recording clock to a locked clock of the same run, name and unit. It does not check that the event time is finite.
+`lock` gives the [clock map](../../../clocks/src/clocks/maps.qvr.md) $t \mapsto t - t_{\mathrm{event}}$ for one event, as an affine map with unit scale from the recording clock to a locked clock of the same run, name and unit. It does not check that the event time is finite.
 
 ```qvr
 import clocks as C

@@ -7,7 +7,7 @@ An analysis often has to bring a stream that was recorded on one clock onto anot
 
 ## Changing clocks
 
-`convert` moves a stream from a clock of domain `C0` to a clock of domain `C1` by a [clock map](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/maps.qvr.md). It applies the map to the time of each event and sample, to both endpoints of each held interval and to both endpoints of a declared extent, and it leaves payloads as they were.
+`convert` moves a stream from a clock of domain `C0` to a clock of domain `C1` by a [clock map](../../../clocks/src/clocks/maps.qvr.md). It applies the map to the time of each event and sample, to both endpoints of each held interval and to both endpoints of a declared extent, and it leaves payloads as they were.
 
 Since a valid clock map is increasing, conversion preserves the order of the entries and the half-open form of each interval. And since an evidence cut depends only on the ordinal availability of a mark, which conversion does not read, conversion commutes with a cut. Both statements follow from the definitions, and no test in this module checks them.
 
@@ -242,7 +242,7 @@ test "conversion reports the earliest of several faults and refuses a point mapp
 
 Conversion respects the composition and the inversion of clock maps. Converting by $f$ and then by $g$ gives the stream that converting once by $g \circ f$ gives, and converting by a map and then by its inverse restores the stream.
 
-The property below checks both laws on the endpoints of one held interval over $[0.5, 2)$ under two increasing affine maps of one clock, with the composite built by `compose` of [`clocks.composition`](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/composition.qvr.md). The endpoints of the staged and the direct conversion must agree to within $10^{-12}$ relative to their size, and the round trip must restore $0.5$ and $2$ to within $10^{-12}$. The property runs at three scales and three offsets of $f$ and two of each for $g$ (36 assignments).
+The property below checks both laws on the endpoints of one held interval over $[0.5, 2)$ under two increasing affine maps of one clock, with the composite built by `compose` of [`clocks.composition`](../../../clocks/src/clocks/composition.qvr.md). The endpoints of the staged and the direct conversion must agree to within $10^{-12}$ relative to their size, and the round trip must restore $0.5$ and $2$ to within $10^{-12}$. The property runs at three scales and three offsets of $f$ and two of each for $g$ (36 assignments).
 
 ```qvr
 define bounds_of(moved : D.Result[T.Problem, T.Stream[Int, Recording, T.Interval]]) : Real[Fin 2] !{} =

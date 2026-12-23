@@ -3,7 +3,7 @@ title: "Sampled series"
 description: "Masked multichannel arrays on a sampling grid with segment restarts and processing history, plus conversion to and from sampled streams, decimation, and row masking."
 ---
 
-A row of a recorded array needs interpretation when some samples are missing and the recording was interrupted. Recordings at a constant rate are usually stored as arrays, with a row for each sample and a column for each channel. A *series* is such an array together with what is needed to interpret it: the [grid](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md) that gives each row a time, a mask of the values that were observed, the rows at which the recording restarts, and the processing steps that the values have undergone.
+A row of a recorded array needs interpretation when some samples are missing and the recording was interrupted. Recordings at a constant rate are usually stored as arrays, with a row for each sample and a column for each channel. A *series* is such an array together with what is needed to interpret it: the [grid](../../../clocks/src/clocks/grids.qvr.md) that gives each row a time, a mask of the values that were observed, the rows at which the recording restarts, and the processing steps that the values have undergone.
 
 This module constructs series, converts between series and [sampled streams](../timecourse.qvr.md), decimates them and masks rows. [`timecourse.reconstruction`](reconstruction.qvr.md) gives two rules for assigning values to the times between samples, and [`timecourse.epochs`](epochs.qvr.md) cuts a series into windows around events.
 
