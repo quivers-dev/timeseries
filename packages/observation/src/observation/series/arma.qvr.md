@@ -27,7 +27,7 @@ The coefficients must define a stationary process. `Ar.parameters` checks this w
 
 $$\phi_{k-1,j} = \frac{\phi_{k,j} + \kappa\, \phi_{k,k-j}}{1 - \kappa^2}, \qquad j = 1, \ldots, k - 1.$$
 
-`Ar.parameters(innovation_sd, coefficients)` returns the stationary filter when the scale is positive and finite, the order is at least one and the coefficients pass this check. It otherwise returns an invalid parameter value, for which `Ar.valid` is false and the log density is $-\infty$.
+`Ar.parameters(innovation_sd, coefficients)` returns the stationary filter when the scale is positive and finite, the order is at least one and the coefficients pass this check. It otherwise returns an invalid parameter value, for which `Ar.valid` is false and the log density is $-\infty$, since every law of [the interface](interface.qvr.md) scores $-\infty$ at parameters that its `valid` refuses.
 
 ## ARMA(1,1)
 
@@ -112,6 +112,27 @@ export ar_law
 export family ArModel : Type
     constructor Stationary[p : Nat] : Real * Real[Fin p] -> ArModel
 
+# Whether an autoregression has a positive finite scale, at least one
+# coefficient, and stationary coefficients.
+define ar_valid(p : ArModel) : Bool !{} =
+    case p
+        Stationary[q](innovation_sd, coefficients) =>
+            let scale_ok <- I.positive_sd(innovation_sd)
+            let stationary <- stable_ar[q](coefficients)
+            return scale_ok && innovation_sd * innovation_sd > 0.0 && stationary && length(coefficients) > 0
+
+# Whether ARMA(1,1) parameters have a positive finite scale, a stationary
+# autoregressive part, a finite moving-average part and a positive finite
+# stationary variance.
+define arma_valid(innovation_sd : Real, ar : Real, ma : Real) : Bool !{} =
+    let scale_ok <- I.positive_sd(innovation_sd)
+    let ma_ok <- Math.finite(ma)
+    let variance = innovation_sd * innovation_sd
+    if scale_ok && variance > 0.0 && abs(ar) < 1.0 && ma_ok then
+        I.positive_sd(variance * (1.0 + 2.0 * ar * ma + ma * ma) / (1.0 - ar * ar))
+    else
+        return false
+
 export module Ar
     export family Parameters : Type = ArModel
 
@@ -119,17 +140,17 @@ export module Ar
         return Stationary[p](innovation_sd, coefficients)
 
     export define valid(p : Parameters) : Bool !{} =
-        case p
-            Stationary[q](innovation_sd, coefficients) =>
-                let scale_ok <- I.positive_sd(innovation_sd)
-                let stationary <- stable_ar[q](coefficients)
-                return scale_ok && innovation_sd * innovation_sd > 0.0 && stationary && length(coefficients) > 0
+        ar_valid(p)
 
     export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
-        case p
-            Stationary[q](innovation_sd, coefficients) =>
-                let matrices <- ar_matrices[q, n](coefficients, innovation_sd, first)
-                ar_law[n, q](matrices[0], matrices[1], select(observed, residual, 0.0), select(observed, 1.0, 0.0))
+        let ok <- ar_valid(p)
+        if ok then
+            case p
+                Stationary[q](innovation_sd, coefficients) =>
+                    let matrices <- ar_matrices[q, n](coefficients, innovation_sd, first)
+                    ar_law[n, q](matrices[0], matrices[1], select(observed, residual, 0.0), select(observed, 1.0, 0.0))
+        else
+            I.refused_law[n](residual)
 
     export define predictions[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n, Fin 2] !{} =
         case p
@@ -175,18 +196,16 @@ export module Arma11
     export family Parameters : Type = {innovation_sd : Real, ar : Real, ma : Real}
 
     export define valid(p : Parameters) : Bool !{} =
-        let scale_ok <- I.positive_sd(p.innovation_sd)
-        let ma_ok <- Math.finite(p.ma)
-        let variance = p.innovation_sd * p.innovation_sd
-        if scale_ok && variance > 0.0 && abs(p.ar) < 1.0 && ma_ok then
-            I.positive_sd(variance * (1.0 + 2.0 * p.ar * p.ma + p.ma * p.ma) / (1.0 - p.ar * p.ar))
-        else
-            return false
+        arma_valid(p.innovation_sd, p.ar, p.ma)
 
     export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
-        let entries <- arma_entries[n](observed, first, p.innovation_sd, p.ar, p.ma)
-        let state <- arma_law(entries, [0.0, 0.0], select(observed, residual, 0.0))
-        return residual
+        let ok <- arma_valid(p.innovation_sd, p.ar, p.ma)
+        if ok then
+            let entries <- arma_entries[n](observed, first, p.innovation_sd, p.ar, p.ma)
+            let state <- arma_law(entries, [0.0, 0.0], select(observed, residual, 0.0))
+            return residual
+        else
+            I.refused_law[n](residual)
 
     # The prediction recursion of the same entries, with the state noise
     # covariance rebuilt from its factor.
@@ -255,7 +274,7 @@ test "higher-order Gaussian scores condition on a later observation across a gap
     expect backward_prediction()
 ```
 
-The stationarity check must reach the lowest order. The AR(2) coefficients $(1/2, 3/5)$ have reflection coefficient $3/5$ at order two, but lowering gives $1.25$ at order one, so $\phi_1 + \phi_2 > 1$ is detected there. The coefficients $(3/2, -3/5)$ give $-3/5$ and then $0.9375$, a stationary process, and a reflection coefficient of one at the top order is refused at once. The test below checks the three decisions.
+The stationarity check must reach the lowest order. The AR(2) coefficients $(1/2, 3/5)$ have reflection coefficient $3/5$ at order two, but lowering gives $1.25$ at order one, so $\phi_1 + \phi_2 > 1$ is detected there. The coefficients $(3/2, -3/5)$ give $-3/5$ and then $0.9375$, a stationary process, and a reflection coefficient of one at the top order is refused at once. The test below checks the three decisions. The test after it scores three residuals under parameters that `valid` refuses, an explosive AR(1) with coefficient $3/2$ (with and without a missing sample, and as a conditional score), an ARMA(1,1) with $\phi = 1$, an `Ar1` with $\rho = 3/2$ and an `Iid` scale of zero, and requires $-\infty$ for each.
 
 ```qvr
 define validity(coefficients : Real[Fin 2]) : Bool !{} =
@@ -270,6 +289,28 @@ define stationarity_examples() : Bool !{} =
 
 test "stationarity is checked at every order" [numbers=float64] =
     expect stationarity_examples()
+
+define refused_densities() : Bool !{} =
+    let residual = [0.3, -1.2, 0.8]
+    let observed = [true, true, true]
+    let first = [true, false, false]
+    let gapped = [true, false, true]
+    let explosive <- Ar.parameters[1](1.0, [1.5])
+    let explosive_valid <- Ar.valid(explosive)
+    let ar_score <- I.log_density[3](Ar, explosive, residual, observed, first)
+    let ar_gapped <- I.log_density[3](Ar, explosive, residual, gapped, first)
+    let unit_root : Arma11.Parameters = {innovation_sd = 1.0, ar = 1.0, ma = 0.5}
+    let arma_score <- I.log_density[3](Arma11, unit_root, residual, observed, first)
+    let rho : S.Ar1.Parameters = {innovation_sd = 1.0, rho = 1.5}
+    let ar1_score <- I.log_density[3](S.Ar1, rho, residual, observed, first)
+    let iid_score <- I.log_density[3](I.Iid, 0.0, residual, observed, first)
+    let held <- I.conditional_log_density[3](Ar, explosive, residual, [true, false, false], [false, false, true], first)
+    let infinity <- Math.inf()
+    let refused = 0.0 - infinity
+    return not explosive_valid && ar_score == refused && ar_gapped == refused && arma_score == refused && ar1_score == refused && iid_score == refused && held == refused
+
+test "the log density is minus infinity at parameters that valid refuses" [numbers=float64] =
+    expect refused_densities()
 ```
 
 ```qvr
@@ -303,9 +344,12 @@ define higher_order_laws(residual : Real[Fin 4], observed : Bool[Fin 4], first :
     let a <- I.factorizes[4](Arma11, arma, residual, observed, first)
     let b <- I.factorizes[4](Ar, ar2, residual, observed, first)
     let c <- I.factorizes[4](Ar, ar3, residual, observed, first)
-    return a && b && c
+    let d <- I.marginal_consistent[4](Arma11, arma, residual, observed, first)
+    let e <- I.marginal_consistent[4](Ar, ar2, residual, observed, first)
+    let f <- I.marginal_consistent[4](Ar, ar3, residual, observed, first)
+    return a && b && c && d && e && f
 
-property "the AR(p) and ARMA(1,1) laws are the products of their one-step predictions" [numbers=float64, cases=40, seed=31] forall (residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real in [-4/5, 0, 1/2], ma : Real in [-7/10, 1/4, 3/2]) =
+property "the AR(p) and ARMA(1,1) laws are the products of their one-step predictions, and their masked densities are marginals of one joint law" [numbers=float64, cases=40, seed=31] forall (residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real in [-4/5, 0, 1/2], ma : Real in [-7/10, 1/4, 3/2]) =
     expect higher_order_laws(residual, observed, first, ar, ma)
 ```
 

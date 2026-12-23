@@ -16,7 +16,7 @@ The quantity $s_i$ is the scale of the Student law. The standard deviation of th
 The block below defines the normalizing constant and the functor. Above $\nu = 10^5$ the constant is evaluated by the expansion $-\tfrac12\log 2\pi - 1/(4\nu)$ in place of a difference of two large log-gamma values.
 
 ```qvr
-import observation.series.interface (GaussianSeriesNoise, Iid, log_density, positive_sd)
+import observation.series.interface (GaussianSeriesNoise, Iid, log_density, positive_sd, refused_law)
 import std.math as Math
 
 program student_law[Row : Nat](residual : Real[Fin Row], weight : Real[Fin Row], center : Real[Fin Row], spread : Real[Fin Row], df : Real) : Row -> Row
@@ -36,11 +36,16 @@ export module Student(E : GaussianSeriesNoise)
     # Each recorded residual is a Student variate around the base model's
     # one-step prediction, with the predicted deviation as its scale.
     export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
-        let present = select(observed, residual, 0.0)
-        let moments <- E.predictions[n](p.base, present, observed, first)
-        let center = for i : Fin n. moments[i, 0]
-        let spread = for i : Fin n. moments[i, 1]
-        student_law[n](present, select(observed, 1.0, 0.0), center, spread, p.df)
+        let base_ok <- E.valid(p.base)
+        let df_ok <- positive_sd(p.df)
+        if base_ok && df_ok then
+            let present = select(observed, residual, 0.0)
+            let moments <- E.predictions[n](p.base, present, observed, first)
+            let center = for i : Fin n. moments[i, 0]
+            let spread = for i : Fin n. moments[i, 1]
+            student_law[n](present, select(observed, 1.0, 0.0), center, spread, p.df)
+        else
+            refused_law[n](residual)
 ```
 
 ## Tests

@@ -98,10 +98,14 @@ export module Ar1
         valid_ar1(p.innovation_sd, p.rho)
 
     export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
-        let entries <- ar1_entries[n](observed, first, p.innovation_sd, p.rho)
-        let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
-        let level <- ar1_law(entries, 0.0, present)
-        return residual
+        let ok <- valid_ar1(p.innovation_sd, p.rho)
+        if ok then
+            let entries <- ar1_entries[n](observed, first, p.innovation_sd, p.rho)
+            let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
+            let level <- ar1_law(entries, 0.0, present)
+            return residual
+        else
+            refused_law[n](residual)
 
     # The prediction recursion of the same entries: a restart moves by zero and
     # adds the stationary variance, any other sample moves by rho and adds the
@@ -167,7 +171,7 @@ export define gaussian_iid[n : Nat](
 
 ## The series noise interface
 
-`Ar1` implements the three signatures of [`observation.series.interface`](series/interface.qvr.md) with the recursion above. Its parameters are `innovation_sd` and `rho`, and `valid` applies the conditions that `gaussian_ar1` reports as `InvalidParameters`. The masked densities of a Gaussian AR(1) process are marginals of one joint law, and so its conditional density is the difference that `conditional_from_marginals` computes. `score_innovations` runs the same recursion with a density that the caller provides for each prediction error.
+`Ar1` implements the three signatures of [`observation.series.interface`](series/interface.qvr.md) with the recursion above. Its parameters are `innovation_sd` and `rho`, and `valid` applies the conditions that `gaussian_ar1` reports as `InvalidParameters`. The masked densities of a Gaussian AR(1) process are marginals of one joint law, and so its conditional density is the difference that `conditional_log_density` computes. `score_innovations` runs the same recursion with a density that the caller provides for each prediction error.
 
 
 ## Tests
@@ -331,9 +335,11 @@ define gaussian_laws(residual : Real[Fin 4], observed : Bool[Fin 4], first : Boo
     let p : Ar1.Parameters = {innovation_sd = 1.5, rho = rho}
     let ar <- factorizes[4](Ar1, p, residual, observed, first)
     let iid <- factorizes[4](Iid, 1.5, residual, observed, first)
-    return ar && iid
+    let ar_marginal <- marginal_consistent[4](Ar1, p, residual, observed, first)
+    let iid_marginal <- marginal_consistent[4](Iid, 1.5, residual, observed, first)
+    return ar && iid && ar_marginal && iid_marginal
 
-property "each Gaussian series law is the product of its one-step predictions" [numbers=float64, cases=30, seed=43] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], rho : Real in [-9/10, 0, 1/2]) =
+property "each Gaussian series law is the product of its one-step predictions and its masked densities are marginals of one joint law" [numbers=float64, cases=30, seed=43] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, false, true]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], rho : Real in [-9/10, 0, 1/2]) =
     expect gaussian_laws(residual, observed, first, rho)
 
 # Under Student(Ar1) each recorded residual is a Student variate around the

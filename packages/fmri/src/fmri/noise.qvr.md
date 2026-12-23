@@ -32,6 +32,7 @@ Since the two representations have the same joint Gaussian law, the masked log d
 ```qvr
 import observation.series as S
 import observation.series.arma as Arma
+import std.math as Math
 
 object NoiseEntry : Real 3
 object Slow : Real 1
@@ -84,10 +85,14 @@ export module ArPlusWhite : S.GaussianSeriesNoise
                     Arma.Arma11.valid(arma)
 
     export define law[n : Nat](p : Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Real[Fin n] !{score} =
-        let entries <- S.ar1_entries[n](observed, first, p.innovation_sd, p.rho)
-        let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
-        let slow <- ar_plus_white(entries, 0.0, p.white_sd, present)
-        return residual
+        let ok <- valid(p)
+        if ok then
+            let entries <- S.ar1_entries[n](observed, first, p.innovation_sd, p.rho)
+            let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
+            let slow <- ar_plus_white(entries, 0.0, p.white_sd, present)
+            return residual
+        else
+            S.refused_law[n](residual)
 
     # The prediction recursion of the same entries, with the white noise as
     # measurement noise of the slow process.
@@ -165,7 +170,7 @@ test "conditional AR plus white noise agrees with the dense covariance through a
 
 ## The chain and the ARMA recursion
 
-The score above is the weight of `ar_plus_white`, the marginalized chain that draws each slow value from its predecessor and observes the residual around it. The property below compares it with the ARMA(1,1) recursion of the equivalent process at generated residuals, with missing volumes and restarts, and with each of the two noise sources switched off in turn: without the slow process it is the independent score, and without white noise the first-order autoregression.
+The score above is the weight of `ar_plus_white`, the marginalized chain that draws each slow value from its predecessor and observes the residual around it. The property below compares it with the ARMA(1,1) recursion of the equivalent process at generated residuals, with missing volumes and restarts, and with each of the two noise sources switched off in turn: without the slow process it is the independent score, and without white noise the first-order autoregression. A third property requires the chain to be the product of its one-step predictions, runs `marginal_consistent` of [`observation.series.interface`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/interface.qvr.md) on it, which is the law that `conditional_log_density` rests on, and requires $-\infty$ for a slow process with $\rho = 3/2$.
 
 ```qvr
 define arma_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], innovation_sd : Real, white_sd : Real, rho : Real) : Bool !{} =
@@ -193,9 +198,14 @@ property "without white noise the chain scores the first-order autoregression" [
 # one-step predictions, whose variance adds the white variance to the slow one.
 define white_factorizes(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], innovation_sd : Real, white_sd : Real, rho : Real) : Bool !{} =
     let p : ArPlusWhite.Parameters = {innovation_sd = innovation_sd, white_sd = white_sd, rho = rho}
-    S.factorizes[4](ArPlusWhite, p, residual, observed, first)
+    let product <- S.factorizes[4](ArPlusWhite, p, residual, observed, first)
+    let marginal <- S.marginal_consistent[4](ArPlusWhite, p, residual, observed, first)
+    let explosive : ArPlusWhite.Parameters = {innovation_sd = innovation_sd, white_sd = white_sd, rho = 1.5}
+    let refused <- S.log_density[4](ArPlusWhite, explosive, residual, observed, first)
+    let infinity <- Math.inf()
+    return product && marginal && refused == 0.0 - infinity
 
-property "the chain is the product of its one-step predictions" [numbers=float64, cases=30, seed=53] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, true, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], innovation_sd : Real in [1/2, 1], white_sd : Real in [1/4, 2], rho : Real in [-4/5, 0, 1/2]) =
+property "the chain is the product of its one-step predictions, its masked densities are marginals of one joint law, and it refuses an explosive slow process" [numbers=float64, cases=30, seed=53] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, true, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], innovation_sd : Real in [1/2, 1], white_sd : Real in [1/4, 2], rho : Real in [-4/5, 0, 1/2]) =
     expect white_factorizes(residual, observed, first, innovation_sd, white_sd, rho)
 ```
 
