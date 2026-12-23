@@ -9,9 +9,13 @@ Let $p_{(1)} \leq \cdots \leq p_{(m)}$ be the ordered $p$-values of $m$ tests, a
 
 $$k = \max\Big\{ i : p_{(i)} \leq \frac{i}{m}\, q \Big\}$$
 
-and rejects the hypotheses with the $k$ smallest $p$-values, or none if no index satisfies the inequality. A $p$-value may thus exceed its own bound and still be rejected because a larger one meets its bound, which is what makes the procedure a step-up rule. If the tests are independent, the false discovery rate is at most $q$. The bound also holds under some forms of positive dependence ([Benjamini & Yekutieli, 2001](https://doi.org/10.1214/aos/1013699998)). The package implements the rule and relies on these sources for the guarantee, which no test here checks.
+and rejects the hypotheses with the $k$ smallest $p$-values, or none if no index satisfies the inequality. A $p$-value may thus exceed its own bound and still be rejected because a larger one meets its bound, and the procedure is a step-up rule in this sense.
 
-`benjamini_hochberg` takes the $p$-values as `probabilities` and $q$ as `level`, and it returns a decision for each test in the original order. It sorts the values, compares each with its bound using the non-strict inequality above multiplied through by $m$, that is $m\, p_{(i)} \leq i\, q$, so that a $p$-value equal to its bound is not lost to the rounding of $q/m$, takes the largest sorted value that meets its bound as a cutoff, and rejects every test whose $p$-value is at most that cutoff. Tied $p$-values thus receive the same decision. The function expects at least one $p$-value, with all of them between zero and one, and it checks neither condition.
+If the tests are independent, the false discovery rate is at most $q$. The bound also holds under some forms of positive dependence ([Benjamini & Yekutieli, 2001](https://doi.org/10.1214/aos/1013699998)). The package implements the rule and relies on these sources for the guarantee, which no test here checks.
+
+`benjamini_hochberg` takes the $p$-values as `probabilities` and $q$ as `level`, and it returns a decision for each test in the original order. It sorts the values, takes the largest sorted value that meets its bound as a cutoff, and rejects every test whose $p$-value is at most that cutoff. Tied $p$-values thus receive the same decision. The function expects at least one $p$-value, with all of them between zero and one, and it checks neither condition.
+
+The function compares each sorted value with its bound through the non-strict inequality above multiplied through by $m$, that is $m\, p_{(i)} \leq i\, q$. In this form a largest $p$-value that equals $q$ meets its bound, since the two sides are then the same product, where $(q/m)\,m$ may round below $q$. The comparison is still made in floating point, and each of its two products is rounded. It can thus accept a $p$-value that lies one unit in the last place above its exact bound: with $m = 4$, $i = 3$ and $q = 0.05$, the product $4 \times 0.037500000000000006$ rounds to $0.15000000000000002$, which is also the rounded value of $3 \times 0.05$. No test on this page includes such a value.
 
 ```qvr
 export define benjamini_hochberg[Tests : Nat](
@@ -25,7 +29,11 @@ export define benjamini_hochberg[Tests : Nat](
 
 ## Example
 
-At $q = 0.05$, the $p$-values $0.01, 0.02, 0.03, 0.5$ have bounds $0.0125, 0.025, 0.0375, 0.05$. The largest index that meets its bound is 3, so all but the last are rejected. The test passes the values in a different order and checks that each decision returns at the position of its $p$-value. In this input every rejected value also meets its own bound, and so a second test takes inputs on which a step-up rule and a step-down rule differ. For $0.04, 0.03$ both values are rejected, though $0.03$ exceeds its own bound of $0.025$, because $0.04$ meets the bound of $0.05$. For $0.02, 0.9, 0.02$ the two tied values are rejected and $0.9$ is not, and for $0.9, 0.8$ nothing is rejected. A third test puts every $p$-value on its bound: $0.025, 0.05$ at $q = 0.05$ and $0.07, 0.14, 0.21$ at $q = 0.21$ are all rejected, though $(q/m)\,i$ rounds below $0.07$, $0.14$ and $0.21$ in binary arithmetic for the second input. Raising the largest value of the second input by one unit in the last place leaves nothing rejected.
+At $q = 0.05$, the $p$-values $0.01, 0.02, 0.03, 0.5$ have bounds $0.0125, 0.025, 0.0375, 0.05$. The largest index that meets its bound is 3, so all but the last are rejected. The first test passes the values in a different order and checks that each decision returns at the position of its $p$-value.
+
+In this input every rejected value also meets its own bound, and so the second test takes inputs on which a step-up rule and a step-down rule differ. For $0.04, 0.03$ both values are rejected, though $0.03$ exceeds its own bound of $0.025$, because $0.04$ meets the bound of $0.05$. For $0.02, 0.9, 0.02$ the two tied values are rejected and $0.9$ is not, for $0.9, 0.8$ nothing is rejected, and for $0.025, 0.9$ the first value, which lies on its bound, is rejected and the second is not.
+
+The third test puts every $p$-value on its bound: $0.025, 0.05$ at $q = 0.05$ and $0.07, 0.14, 0.21$ at $q = 0.21$ are all rejected, though $(q/m)\,i$ rounds below $0.07$, $0.14$ and $0.21$ in binary arithmetic for the second input. Raising the largest value of the second input to $0.2100000000000001$, which is four units in the last place above $0.21$, leaves nothing rejected.
 
 ```qvr
 define step_up_example() : Bool !{} =
@@ -55,14 +63,9 @@ test "p-values that lie exactly on their bounds are rejected" [numbers=float64] 
     expect step_up_on_bounds()
 ```
 
-## References
-
-- Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. *Journal of the Royal Statistical Society Series B: Statistical Methodology*, 57(1), 289–300. [doi:10.1111/j.2517-6161.1995.tb02031.x](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)
-- Benjamini, Y., & Yekutieli, D. (2001). The control of the false discovery rate in multiple testing under dependency. *The Annals of Statistics*, 29(4), 1165–1188. [doi:10.1214/aos/1013699998](https://doi.org/10.1214/aos/1013699998)
-
 ## Laws of the step-up rule
 
-The two properties below check the procedure as a family of decisions indexed by the level and by the order of the tests. Raising the level never withdraws a rejection, and permuting the tests permutes the decisions with them.
+The two properties below check how the decisions change with the level and with the order of the tests. The first checks, at four vectors of $p$-values, three levels and three increments (36 assignments), that raising the level withdraws no rejection. The second checks, at three vectors and three levels (9 assignments), that reversing the order of the tests reverses the decisions. A reversal is the only reordering that the property tries.
 
 ```qvr
 define monotone_in_level(probabilities : Real[Fin 4], low : Real, raise : Real) : Bool !{} =
@@ -83,3 +86,8 @@ define reversed_order(probabilities : Real[Fin 4], level : Real) : Bool !{} =
 property "reordering the tests reorders the decisions" [numbers=float64] forall (probabilities : Real[Fin 4] in [[0.5, 0.03, 0.01, 0.02], [0.04, 0.03, 0.2, 0.011], [0.9, 0.8, 0.7, 0.001]], level : Real in [1/20, 1/10, 1/4]) =
     expect reversed_order(probabilities, level)
 ```
+
+## References
+
+- Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. *Journal of the Royal Statistical Society Series B: Statistical Methodology*, 57(1), 289–300. [doi:10.1111/j.2517-6161.1995.tb02031.x](https://doi.org/10.1111/j.2517-6161.1995.tb02031.x)
+- Benjamini, Y., & Yekutieli, D. (2001). The control of the false discovery rate in multiple testing under dependency. *The Annals of Statistics*, 29(4), 1165–1188. [doi:10.1214/aos/1013699998](https://doi.org/10.1214/aos/1013699998)
