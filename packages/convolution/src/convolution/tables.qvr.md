@@ -113,7 +113,7 @@ export define encode_table[C0 : Type, e : Nat, n : Nat, K : Nat](basis : Cv.Basi
 
 ## Tests
 
-The first test places four events at time zero with amplitudes $10^{16}$, $1$, $-10^{16}$ and $2$. In double precision the sum taken in this order is 2, since $10^{16} + 1$ rounds to $10^{16}$, whereas the exact sum is 3 and an order that cancels the two large amplitudes first gives 3. The test thus fails if the reduction reorders the events. With a kernel equal to one on $[0, 1]$, it requires the point encoding to be exactly 2 at the prediction times 0, 0.5 and 1 and zero at $-2$ and 2.5, and the encoding of the same amplitudes held over $[0, 1)$ to be 1 at 0.5, 2 at 1 and zero at the other three times. It also requires the reasons `WrongRun` for prediction times on another run and `InvalidInterval` for held rows whose stops equal their starts.
+The first test places four events at time zero with amplitudes $10^{16}$, $1$, $-10^{16}$ and $2$. In double precision the sum taken in this order is 2, since $10^{16} + 1$ rounds to $10^{16}$, whereas the exact sum is 3 and an order that cancels the two large amplitudes first gives 3. The test thus fails if the reduction reorders the events. With a kernel equal to one on $[0, 1]$, it requires the point encoding to be exactly 2 at the prediction times 0, 0.5 and 1 and zero at $-2$ and 2.5, and the encoding of the same amplitudes held over $[0, 1)$ to be 1 at 0.5, 2 at 1 and zero at the other three times. It also requires the reasons `WrongRun` for prediction times on another run and `InvalidInterval` for held rows whose stops equal their starts. A further test places rows at the edges of the extent $[0, 1)$: an event at $1$ and a value held to $1.5$ are `OutsideExtent`, while an event at $0$ and a value held over $[0, 1)$ are accepted.
 
 The second test gives the same two held rows to `encode_table` and to `encode_stream` through `Intervals` in six cases, each with more than one invalid input, and requires both to refuse for the same expected reason. The expected reasons are, in turn, a row outside the extent, an invalid row, a clock mismatch, a prediction time that is not finite, an amplitude that is not finite and an invalid clock. An invalid declared extent appears only as a competing defect in the last case, so the second reason above is never the expected one. The third test checks the column predicate directly: it accepts an empty column and one with entries of magnitude $10^{308}$, and rejects columns that contain $+\infty$, $-\infty$ or an undefined value.
 
@@ -156,6 +156,32 @@ where
 
 test "an event table applies bounded responses in event order and checks provenance" [numbers=float64] =
     expect ordered_event_table()
+
+define extent_edges() : Bool !{} =
+    let base <- clock("first", 1.0)
+    let schedule : G.Times[Acquisition, 1] = G.Times(base, [0.5])
+    let basis : Cv.Basis[1] = {values = flat, integrals = ramp, low = 0.0, high = 1.0}
+    let at_end : EventTable[Acquisition, 1] = PointRows(base, T.Declared(0.0, 1.0), [1.0], [1.0])
+    let at_start : EventTable[Acquisition, 1] = PointRows(base, T.Declared(0.0, 1.0), [0.0], [1.0])
+    let held_to_end : EventTable[Acquisition, 1] = HeldRows(base, T.Declared(0.0, 1.0), [0.0], [1.0], [1.0])
+    let held_past_end : EventTable[Acquisition, 1] = HeldRows(base, T.Declared(0.0, 1.0), [0.0], [1.5], [1.0])
+    let a <- encode_table[Acquisition, 1, 1, 1](basis, at_end, schedule)
+    let b <- encode_table[Acquisition, 1, 1, 1](basis, at_start, schedule)
+    let c <- encode_table[Acquisition, 1, 1, 1](basis, held_to_end, schedule)
+    let d <- encode_table[Acquisition, 1, 1, 1](basis, held_past_end, schedule)
+    case (a, b, c, d)
+        (D.Err(Cv.TimeProblem(T.OutsideExtent)), D.Ok(_), D.Ok(_), D.Err(Cv.TimeProblem(T.OutsideExtent))) =>
+            return true
+        _ =>
+            return false
+where
+    define flat(lag : Real) : Real[Fin 1] !{} =
+        return [1.0]
+    define ramp(lag : Real) : Real[Fin 1] !{} =
+        return [max(0.0, min(lag, 1.0))]
+
+test "a point row at the upper bound of its extent and a held row past it are outside" [numbers=float64] =
+    expect extent_edges()
 
 define table_problem(result : D.Result[Cv.Problem, Real[Fin 1, Fin 1]]) : Int !{} =
     case result
