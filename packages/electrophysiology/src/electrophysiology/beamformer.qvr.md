@@ -13,13 +13,17 @@ $$w = \operatorname*{arg\,min}_{w^{\mathsf T} l = 1} w^{\mathsf T} C w = \frac{C
 
 The constraint gives activity at the location unit gain, so any reduction in the variance of the output comes from other sources and noise. The variance that remains, $w^{\mathsf T} C w = 1/(l^{\mathsf T} C^{-1} l)$, is the estimate of power at the location. This estimate is unreliable when sources at two locations are strongly correlated, since the weights can then use one to cancel the other.
 
-Van Veen et al. state the filter for a lead field with a column for each of three orientations. `lcmv` computes the case of a single column, so a caller with a free orientation chooses the orientation before calling it.
+Van Veen et al. state the filter for a lead field with a column for each of three orientations. `lcmv` computes the case of a single column, and so a caller with a free orientation chooses the orientation before calling it.
 
-`dics` applies the same construction in the frequency domain, as in the dynamic imaging of coherent sources (DICS) of [Gross et al. (2001)](https://doi.org/10.1073/pnas.98.2.694). There $C$ is the Hermitian cross-spectral matrix of the channels at a frequency, and conjugate transposes replace the transposes, so the weights are $C^{-1} l / (l^{\mathsf H} C^{-1} l)$ and satisfy $w^{\mathsf H} l = 1$.
+`dics` applies the same construction in the frequency domain, as in the dynamic imaging of coherent sources (DICS) of [Gross et al. (2001)](https://doi.org/10.1073/pnas.98.2.694). There $C$ is the Hermitian cross-spectral matrix of the channels at a frequency, and conjugate transposes replace the transposes, so that the weights are $C^{-1} l / (l^{\mathsf H} C^{-1} l)$ and satisfy $w^{\mathsf H} l = 1$.
 
-Both functions take the lead field and the matrix $C$ and return the weights, with one entry for each channel. The type checker establishes the shapes and nothing else. Neither function checks that $C$ is symmetric or Hermitian and positive definite, that it is invertible, or that $l$ is nonzero. A covariance estimated from fewer samples than channels, or from referenced or projected data, is singular, and the linear solve then fails. Neither function adds a regularization term, so add one to $C$ before the call if it is wanted.
+Both functions take the lead field and the matrix $C$ and return the weights, with one entry for each channel. The type checker establishes the shapes and nothing else. Neither function checks that $C$ is symmetric or Hermitian and positive definite, that it is invertible, or that $l$ is nonzero.
 
-The two filters are one construction over two fields of scalars: they differ only in whether the gain $l^{*}w$ conjugates the lead field. `Scalars` is the signature of a field with that construction, `unit_gain`, and `RealScalars` and `ComplexScalars` are its instances. `beam` takes the field as a module argument, and `lcmv` and `dics` are `beam` over the two instances.
+A covariance estimated from fewer samples than channels, or from referenced or projected data, is singular, and the linear solve then fails. Neither function adds a regularization term, so add one to $C$ before the call if it is wanted.
+
+The two filters are one construction over two fields of scalars, and they differ in whether the gain $l^{*}w$ conjugates the lead field. `Scalars` is the signature of a field of scalars with the three operations that the construction uses. `linear_solve` solves a system against the matrix $C$, `gain` gives $l^{*}v$ for a vector $v$, and `scale` divides a vector by a scalar. `RealScalars` and `ComplexScalars` are its instances, and the gain of `ComplexScalars` conjugates the lead field.
+
+`beam` takes the field of scalars as a module argument. It solves once for $C^{-1} l$, computes the gain of that vector, and divides the vector by the gain. `lcmv` and `dics` are `beam` over the two instances.
 
 ```qvr
 export signature Scalars
@@ -66,9 +70,9 @@ export define dics[Channel : Nat](
 
 ## Example
 
-For $l = (1, 1)$ and $C = \operatorname{diag}(1, 3)$, the weights are $(3/4, 1/4)$, in inverse proportion to the variances of the channels. The variance of the output is $9/16 + 3/16 = 3/4$, less than that of either channel. The test compares the weights, their sum (the gain $w^{\mathsf T} l$), and the output variance with these values to within $10^{-12}$.
+For $l = (1, 1)$ and $C = \operatorname{diag}(1, 3)$, the weights are $(3/4, 1/4)$, in inverse proportion to the variances of the channels. The variance of the output is $9/16 + 3/16 = 3/4$, less than that of either channel. The first test compares the weights that `lcmv` returns, their sum (the gain $w^{\mathsf T} l$), and the output variance with these values to within $10^{-12}$.
 
-The first test covers `lcmv` with a diagonal covariance. The second takes the lead field $(1, 0)$ and the covariance $\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$, for which the weights are $(1, -1/2)$ and the output variance is $3/2$. The third covers `dics` with the lead field $(1, 2i)$ and the covariance $\begin{pmatrix} 2 & i \\ -i & 2 \end{pmatrix}$. The weights are $(2/7, 5i/14)$ and satisfy $w^{\mathsf H} l = 1$, where a filter that omitted the conjugate would give $(-2/3, -5i/6)$. All comparisons are to within $10^{-12}$.
+The second test takes the lead field $(1, 0)$ and the covariance $\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$, for which the weights are $(1, -1/2)$ and the output variance is $3/2$. The third test calls `dics` with the lead field $(1, 2i)$ and the covariance $\begin{pmatrix} 2 & i \\ -i & 2 \end{pmatrix}$. The weights are $(2/7, 5i/14)$ and satisfy $w^{\mathsf H} l = 1$, where a filter that omitted the conjugate would give $(-2/3, -5i/6)$. All comparisons are to within $10^{-12}$.
 
 ```qvr
 define beam_fixture() : Bool !{} =
@@ -103,7 +107,9 @@ test "the frequency-domain filter conjugates the lead field" [numbers=float64] =
 
 ## Laws
 
-The filter has unit gain, $l^{\mathsf T}w = 1$, and among the filters with unit gain it has the least output variance, $w^{\mathsf T}Cw = 1/(l^{\mathsf T}C^{-1}l)$. The property below checks both for drawn covariances $C = AA^{\mathsf T} + I$ and lead fields of three channels whose first entry is at least one, so that no lead field is zero, with the variance bound computed from an explicit inverse. It also checks that a filter moved off $w$ along a direction that keeps the gain, $w + \delta(v - (l^{\mathsf T}v)\,w)$, has an output variance at least as large.
+The filter has unit gain, $l^{\mathsf T}w = 1$, and among the filters with unit gain it has the least output variance, $w^{\mathsf T}Cw = 1/(l^{\mathsf T}C^{-1}l)$. The first property below checks both on 40 drawn cases, for covariances $C = AA^{\mathsf T} + I$ and lead fields of three channels whose first entry is at least one, so that no lead field is zero. It computes the variance bound from an explicit inverse. It also checks that a filter moved off $w$ along a direction that keeps the gain, $w + \delta(v - (l^{\mathsf T}v)\,w)$ with $\delta = 0.1$, has an output variance at least as large.
+
+The second property checks the same three statements for `beam` over `ComplexScalars` on 30 drawn cases. The covariance is the Hermitian matrix $AA^{\mathsf H} + I$ for a drawn complex $A$, the lead field is complex with a first entry whose real part is at least one, and conjugate transposes replace the transposes in the gain, the variance, and the direction of the move. Both properties allow a difference of $10^{-10}$ in the gain and of $10^{-10}$ relative to the bound in the variances.
 
 ```qvr
 define least_variance(lead : Real[Fin 3], a : Real[Fin 3, Fin 3], v : Real[Fin 3]) : Bool !{} =
