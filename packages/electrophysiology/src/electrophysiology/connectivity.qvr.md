@@ -33,7 +33,7 @@ With the weights, an epoch whose phase difference is near zero, and whose sign i
 
 Each function returns `InvalidParameters`, the error of [`electrophysiology.preprocess`](preprocess.qvr.md), where its measure is undefined. `ppc` requires at least two epochs, since it divides by $n(n-1)$. `wpli` requires $\sum_j |y_j|$ to be positive, which fails when every $y_j$ is zero and when there are no epochs. The other two require at least one epoch.
 
-The four measures are instances of one family. `PairMeasure` is its signature: a measure takes one real value per epoch, a phase difference or an imaginary part, and returns one number or `InvalidParameters`. `PhaseLocking`, `PairwiseConsistency`, `LagIndex` and `WeightedLagIndex` are its instances, and `plv`, `ppc`, `pli` and `wpli` call them.
+The four measures are instances of one signature, `PairMeasure`. Its one operation, `measure`, takes one real value per epoch, which is a phase difference or an imaginary part, and returns one number or `InvalidParameters`. `PhaseLocking`, `PairwiseConsistency`, `LagIndex` and `WeightedLagIndex` are its instances, and `plv`, `ppc`, `pli` and `wpli` call them.
 
 ```qvr
 import std.data as D
@@ -95,9 +95,11 @@ export define wpli[Epoch : Nat](imaginary : Real[Fin Epoch]) : D.Result[P.Proble
 
 ## Example
 
-The phase differences $0$ and $\pi/2$ have PLV $\sqrt{2}/2$ and PPC $0$, since the two vectors are orthogonal. Imaginary parts $(1, -1, 2)$ have PLI $1/3$ and wPLI $2/4$. The test compares the first three values to within $10^{-12}$ and the wPLI exactly.
+The phase differences $0$ and $\pi/2$ have PLV $\sqrt{2}/2$ and PPC $0$, since the two vectors are orthogonal. Imaginary parts $(1, -1, 2)$ have PLI $1/3$ and wPLI $2/4$. The first test compares the first three values to within $10^{-12}$ and the wPLI exactly.
 
-These fixtures would detect a missing normalizer or a missing absolute value in each measure. With two epochs, though, the PPC is the cosine of the single difference. The second test thus takes three epochs at the phases $0$, $\pi/2$ and $\pi$, for which the PLV is $1/3$ and the PPC is $-1/3$, a negative value that the PLV cannot take. The third test checks the six refusals above, and that a single epoch gives a PLV of 1.
+These fixtures would detect a missing normalizer in each measure and a missing absolute value in the denominator of the wPLI. They would not detect a missing outer absolute value in the PLI or in the numerator of the wPLI, since the signs and the imaginary parts of this input both have positive sums. The exchange law of the next section would detect either.
+
+With two epochs, the PPC is the cosine of the single difference. The second test thus takes three epochs at the phases $0$, $\pi/2$ and $\pi$, for which the PLV is $1/3$ and the PPC is $-1/3$, a negative value that the PLV cannot take. The third test checks six refusals, which are `ppc` with one epoch and with none, each of `plv`, `pli` and `wpli` with none, and `wpli` with two imaginary parts of zero. It also checks that a single epoch gives a PLV of 1.
 
 ```qvr
 define measured(result : D.Result[P.Problem, Real]) : Real !{} =
@@ -163,7 +165,9 @@ test "measures without enough epochs or lagged phase are refused" [numbers=float
 
 ## Laws of a pair measure
 
-A measure of the coupling between two signals should not depend on the order in which the epochs were recorded, nor on which signal of the pair is taken first. Exchanging the two signals negates every phase difference and every imaginary part. The property below states both laws once against `PairMeasure` and checks them for the four instances on drawn values from four epochs, with the epochs reversed and the values negated, to within $10^{-12}$. It also checks that each value is at most one, and that a measure refuses the reversed and the exchanged values whenever it refuses the original ones.
+A measure of the coupling between two signals should not depend on the order in which the epochs were recorded, nor on which signal of the pair is taken first. Exchanging the two signals negates every phase difference and every imaginary part. The property below states both laws once against `PairMeasure`, in `symmetric`, and checks them for the four instances on 40 drawn vectors of four per-epoch values, with the epochs reversed and the values negated, to within $10^{-12}$. It also checks that each value is at most one, and that a measure refuses the reversed and the exchanged values whenever it refuses the original ones.
+
+These two laws hold of any multiple of a measure, and so the property also fixes the scale of each instance through `unit_measure`, which requires a value within $10^{-12}$ of one. Four identical phase differences should give a PLV and a PPC of one. Imaginary parts of one sign should give a PLI and a wPLI of one whatever their sizes, which the property checks with positive parts for the PLI and negative parts for the wPLI.
 
 ```qvr
 define symmetric[Epoch : Nat](module M : PairMeasure, values : Real[Fin Epoch], reversed : Real[Fin Epoch]) : Bool !{} =
