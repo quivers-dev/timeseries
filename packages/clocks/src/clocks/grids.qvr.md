@@ -41,8 +41,9 @@ export define count[n : Nat]() : Int !{} =
 `grid` returns a grid when the origin is finite, the unit of the clock is finite and positive, and both terms of the rate are positive, and it returns `OffGrid` otherwise. It accepts a grid of length zero. `times` returns the $n$ sample times of the display above, computing the period $q/p$ once in floating point and multiplying it by each index. `channel_times` adds a per-channel offset to every sample time, giving an $n$ by $k$ array, as when a multiplexer samples $k$ channels one after another.
 
 ```qvr
-# Euclid's algorithm. The number of steps depends on the integers and has no bound
-# under exact arithmetic, so it stays a recursion on the decreasing second argument.
+# Euclid's algorithm, a recursion on the decreasing second argument. By Lame's
+# theorem it takes at most five times as many steps as the smaller argument has
+# decimal digits.
 define gcd(a : Int, b : Int) : Int !{} =
     if b == 0 then
         return a
@@ -228,6 +229,8 @@ export define cumulative[V : Type, C0 : Type, n : Nat](ticks : C.Clock[V](C.Ordi
 
 The first test finds a 20 Hz grid of ten samples inside a 500 Hz grid of 500 samples, with a stride of 25 and a first index of zero. It refuses to find a 300 Hz grid inside a 1000 Hz grid with `NotSubclock`, since the ratio $10/3$ is not an integer. The same test checks that the time $0.26$ is nearest to sample 5 of the 20 Hz grid with a residual of $0.01$, and that sample 3 of a 20 Hz grid with origin $20$ falls at $20.15$, both to within $10^{-12}$.
 
+A further test checks the end of the grid: on the 20 Hz grid of ten samples from $0$, the time $0.47$ is nearest to sample 9 with a residual of $0.02$, while $0.48$ and $0.5$, which round to index 10, and $-0.03$, which rounds to $-1$, are `OffGrid`.
+
 The second test places three words by their durations $0.3$, $0.2$, and $0.4$ from a start of $1$, checks their times $1.0$, $1.3$, and $1.5$ to within $10^{-12}$, and checks that a fourth tick gives `UnknownTick`.
 
 The third test moves the origin of the 20 Hz grid to $0.0005$. The grid is refused as a subgrid at a tolerance of $10^{-12}$ and at a tolerance of $-1$, and it is accepted at $0.001$ with a stride of 25 and a first index of zero. Twenty coarse samples fit inside the fine grid and twenty-one run past its end. The same test checks that `channel_times` with channel offsets of $0$ and $0.001$ gives $0.101$ at row 2 of channel 1. The fourth test requires a placement table whose ticks or times are out of order to be refused with `InvalidTime`. With the ticks $0, 2, 5$, it places tick 5 at $3.0$ and refuses tick 1 with `UnknownTick`.
@@ -282,6 +285,24 @@ define placement_tests() : Bool !{} =
                     return false
         _ =>
             return false
+
+define end_of_grid() : Bool !{} =
+    let run : C.Run = {session = "s", run = "1"}
+    let clock = C.MetricClock(Recording, run, "recording", 1.0)
+    let rate20 : Rate = {numerator = 20, denominator = 1}
+    let g : Grid[Recording, 10] = Grid[Recording, 10](clock, 0.0, rate20)
+    let last <- nearest[Recording, 10](g, 0.47)
+    let past <- nearest[Recording, 10](g, 0.48)
+    let beyond <- nearest[Recording, 10](g, 0.5)
+    let before <- nearest[Recording, 10](g, -0.03)
+    case (last, past, beyond, before)
+        (D.Ok((9, residual)), D.Err(C.OffGrid), D.Err(C.OffGrid), D.Err(C.OffGrid)) =>
+            return abs(residual - 0.02) < 1.0e-12
+        _ =>
+            return false
+
+test "a time that rounds to the index one past the last sample is off the grid" [numbers=float64] =
+    expect end_of_grid()
 
 test "grid positions, rate quotients, and subgrid offsets" [numbers=float64] =
     expect grid_tests()
