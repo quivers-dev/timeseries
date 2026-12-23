@@ -17,7 +17,7 @@ The table gives the parameters of each exported law, the distribution that they 
 
 The parameter records use the field names `mu`, `sigma` and `tau`; `drift` for $v$ and `threshold` for $a$; `shape` and `rate` for the gamma law; and `shape` and `scale` for the Weibull law. Each `valid` requires every scale, rate, shape, drift and threshold to be positive and finite and every location to be finite.
 
-The Wald law describes a process that accumulates evidence at rate $v$, with unit diffusion, until it reaches a threshold $a$. It is inverse Gaussian with mean $a/v$ and shape $a^2$. [`accumulators`](https://github.com/aaronstevenwhite/process-models/blob/main/packages/accumulators/src/accumulators.qvr.md) treats processes with more than one possible response.
+The Wald law describes a process that accumulates evidence at rate $v$, with unit diffusion, until it reaches a threshold $a$. It is inverse Gaussian with mean $a/v$ and shape $a^2$. [`accumulators`](https://github.com/aaronstevenwhite/process-models/blob/v0.1.0/packages/accumulators/src/accumulators.qvr.md) treats processes with more than one possible response.
 
 The ex-Gaussian gives some probability to negative times. When that probability is not negligible, a model of positive latencies should condition on $T > 0$, which [`Selected`](composition.qvr.md) does.
 
