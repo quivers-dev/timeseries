@@ -152,9 +152,13 @@ export define interpolate[C0 : Type, n : Nat](source : T.Stream[Real, C0, T.Samp
 
 ## Examples
 
-The test below holds the samples $(0.25, 2)$ and $(0.5, 4)$ until 1.0, which gives the value 2 on $[0.25, 0.5)$ and the value 4 on $[0.5, 1.0)$. It checks that an end of 0.5, which equals the last sample time, is refused with `InvalidInterval`. It then interpolates the line through $(0, 0)$ and $(1, 2)$ at 0.25 and compares the result with 0.5 to within $10^{-12}$, a tolerance small enough that only rounding error could pass. On the samples $(0, 0)$, $(1, 1)$ and $(2, 0)$, which are not collinear, it requires $1/2$ at both 0.5 and 1.5, so that each time takes its value from the segment that contains it and a later segment does not overwrite it.
+The first test below holds the samples $(0.25, 2)$ and $(0.5, 4)$ until 1.0, which gives the value 2 on $[0.25, 0.5)$ and the value 4 on $[0.5, 1.0)$. It checks that an end of 0.5, which equals the last sample time, is refused with `InvalidInterval`.
 
-A second test covers `held` and the refusals. `held` closes the last interval at the bound of a declared extent and refuses an undeclared one with `UndeclaredExtent`. Samples at 0.5 and then 0.25 are refused with `NonIncreasingSamples` by both `hold` and `interpolate`, and a time of 1.5 on samples at 0 and 1 is refused with `OutsideSeries`. The interpolant takes the sample values exactly at the knots, and a single sample has its value at its own time and no value elsewhere.
+The same test interpolates the line through $(0, 0)$ and $(1, 2)$ at 0.25 and compares the result with 0.5 to within $10^{-12}$, a tolerance small enough that only rounding error could pass. On the samples $(0, 0)$, $(1, 1)$ and $(2, 0)$, which are not collinear, it requires $1/2$ at both 0.5 and 1.5, so that each time takes its value from the segment that contains it and a later segment does not overwrite it.
+
+The second test covers `held` and the refusals. On the samples of the first test with the declared extent $[0, 1)$, `held` closes the last interval at 1 and keeps the extent, and it refuses a stream with an undeclared extent with `UndeclaredExtent`. Samples at 0.5 and then 0.25 are refused with `NonIncreasingSamples` by both `hold` and `interpolate`, and a time of 1.5 on samples at 0 and 1 is refused with `OutsideSeries`. The interpolant takes the sample values 0 and 2 exactly at the knots, and a single sample of 3 at 0.5 has that value at 0.5 and is refused with `OutsideSeries` at 0.75.
+
+The third test holds streams without samples. For an empty stream with the extent $[0, 1)$, `held` returns an empty interval stream with that extent, and `hold` with an end of 2 returns one with the extent $[0, 2)$. An empty stream with an undeclared extent gives an empty interval stream with an undeclared extent, and an infinite end is refused with `InvalidTime`.
 
 ```qvr
 family Recording : Type
