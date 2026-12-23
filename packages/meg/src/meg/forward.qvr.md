@@ -9,9 +9,9 @@ The forward model for MEG gives what each magnetic sensor records when a current
 
 Let $F$ give the response of each raw sensor to a unit current at each source, including the orientation and sensitivity of the sensor, and let $P$ map raw sensors to channels, as when a system subtracts the signal of reference sensors. For source amplitudes $J$, with a row for each time, the predicted recording is $JFP$.
 
-The `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md) pairs $F$ and $P$, and its `project` computes that product. Its `raw_project` computes $JF$ alone, for systems whose channels are the raw sensors. The types ensure that the dimensions of the matrices agree, and the order of the sensors in the columns of $F$ and the rows of $P$ is a precondition on the caller.
+The `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md) pairs $F$ and $P$, and the `project` of that module computes the product. Its `raw_project` computes $JF$ alone, for systems whose channels are the raw sensors. The types ensure that the dimensions of the matrices agree, and the order of the sensors in the columns of $F$ and the rows of $P$ is a precondition on the caller.
 
-In the test below, the lead field is the identity, so the raw sensors record the currents $(3, 5)$, and a channel that subtracts the second sensor from the first records $-2$.
+In the test below, the lead field is the identity, so that the raw sensors record the currents $(3, 5)$, and a channel that subtracts the second sensor from the first records $-2$.
 
 ```qvr
 import electrophysiology.forward as F
@@ -47,9 +47,9 @@ $$B(r) = \frac{\mu_0}{4\pi F^2} \Big[ F\, (q \times r_0) - \big((q \times r_0) \
 
 Here $F$ is a scalar function of $r$, unrelated to the lead field above, and $\nabla F$ is its gradient with respect to $r$, which the implementation expands by the product rule.
 
-Two consequences of this formula bear on the interpretation of recordings. First, the radial component $B(r) \cdot r/\lVert r \rVert$ is the same as in an unbounded medium, so the return currents do not affect a sensor whose normal points at the center. Second, the field is zero when $q$ is parallel to $r_0$, so that MEG does not detect a radial source in a sphere, though EEG does.
+Two consequences of this formula bear on the interpretation of recordings. First, the radial component $B(r) \cdot r/\lVert r \rVert$ is the same as in an unbounded medium, and so the return currents do not affect a sensor whose normal points at the center. Second, the field is zero when $q$ is parallel to $r_0$, so that MEG does not detect a radial source in a sphere, though EEG does.
 
-`infinite_dipole` and `sphere_dipole` return the field vector at one point. `sphere_dipole` takes positions relative to the center of the sphere, and its result is the field only for a point outside the conductor. Neither function checks its arguments: the point must differ from the position of the dipole, and for the sphere it must also differ from the center.
+`infinite_dipole` and `sphere_dipole` return the field vector at one point. `sphere_dipole` takes positions relative to the center of the sphere, and its result is the field only for a point outside the conductor. Neither function checks its arguments. The point must differ from the position of the dipole, and for the sphere it must also differ from the center.
 
 ```qvr
 define cross3(left : Real[Fin 3], right : Real[Fin 3]) : Real[Fin 3] !{} =
@@ -83,7 +83,11 @@ export define sphere_dipole(
     return (cross * denominator - sum(cross * pickup) * gradient) * (scale / (denominator * denominator))
 ```
 
-For a source at $r_0 = (1, 0, 0)$ and a sensor at $r = (0, 0, 2)$, the tangential moment $(0, 1, 0)$ gives a radial component of $1/(5\sqrt{5})$ in both conductors, with the constant set to one. The radial moment $(1, 0, 0)$ gives no field. The test checks the radial component in each conductor to within $10^{-12}$ and requires the field of the radial source to be exactly zero. It also checks that a unit moment along $x$ at the origin gives exactly $(0, -1, 0)$ at $(0, 0, 1)$ in the unbounded conductor. A second test examines the tangential components of the field in the sphere, which are where the two conductors differ. At the same pickup the $x$ component is $-1/(10\sqrt{5})$, by Equation 25 of [Sarvas (1987)](https://doi.org/10.1088/0031-9155/32/1/004), and the $y$ component is zero. At the oblique pickup $(1, 1, 2)$ the radial component again equals that of the unbounded conductor, and the field vector matches reference values to within $10^{-10}$. The host check `checks/test_meg_reference_values.py` obtains those values by integrating the unbounded radial field along the ray and differentiating the resulting potential.
+For a source at $r_0 = (1, 0, 0)$ and a sensor at $r = (0, 0, 2)$, the tangential moment $(0, 1, 0)$ gives a radial component of $1/(5\sqrt{5})$ in both conductors, with the constant set to one. The radial moment $(1, 0, 0)$ gives no field. The first test checks the radial component in each conductor to within $10^{-12}$ and requires the field of the radial source to be exactly zero. It also checks that a unit moment along $x$ at the origin gives exactly $(0, -1, 0)$ at $(0, 0, 1)$ in the unbounded conductor.
+
+The second test examines the tangential components of the field in the sphere, in which the two conductors differ. At the same pickup the $x$ component is $-1/(10\sqrt{5})$, by Equation 25 of [Sarvas (1987)](https://doi.org/10.1088/0031-9155/32/1/004), and the $y$ component is zero. The test checks both to within $10^{-12}$.
+
+At the oblique pickup $(1, 1, 2)$ the radial component again equals that of the unbounded conductor, and the absolute differences between the field vector and three reference values sum to less than $10^{-10}$. The host check `checks/test_meg_reference_values.py` obtains those values without the closed form, by integrating the unbounded radial field along the ray from the point to infinity and differentiating the resulting potential, and it agrees with them to within $10^{-11}$.
 
 ```qvr
 define sphere_example() : Bool !{} =
@@ -117,15 +121,17 @@ test "the sphere adds return currents to the tangential field" [numbers=float64]
 
 ## Lead fields
 
-A model of the head is a `FieldConductor` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the field at a point for a source. `InfiniteMedium` and `OriginSphere`, a sphere centered at the origin, are its instances here, and `Sphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the sphere's `medium`. `Coils(M)` is the sensor array whose sensors are coils, and `F.ArrayField` of it computes $F$: for source $s$ and a sensor $j$ with points $x_k$, normals $n_k$, and weights $w_k$,
+A model of the head is a `FieldConductor` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the field at a point for a source. This module has two instances, each with the constant `scale` as its one parameter. `InfiniteMedium` reads `infinite_dipole`, and `OriginSphere` reads `sphere_dipole` for a sphere centered at the origin. `Sphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the parameters of the sphere as `medium`.
+
+`Coils(M)` is the sensor array of a conductor `M` whose sensors are coils, given as arrays of points, normals, and weights with one row for each sensor. Its `respond` reads the conductor at the points of each coil and passes the field to `respond` of [`meg.coils`](coils.qvr.md). The `values` of `F.ArrayField(Coils(M))` computes $F$: for source $s$ and a sensor $j$ with points $x_k$, normals $n_k$, and weights $w_k$,
 
 $$F_{sj} = \sum_k w_k\; n_k \cdot B_s(x_k),$$
 
-where $B_s$ is the field of a dipole at the position of source $s$ with its moment. Each source has a fixed moment, so a source with free orientation occupies three rows.
+where $B_s$ is the field of a dipole at the position of source $s$ with its moment. Each source has a fixed moment, and so a source with free orientation occupies three rows. None of these modules checks its parameters or its geometry.
 
 Positions and orientations must be expressed in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames. Every sensor in an array must have the same number of points, though weights of zero can pad the smaller ones. A padding point must still be a valid point for the conductor, since its field is evaluated before it is multiplied by zero.
 
-The test places a tangential and a radial source at one position in a sphere whose center is not the origin. Two sensors at one position with opposite normals have opposite responses to the first source, so a channel that takes their difference records twice the response of either, and neither responds to the second source, whose amplitude of 5 thus leaves the channel unchanged.
+The test places a tangential and a radial source at one position in a sphere whose center is at $(2, 3, 4)$. Two sensors at one position with opposite normals have opposite responses to the first source, and so a channel that takes their difference records twice the response of either, $2/(5\sqrt{5})$, which the test checks to within $10^{-12}$. Neither sensor responds to the second source, whose amplitude of 5 thus leaves the channel unchanged, and the test requires that row of the lead field to be exactly zero.
 
 ```qvr
 export module InfiniteMedium : F.FieldConductor
@@ -188,7 +194,7 @@ test "the same conductor evaluates signed pickups and screens the radial source"
 
 ## Linearity of the lead field
 
-The magnetic field of a current dipole is linear in its moment, and a coil's response is a weighted sum of the field at its points, so the lead field is linear in the moment as well. The property below checks this for both conductors through `linear_in_moment`, written once against `SensorArray`, on generated moments and coefficients, with a gradiometer of two points.
+The magnetic field of a current dipole is linear in its moment, and a coil's response is a weighted sum of the field at its points, so that the lead field is linear in the moment as well. The property below checks this for both conductors through `F.linear_in_moment`, which is written once against `SensorArray`. It runs on 40 drawn pairs of moments and coefficients, for a dipole at $(0.1, 0.2, 0.3)$ and two gradiometers of two points each, within the tolerance of that law.
 
 ```qvr
 module UnboundedCoils = Coils(InfiniteMedium)
