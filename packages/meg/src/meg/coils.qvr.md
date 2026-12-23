@@ -11,7 +11,7 @@ A `Coil` consists of points $x_k$, normals $n_k$, and weights $w_k$. Its respons
 
 $$\sum_k w_k\; n_k \cdot B(x_k).$$
 
-`respond` computes this sum from the values of the field at the coil's points, which the caller supplies in the order of the points. The normals are used as given, so they must be unit vectors for the response to be a component of the field. With weights that sum to one over the area of a coil, the response approximates the mean of the normal component, in the units of the field.
+`respond` computes this sum from the values of the field at the coil's points, which the caller supplies in the order of the points. The normals are used as given, and so they must be unit vectors for the response to be a component of the field. `respond` and `point` check nothing and have no failure case. With weights that sum to one over the area of a coil, the response approximates the mean of the normal component, in the units of the field.
 
 The module constructs two simple integration rules.
 
@@ -53,7 +53,7 @@ For an axial gradiometer, $u$ is the normal $n$, and for a planar gradiometer, $
 
 In the field $B(x, y, z) = (2z, 0, 2x)$, a magnetometer at $x = 0.3$ with normal $z$ records $0.6$. A planar gradiometer along $x$ with a baseline of $0.1$ records the derivative $2$, which the central difference reproduces without truncation error because the field is linear. An axial gradiometer records zero, since $B_z$ does not depend on $z$.
 
-The test checks the first two values to within $10^{-12}$ and requires the axial response to be exactly zero. It also checks that a uniform field gives the planar gradiometer exactly no response, and that a point coil with normal $x$ and gain $0.9$ scales the $x$ component of a field by that gain. A second test checks that `difference` refuses a separation of zero, an infinite one and one that is not a number, and accepts a separation of $-0.1$.
+The first test checks the first two values to within $10^{-12}$ and requires the axial response to be exactly zero. It also checks that a uniform field gives the planar gradiometer exactly no response, and that a point coil with normal $x$ and gain $0.9$ scales the $x$ component of a field by that gain. The second test checks that `difference` refuses a separation of zero, an infinite one and one that is not a number, and that it accepts a separation of $-0.1$.
 
 ```qvr
 define linear_field[Point : Nat](coil : Coil[Point]) : Real !{} =
