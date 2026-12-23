@@ -5,7 +5,9 @@ description: "Precision matrices for intrinsic and proper conditional autoregres
 
 Some Gaussian priors on a map make the value at each location depend directly only on the values at its neighbors. A Gaussian prior on a map $x$ can be specified by its precision matrix $Q$, the inverse of the covariance, and for $i \neq j$ the entry $Q_{ij}$ is zero exactly when $x_i$ and $x_j$ are independent given all the other values ([Rue & Held, 2005](https://doi.org/10.1201/9780203492024)). A prior with this local dependence, which Rue and Held term a Gaussian Markov random field, thus has a precision whose nonzero off-diagonal entries lie on the edges of a graph.
 
-This module constructs three such precisions from the edges of a [support](support.qvr.md): the intrinsic conditional autoregression, the proper conditional autoregression, and a precision that [Lindgren et al. (2011)](https://doi.org/10.1111/j.1467-9868.2011.00777.x) derive from a stochastic partial differential equation. Each is returned as a dense matrix, with the neighbor structure visible only in its pattern of zeros.
+This module constructs three such precisions from the edges of a [support](support.qvr.md): the intrinsic conditional autoregression, the proper conditional autoregression, and a precision that [Lindgren et al. (2011)](https://doi.org/10.1111/j.1467-9868.2011.00777.x) derive from a stochastic partial differential equation. The nonzero off-diagonal entries of the two autoregressive precisions lie on the edges of the support. The third precision is a product of two matrices with that pattern, and so its graph also joins two locations that share a neighbor.
+
+Each precision is returned as a dense matrix, with the neighbor structure visible only in its pattern of zeros.
 
 ## The graph Laplacian
 
@@ -124,7 +126,9 @@ export define spde_precision[n : Nat, m : Nat](
 
 Consider a path of three locations with unit weights, whose degrees are $(1, 2, 1)$. The rows of the intrinsic precision sum to zero, and its entry between the first two locations is $-1$ at $\tau = 1$. With $\tau = 2$, the middle diagonal entry of the proper precision is $\tau D_{11} = 2 \times 2 = 4$, a value that does not depend on $\rho$.
 
-The first test below checks these values by exact equality. It also checks that the Cholesky factor of the proper precision at $\rho = 1/2$ reproduces the matrix to within $10^{-12}$ in summed absolute error, which supports positive definiteness for this one matrix. It then compares every entry of the proper precision at $\tau = 2$ and $\rho = 1/4$ with $\tau(D - \rho A)$, whose off-diagonal entries are $-1/2$; this value of $\rho$ distinguishes $\rho$ from $1 - \rho$. A second helper checks that, when the third location has no edge, `proper_car_precision` returns `InvalidPrecision`.
+The test below has three parts. The first checks these values by exact equality, and it checks that the Cholesky factor of the proper precision at $\rho = 1/2$ reproduces the matrix to within $10^{-12}$ in summed absolute error, which supports positive definiteness for this one matrix. The second checks that, when the third location has no edge, `proper_car_precision` returns `InvalidPrecision`.
+
+The third part compares every entry of the proper precision at $\tau = 2$ and $\rho = 1/4$ with $\tau(D - \rho A)$, whose off-diagonal entries are $-1/2$, by exact equality. At this value of $\rho$ the expected entries differ from those that $1 - \rho$ would give.
 
 ```qvr
 define path_precisions() : Bool !{} =
@@ -195,7 +199,7 @@ The intrinsic prior relies on three facts about the graph Laplacian. First, its 
 
 The properties below check these facts, and the equality of $D - A$ with the incidence form $B^{\mathsf T} \operatorname{diag}(w) B$, in floating point with generated weights made nonnegative by an absolute value. The first two properties use a path of three locations in which the edge between the first two is listed twice. The third draws its four edges among four locations from three fixed lists of first ends and three of second ends. Some of the nine combinations contain a self-loop, and `graph_laplacian` then returns an error, which the property accepts only when a self-loop is present.
 
-Each property runs 60 cases with a tolerance of $10^{-9}$ scaled by the size of the quantities compared, apart from the row sums, which are held to $10^{-9}$ absolutely. The properties thus support the three facts for these graphs and this generator; the general statements follow from the definition of $L$.
+Each property runs 60 cases with a tolerance of $10^{-9}$ scaled by the size of the quantities compared, apart from the row sums, which are held to $10^{-9}$ absolutely. The properties thus support the three facts for these graphs and this generator, and the general statements follow from the definition of $L$.
 
 ```qvr
 define laplacian_of(first : Int[Fin 3], second : Int[Fin 3], weight : Real[Fin 3]) : Real[Fin 3, Fin 3] !{} =
@@ -248,7 +252,13 @@ property "degrees minus adjacency equal the weighted incidence form" [numbers=fl
 
 ## The family of field priors
 
-The three constructions are instances of one family: each takes the edges of a support and its own parameters to a precision on the locations. The signature `FieldPrior` states that family, with parameters indexed by the number of locations, since the masses of the SPDE prior have one entry per location. `field_log_density` is written once against the signature. Each prior also states the projector onto the null space of its precision, which is zero for the proper and SPDE priors and spans the level of each connected part for the intrinsic prior. `field_log_density` runs `field_law`, which scores the field with the density that Rue and Held (2005) give for a Gaussian Markov random field whose precision may be singular: $(2\pi)^{-(n-k)/2} \lvert Q\rvert^{*1/2} \exp(-x^{\mathsf T} Q x / 2)$, where $k$ is the dimension of the null space and $\lvert Q\rvert^*$ is the product of the nonzero eigenvalues of $Q$. For a proper prior this is the Gaussian density with precision $Q$.
+The three constructions are instances of one family: each takes the edges of a support and its own parameters to a precision on the locations. The signature `FieldPrior` states that family, with parameters indexed by the number of locations, since the masses of the SPDE prior have one entry per location. Its instances are `Intrinsic`, `ProperCar` and `Spde`, whose `precision` operations call the three functions above.
+
+Each prior also states, as `levels`, the orthogonal projector onto the null space of its precision. The projector is zero for the proper and SPDE priors. For the intrinsic prior it is `level_projector`, which spans the level of each part of the graph that edges of positive weight connect: its entry for two locations is the reciprocal of the size of their part when they lie in one part, and zero otherwise. `level_projector` returns `Err(InvalidEdge)` for edges that `graph_laplacian` refuses.
+
+The program `field_law` scores a field with the density that [Rue and Held (2005)](https://doi.org/10.1201/9780203492024) give for a Gaussian Markov random field whose precision may be singular: $(2\pi)^{-(n-k)/2} \lvert Q\rvert^{*1/2} \exp(-x^{\mathsf T} Q x / 2)$, where $k$ is the dimension of the null space and $\lvert Q\rvert^*$ is the product of the nonzero eigenvalues of $Q$. It does so by observing the field, with its projection onto the null space removed, under the Gaussian law with precision $Q + 2\pi P$, where $P$ is the projector. For a proper prior this is the Gaussian density with precision $Q$.
+
+`field_log_density` is written once against the signature. It builds the precision and the projector of the given instance, removes the projection from the field, and returns the log weight of `field_law`. It returns the `Problem` of the precision when the precision is refused, and otherwise that of the projector.
 
 ```qvr
 object Map : FinSet 1
@@ -332,7 +342,9 @@ export define field_log_density[Location : Nat, Edge : Nat](module P : FieldPrio
             return D.Err(problem)
 ```
 
-The properties below check the laws that the prose above states for each instance, each against a value derived without the precision's Gaussian density. The intrinsic quadratic form is unchanged by a common shift of a connected field. Under the proper prior, changing one value changes the log density by the change in its normal full conditional. Under the SPDE prior, the components of $(\kappa^2 C + L)x$ are independent normals with variances $C_{ii}/\tau^2$, so the field's log density is theirs plus $\log\lvert\det(\kappa^2 C + L)\rvert$.
+The three properties below check one statement of the sections above for each instance, each against a value derived without the Gaussian density of the precision. Each runs 40 cases with generated fields, with the remaining arguments taken from the listed values, to a tolerance of $10^{-9}$ scaled by the size of the quantities compared.
+
+The first checks that the intrinsic quadratic form on a path of three locations is unchanged by a common shift of the field. The second checks that, under the proper prior on the same path, replacing the middle value changes the log density by the change in the log density of its normal full conditional. The third uses the fact that, under the SPDE prior, the components of $(\kappa^2 C + L)x$ are independent normals with variances $C_{ii}/\tau^2$, so that the field's log density is theirs plus $\log\lvert\det(\kappa^2 C + L)\rvert$, and it checks this equality on two locations with masses 2 and 3.
 
 ```qvr
 define intrinsic_level(field : Real[Fin 3], shift : Real, scale : Real) : Bool !{} =
@@ -392,7 +404,11 @@ property "the SPDE field is a linear image of independent innovations" [numbers=
 
 ## The intrinsic density
 
-The tests below check the intrinsic density against values computed without its precision. On a tree, $x^{\mathsf T} L x$ is the weighted sum of squared differences along the edges, and the differences of a field on a tree with $n$ locations are coordinates of the space orthogonal to the constant field in which the volume element scales by $\sqrt{n}$. The intrinsic density is thus the product of independent normal densities of the edge differences, with precisions $\tau w_e$, times $\sqrt{n}$. A graph of separate parts gives the product of the parts' densities, an isolated location contributes nothing, and an edge of zero weight joins nothing. A last test compares the density on a graph with a cycle with a value that `checks/test_intrinsic_density.py` computes from the eigenvalues of the precision.
+The two properties and the test below check the intrinsic density against values computed without its precision. On a tree, $x^{\mathsf T} L x$ is the weighted sum of squared differences along the edges, and the differences of a field on a tree with $n$ locations are coordinates of the space orthogonal to the constant field in which the volume element scales by $\sqrt{n}$. The intrinsic density is thus the product of independent normal densities of the edge differences, with precisions $\tau w_e$, times $\sqrt{n}$.
+
+The first property checks this product on a star of four locations with weights $1$, $2$ and $1/2$. A graph of separate parts gives the product of the parts' densities, an isolated location contributes nothing, and an edge of zero weight joins nothing. The second property checks these three statements on five locations that form two pairs and an isolated location, where the edge between the pairs has zero weight, and it checks that the density is unchanged when each part is moved by its own generated level. Each property runs 40 cases to a tolerance of $10^{-9}$ scaled by the size of the quantities compared.
+
+The test compares the density on a graph with a cycle, to within $10^{-12}$, with a value that `checks/test_intrinsic_density.py` computes from the eigenvalues of the precision.
 
 ```qvr
 define star_density(field : Real[Fin 4], scale : Real) : Bool !{} =
@@ -442,7 +458,7 @@ test "the intrinsic density on a graph with a cycle matches its eigenvalue form"
     expect cycle_density()
 ```
 
-The property below states four laws of every field prior and runs them at each instance. The precision is symmetric; the stated levels form a symmetric idempotent matrix that the precision annihilates; the precision plus the levels is positive definite, so the levels span the whole null space; and the log density does not change when the field moves along the levels.
+`prior_laws` states four laws of every field prior once against the signature, and three properties run it at the three instances on 30 cases each. The laws are that (i) the precision is symmetric; (ii) the stated levels form a symmetric idempotent matrix that the precision annihilates; (iii) the precision plus the levels is positive definite, so that the levels span the whole null space; and (iv) the log density does not change when the field moves along the levels. The intrinsic instance is run on the five locations in three parts used above, the proper instance on a weighted path of three locations, and the SPDE instance on two locations.
 
 ```qvr
 define prior_laws[L : Nat, E : Nat](module P : FieldPrior, edges : S.Edges[E], p : P.Params[L], field : Real[Fin L], shift : Real[Fin L]) : Bool !{} =
