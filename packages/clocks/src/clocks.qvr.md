@@ -3,7 +3,7 @@ title: "Clock domains and runs"
 description: "Typed metric and ordinal clocks, each tied to one run, so that readings from different time bases cannot be mixed."
 ---
 
-Two timestamps may be compared only when their clocks have been related. An experiment usually involves several clocks: the display computer records when each word appeared, the amplifier counts samples, and the scanner counts volumes. A reading taken on one of these clocks says nothing about a reading on another until the two clocks have been related, and the same holds for two sessions of one device, whose origins differ.
+Two timestamps can be compared only when their clocks have been related. An experiment usually involves several clocks: the display computer records when each word appeared, the amplifier counts samples, and the scanner counts volumes. A reading taken on one of these clocks says nothing about a reading on another until a map between the two is known, and the same holds for two sessions of one device, whose origins differ.
 
 This module gives each clock a type and a run, so that a program cannot combine such readings by accident. A clock domain is the type of a time base, such as the presentation computer or the amplifier. A run is one use of that base, with its own origin. An amplifier can thus have the same domain in every session, though its zero falls at a different moment in each.
 
@@ -68,7 +68,7 @@ The modules that return these errors assign them as follows.
 
 ## Constructing and reading clocks
 
-`finite` holds of a real number that is neither infinite nor NaN, the numbers $x$ with $x - x = 0$; it reads no infinite value, so an exact test can call it. `metric` builds a metric clock when the unit is finite and positive and returns `InvalidTime` otherwise. The remaining functions read the fields of a clock or a tick, and none of them can fail.
+`finite` holds of a real number that is neither infinite nor NaN, that is, of the numbers $x$ with $x - x = 0$. It calls the `finite` of `std.math` and evaluates no infinite value, so a test under exact arithmetic can call it. `metric` builds a metric clock when the unit is finite and positive and returns `InvalidTime` otherwise. The remaining functions read the fields of a clock or a tick, and none of them can fail.
 
 ```qvr
 export define finite(x : Real) : Bool !{} =
@@ -125,7 +125,9 @@ export define same_metric[C : Type](a : Clock[C](Metric), b : Clock[C](Metric)) 
 
 ## Example
 
-The test builds a metric acquisition clock and an ordinal presentation clock in one run. It checks that `metric` accepts a unit of $1$ and refuses a unit of $-1$ with `InvalidTime`; that the two clocks are in the same run; that the acquisition clock does not match a clock of the same device in another run, nor a clock of its own run in milliseconds, and does match itself; and that `name_of` returns the name the clock was given. A second test requires `metric` to refuse a unit of zero, an infinite unit, and a NaN unit with `InvalidTime`.
+The first test builds a metric acquisition clock and an ordinal presentation clock in one run. It checks that `metric` accepts a unit of $1$ and refuses a unit of $-1$ with `InvalidTime`, that the two clocks are in the same run, and that `name_of` returns the name the clock was given.
+
+The same test compares the acquisition clock with three metric clocks of its domain through `same_metric`. The comparison fails for a clock of the same device in another run and for a clock of its own run whose unit is a millisecond, and it holds for the clock itself. The second test requires `metric` to refuse a unit of zero, an infinite unit, and a NaN unit with `InvalidTime`.
 
 ```qvr
 family Acquisition : Type
