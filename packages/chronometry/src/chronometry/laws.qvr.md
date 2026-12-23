@@ -3,9 +3,9 @@ title: "Latency laws"
 description: "Log-normal, ex-Gaussian, Wald, gamma, and Weibull distributions of response times, each packaged as an instance of the latency-law interface."
 ---
 
-A model of response times must choose a family of distributions. Distributions of response times are skewed to the right, and several families are in common use for them. This module gives five as instances of the [`LatencyLaw` interface](../chronometry.qvr.md#latency-laws).
+A model of response times must choose a family of distributions. Distributions of response times are skewed to the right, and several families are in common use for them. This module states five of them as instances of the [`LatencyLaw` interface](../chronometry.qvr.md#latency-laws), and it exports each with the program that records a time from it.
 
-The table gives the parameters of each module, the law that they define and its mean.
+The table gives the parameters of each exported law, the distribution that they define and its mean.
 
 | Module | Parameters | Law of $T$ | Mean |
 |---|---|---|---|
@@ -21,7 +21,7 @@ The Wald law describes a process that accumulates evidence at rate $v$, with uni
 
 The ex-Gaussian gives some probability to negative times. When that probability is not negligible, a model of positive latencies should condition on $T > 0$, which [`Selected`](composition.qvr.md) does.
 
-The block below defines the five modules. The type checker establishes that each implements the signature. The tests of [`chronometry.events`](events.qvr.md) and [`chronometry.composition`](composition.qvr.md) evaluate the log-normal and Weibull laws numerically. The second block below tests the other three against closed forms to within $10^{-12}$: the ex-Gaussian density with $\mu = 0.3$, $\sigma = 0.8$ and $\tau = 2$ at $t = 1$, the Wald law with drift 2 and threshold 3 at $1.5$ and at $1$, and the gamma density and survival function with shape 2 and rate 3 at $0.7$. Its tests call each law module directly, since `laws` cannot import `events` without a cycle. A last test runs the `valid` check of all five laws on zero, negative, infinite and undefined parameters.
+The block below states each family once, as a module ascribed to `LatencyLaw`: `LogNormalFamily`, `ExGaussianFamily`, `WaldFamily`, `GammaFamily` and `WeibullFamily`. The law of the table is the recording of its family, `C.Recorded` applied to it, which is a `RecordedLatency`. The type checker establishes that each family implements the signature.
 
 ```qvr
 import chronometry as C
@@ -92,7 +92,11 @@ export module GammaLaw = C.Recorded(GammaFamily)
 export module WeibullLaw = C.Recorded(WeibullFamily)
 ```
 
-A property runs `record_laws` of the [root module](../chronometry.qvr.md#the-law-of-a-recorded-latency) at each of the five recorded laws, at three times and two interval widths.
+The property below runs `record_laws` of the [root module](../chronometry.qvr.md#the-law-of-a-recorded-latency) at each of the five recorded laws, at three times and two interval widths (6 assignments).
+
+The tests of [`chronometry.events`](events.qvr.md) and [`chronometry.composition`](composition.qvr.md) evaluate the log-normal and Weibull laws numerically. The first three tests below check the other three against closed forms to within $10^{-12}$: the ex-Gaussian density with $\mu = 0.3$, $\sigma = 0.8$ and $\tau = 2$ at $t = 1$, the Wald density with drift 2 and threshold 3 at $1.5$ and at $1$, and the gamma density and survival function with shape 2 and rate 3 at $0.7$. These tests call each law module directly, since `laws` cannot import `events` without a cycle.
+
+The last test runs the `valid` check of all five laws on one valid setting and on zero, negative, infinite and undefined parameters.
 
 ```qvr
 define recorded_laws(time : Real, width : Real) : Bool !{} =
@@ -177,7 +181,7 @@ test "each law refuses a zero, negative, infinite, or undefined parameter" [numb
 
 ## The log-normal law as a pushforward
 
-The table defines the log-normal law through $\log T \sim \mathcal{N}(\mu, \sigma^2)$, that is, as the image of a normal law under the exponential map. The property below checks that `LogNormalLaw` is that image: at three times, three locations and three scales, the log density of `LogNormalLaw.law(p)` equals that of `Transformed(Normal(mu, sigma), Exp)` to within $10^{-10}$ relative to its size. The transformed law carries the change of variables itself, so the agreement also checks the term $-\log t$ that [`chronometry.events`](events.qvr.md) adds by hand.
+The table defines the log-normal law through $\log T \sim \mathcal{N}(\mu, \sigma^2)$, that is, as the image of a normal law under the exponential map. The property below checks that `LogNormalLaw` is that image: at three times, three locations and three scales (27 assignments), the log density of `LogNormalLaw.law(p)` equals that of `Transformed(Normal(mu, sigma), Exp)` to within $10^{-10}$ relative to its size. The transformed law applies the change of variables itself, so the agreement also checks the term $-\log t$ that the closed forms in the tests of [`chronometry.events`](events.qvr.md) include.
 
 ```qvr
 define pushforward(t : Real, mu : Real, sigma : Real) : Bool !{} =
