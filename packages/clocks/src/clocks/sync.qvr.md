@@ -72,13 +72,13 @@ export define least_squares[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Resul
 
 ## Repeated medians
 
-The repeated median of [Siegel (1982)](https://doi.org/10.1093/biomet/69.1.242) tolerates gross errors in up to about half of the pairs. It takes the median slope from each point to the others and then the median of those medians:
+The repeated median of [Siegel (1982)](https://doi.org/10.1093/biomet/69.1.242) tolerates gross errors in up to about half of the pairs. It takes the median slope from each point to the others and then the median of those medians. We pair this slope with the hierarchical intercept, the median of $y_i - a x_i$, which [SciPy's `siegelslopes`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.siegelslopes.html) computes by default and lists as one of two intercepts that it attributes to Siegel (1982):
 
 $$a = \operatorname*{med}_i\ \operatorname*{med}_{j\,:\,x_j \neq x_i} \frac{y_j - y_i}{x_j - x_i}, \qquad b = \operatorname*{med}_i\,(y_i - a x_i).$$
 
-Pairs with equal source readings have no slope and are left out of the inner median, which the builtin `pairwise_slope_medians` computes for every $i$, averaging the two central slopes of a row with an even number of them ([Quivers 0.96.0, *Axes, order statistics, and compaction*, “Order statistics”](https://github.com/quivers-dev/quivers/blob/5779580e843978c196310c2edd26d91f0152b86e/docs/reference/qvr/axes-and-order-statistics.md#order-statistics)). The outer medians sort their $n$ values and average the two central ones, which coincide when $n$ is odd. As the comment in the block records, this module sorts and averages by hand because the builtin `median` has no exact rational evaluation.
+Pairs with equal source readings have no slope and are left out of the inner median, which the builtin `pairwise_slope_medians` computes for every $i$, averaging the two central slopes of a row with an even number of them ([*Axes, order statistics, and compaction*, "Order statistics"](https://github.com/quivers-dev/quivers/blob/5779580e843978c196310c2edd26d91f0152b86e/docs/reference/qvr/axes-and-order-statistics.md#order-statistics)).
 
-`repeated_median` refuses its input in the same order as `least_squares`.
+The outer medians sort their $n$ values and average the two central ones, which coincide when $n$ is odd. The private function `sorted_median` does this in place of the builtin `median`, which has no exact rational evaluation, since a perfect fit must preserve exact readings. `repeated_median` refuses its input in the same order as `least_squares`.
 
 ```qvr
 # The axis builtin `median` has no exact rational evaluation, and a perfect fit must preserve exact readings.
@@ -115,7 +115,7 @@ export define fitted[C0 : Type, C1 : Type](source : C.Clock[C0](C.Metric), targe
 
 ## Estimators of a clock map
 
-The two fits are interchangeable estimators of one clock map. `ClockFit` is their signature, with `LeastSquares` and `RepeatedMedian` as its instances, and `from_pairs` takes the estimator as a module argument, fits the pairs and turns the fit into a checked map with `fitted`. A problem with the pairs is returned unchanged, and a fitted map is then subject to the drift bound.
+The two fits are interchangeable estimators of one clock map. `ClockFit` is their signature, whose one operation `fit` takes the pairs and returns a `Fit` or a problem, and `LeastSquares` and `RepeatedMedian` are its instances. `from_pairs` takes the estimator as a module argument, fits the pairs, and turns the fit into a checked map with `fitted`. It returns a problem with the pairs unchanged, and it applies the drift bound to the fitted slope.
 
 ```qvr
 export signature ClockFit
@@ -140,7 +140,11 @@ export define from_pairs[C0 : Type, C1 : Type, n : Nat](module E : ClockFit, sou
 
 ## Gaussian jitter
 
-`LeastSquares` is the estimator of a model. If each target reading is the source reading mapped by the clock map plus independent Gaussian jitter, $y_i \sim \mathcal{N}(a x_i + b, \sigma^2)$, then the log likelihood of the map is maximized over $a$ and $b$ by the least-squares coefficients, and over $\sigma$ by the root mean square of the residuals about the fitted line, the `residual_sd` of the fit. `jitter` states this model as a program over the pairs, and `jitter_log_likelihood` is its weight at a fit. The last test of the section on laws checks that the least-squares fit attains the maximum, the profile log likelihood $-\tfrac{n}{2}\big(1 + \log 2\pi\hat\sigma^2\big)$, and that moving the scale or the offset lowers it. The repeated median is not the estimator of this model, and a single badly timed pair, which the jitter model gives a small probability, moves it little.
+`LeastSquares` is the maximum-likelihood estimator under a model of Gaussian jitter. If each target reading is the source reading mapped by the clock map plus independent Gaussian jitter, $y_i \sim \mathcal{N}(a x_i + b, \sigma^2)$, then the log likelihood of the map is maximized over $a$ and $b$ by the least-squares coefficients, and over $\sigma$ by the root mean square of the residuals about the fitted line, the `residual_sd` of the fit.
+
+The program `jitter` states this model over the pairs, observing the target readings under a normal law around the mapped source readings. `jitter_log_likelihood` returns the log weight of that program at the scale, offset, and `residual_sd` of a fit. The last test of the section on laws checks that the least-squares fit attains the maximum, the profile log likelihood $-\tfrac{n}{2}\big(1 + \log 2\pi\hat\sigma^2\big)$, and that moving the scale or the offset lowers it.
+
+The repeated median is not the maximum-likelihood estimator of this model. A single badly timed pair, to which the jitter model gives a small probability, moves it little.
 
 ```qvr
 program jitter[Pair : Nat](source : Real[Fin Pair], target : Real[Fin Pair], scale : Real, offset : Real, spread : Real) : Pair -> Pair
@@ -161,7 +165,9 @@ define jitter_run[n : Nat](source : Real[Fin n], target : Real[Fin n], fit : Fit
 
 ## Recorded offsets and drift
 
-Some formats record the relation between two clocks as an offset. The [XDF specification](https://github.com/sccn/xdf/wiki/Specifications#clockoffset-chunk), for instance, gives offsets $o_i$ measured at source readings $x_i$, to be added to the stream's timestamps. Each offset yields the pair $(x_i, x_i + o_i)$, to which `from_offsets` fits a line by least squares. The sum is a target reading only when both clocks use the same unit. `from_offsets` does not compare the units itself, though a drift bound makes `affine` refuse a fitted slope that is far from their ratio.
+Some formats record the relation between two clocks as an offset. The [XDF specification](https://github.com/sccn/xdf/wiki/Specifications#clockoffset-chunk), for instance, gives offsets $o_i$ measured at source readings $x_i$, to be added to the stream's timestamps. Each offset yields the pair $(x_i, x_i + o_i)$, to which `from_offsets` fits a line by least squares, passing the `LeastSquares` module to `from_pairs`.
+
+The sum is a target reading only when both clocks use the same unit. `from_offsets` does not compare the units itself, though a drift bound makes `affine` refuse a fitted slope that is far from their ratio.
 
 The [Layers acquisition lexicon](https://docs.layers.pub/lexicons/acquisition/#stream) instead gives one offset $o$ in nanoseconds and one drift $d$ in parts per billion. If the unit of the stream is $u$ seconds and that of the session $v$ seconds, `from_drift` builds the map with coefficients
 
@@ -187,7 +193,9 @@ When a device is restarted or corrected during a run, one line does not describe
 
 The segments are numbered by a cumulative sum of the start mask, in which the first pair always starts a segment. Segment sums of the readings, their squares, and their products then give the coefficients of every segment in one pass, and segment minima and maxima of the row positions give its first and last rows. The knots fill the first $2S$ rows of two columns of capacity $2n$, for $S$ segments.
 
-`segmentwise` returns `InvalidTime` for a reading that is not finite and `TooFewPairs` for fewer than two pairs in all, for a segment with fewer than two pairs, or for a segment whose source readings are all equal. The knots then pass through [`piecewise_prefix`](maps.qvr.md), which returns `NonIncreasingKnots` when they do not increase in both coordinates. This covers a segment with a fitted slope of zero or less, a segment whose rows are not in increasing order of source reading, and a join at which either clock would run backward. A drift bound constrains the fitted slope of each segment and does not constrain the joins, since a join interpolates across a restart or a step correction, where the apparent rate is not a clock rate. A problem with the knots is reported first. A negative or non-finite bound then gives `InvalidClockMap`, and a segment whose slope lies outside the bound gives `UnitMismatch`.
+`segmentwise` returns `InvalidTime` for a reading that is not finite and `TooFewPairs` for fewer than two pairs in all, for a segment with fewer than two pairs, or for a segment whose source readings are all equal. The knots then pass through [`piecewise_prefix`](maps.qvr.md), which returns `NonIncreasingKnots` when they do not increase in both coordinates. This covers a segment with a fitted slope of zero or less, a segment whose rows are not in increasing order of source reading, and a join at which either clock would run backward.
+
+A drift bound constrains the fitted slope of each segment and does not constrain the joins, since a join interpolates across a restart or a step correction, where the apparent rate is not a clock rate. A problem with the knots is reported first. A negative or non-finite bound then gives `InvalidClockMap`, and a segment whose slope lies outside the bound gives `UnitMismatch`.
 
 ```qvr
 export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.Metric), target : C.Clock[C1](C.Metric), x : Real[Fin n], y : Real[Fin n], segment_start : Bool[Fin n], drift_bound : D.Option[Real]) : D.Result[C.Problem, M.ClockMap[C0, C1]] !{} =
@@ -262,9 +270,13 @@ The first test fits four points on the line $y = x$ and one that lies far from i
 
 The next three tests concern the repeated median in floating point. One fits five collinear points, two of which share a source reading, and refuses two pairs with one source reading. One fits 1153 points whose last pair repeats the first source reading with a discrepant target, and checks that the fit is unchanged and that the largest residual is $499$. One checks a fit of three points in which each row has two slopes to average, together with the refusals for no pairs, one pair, a constant source, and an infinite reading. The comparisons of coefficients in these three tests are exact equalities, which the inputs permit because each median selects values that were computed without rounding.
 
-The fifth test runs under exact arithmetic and checks that a perfect fit has a residual standard deviation and a largest residual of exactly zero. The last test builds maps with `from_offsets`, `from_drift`, and `segmentwise` and compares their coefficients, and the value of the segmentwise map at a reading inside a join, with constants that the formulas above give, to within $10^{-12}$.
+The fifth test runs under exact arithmetic and checks that a perfect fit has a residual standard deviation and a largest residual of exactly zero. The sixth test builds maps with `from_offsets`, `from_drift`, and `segmentwise` and compares their coefficients, and the value of the segmentwise map at a reading inside a join, with constants that the formulas above give, to within $10^{-12}$. The offsets $0.5$ and $0.50001$ at the readings $0$ and $10$ give a slope of $1.000001$ and an offset of $0.5$, an offset of $250000000$ nanoseconds with a drift of $100$ parts per billion gives $1.0000001$ and $0.25$, and the segmentwise map takes the value $2$ at $1.5$.
 
-The last three tests concern equal readings, residuals, and drift bounds. The first requires three readings of $0.1$ to be refused by `least_squares` and as a segment of `segmentwise`, though their computed mean is rounded, and it requires the readings $1$ and $1 + 2^{-30}$ with targets $0$ and $3 \cdot 2^{-30}$ to be fitted with a slope of exactly $3$ and an offset of exactly $-3$. The second checks the five-point fit of the first test: its offset is $-7.2$, its residuals are $7.2$, $0$, $-7.2$, $-14.4$, and $14.4$, and so its residual standard deviation is $\sqrt{103.68}$ and its largest residual is $14.4$. The third supplies drift bounds. `fitted` refuses the slope of $8.2$ under a bound of $0.5$, and `from_offsets` accepts a slope of $1.000001$ under a bound of $10^{-5}$ and refuses it under $10^{-7}$. `segmentwise` accepts two segments of slope $1$ joined by a jump of $10$ under a bound of $0.01$, refuses a second segment of slope $2$, and returns `InvalidClockMap` for a bound of $-1$.
+The last three tests concern equal readings, residuals, and drift bounds. The first of them requires three readings of $0.1$ to be refused with `TooFewPairs` by `least_squares` and as a segment of `segmentwise`, though their computed mean is rounded. It also requires the readings $1$ and $1 + 2^{-30}$ with targets $0$ and $3 \cdot 2^{-30}$ to be fitted with a slope of exactly $3$ and an offset of exactly $-3$.
+
+The second checks the five-point least-squares fit of the first test to within $10^{-12}$. Its offset is $-7.2$ and its residuals are $7.2$, $0$, $-7.2$, $-14.4$, and $14.4$, so that its residual standard deviation is $\sqrt{103.68}$ and its largest residual is $14.4$.
+
+The third supplies drift bounds. `fitted` refuses the slope of $8.2$ under a bound of $0.5$ with `UnitMismatch`, and `from_offsets` accepts a slope of $1.000001$ under a bound of $10^{-5}$ and refuses it under $10^{-7}$. `segmentwise` accepts two segments of slope $1$ joined by a jump of $10$ under a bound of $0.01$, with the value $6$ at $1.5$ inside the join, refuses a second segment of slope $2$ with `UnitMismatch`, and returns `InvalidClockMap` for a bound of $-1$.
 
 ```qvr
 define fit_checks() : Bool !{} =
@@ -411,7 +423,9 @@ test "drift bounds apply to fitted slopes and not to the joins between segments"
 
 ## Laws
 
-Both estimators are equivariant under a line added to the targets: fitting $y_i + s x_i + c$ gives the scale and offset of the fit to $y_i$ plus $s$ and $c$. The first two properties check this for each instance of `ClockFit` through one definition, on five pairs of which one is an outlier, to within $10^{-12}$ relative to the size of the line and the outlier. The test after them checks the maximum of the jitter likelihood described above.
+Both estimators are equivariant under a line added to the targets: fitting $y_i + s x_i + c$ gives the scale and offset of the fit to $y_i$ plus $s$ and $c$. The first two properties check this for each instance of `ClockFit` through one definition, on five pairs of which one is an outlier, to within $10^{-12}$ relative to the size of the line and the outlier. Each runs at four slopes and three intercepts (12 assignments).
+
+The test after them checks the maximum of the jitter likelihood described above on the same five pairs. The log likelihood at the least-squares fit equals $-\tfrac{5}{2}\big(1 + \log(2\pi \cdot 103.68)\big)$ to within $10^{-12}$, and raising the scale or the offset by $0.01$ lowers it.
 
 ```qvr
 define moves_with_line(module E : ClockFit, slope : Real, intercept : Real) : Bool !{} =
