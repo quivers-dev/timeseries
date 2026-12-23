@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Pair a precomputed lead field with a map from raw sensors to channels, and project source currents with or without that map.
-- Compute the field of a current dipole in an unbounded medium and outside a spherically symmetric conductor, and assemble lead fields for coils given by points, normals, and weights.
-- Separate internal and external signal spaces by a joint fit of two harmonic bases, and reject waveforms that the internal part shares with a reference.
+- [`meg`](src/meg.qvr.md) exports `meg.coils`, `meg.forward`, `meg.sss`, and the measurement model of `electrophysiology` again.
+- [`meg.coils`](src/meg/coils.qvr.md) defines `Coil`, a sensor given by points, normals, and weights, and `respond`, its response to a field. `point` constructs a coil of one point with a gain, and `difference` constructs a two-point gradiometer and returns `InvalidParameters` for a separation that is zero or not finite.
+- [`meg.forward`](src/meg/forward.qvr.md) defines `infinite_dipole` and `sphere_dipole`, the magnetic field of a current dipole in an unbounded medium and outside a spherically symmetric conductor. `InfiniteMedium`, `OriginSphere`, and `Sphere` state the two conductors as instances of `electrophysiology.forward.FieldConductor`, and `Coils` is the sensor array of a conductor, from which `electrophysiology.forward.ArrayField` builds a lead field.
+- [`meg.sss`](src/meg/sss.qvr.md) defines `sss`, the joint fit of an internal and an external harmonic basis, with `reconstruct`, `internal_operator`, and `reconstruct_at`, and `tsss`, which selects the waveforms that an internal reconstruction shares with a reference, with `reject_shared` and `temporal_rank`. `sss` and `tsss` return a `SeparationProblem` for an empty axis, a cutoff outside its range, a nonfinite input, or a rank-deficient fit. The signature `Projector` has the instances `ObliqueProjection` and `SharedRejection`, and `projection_gap` measures how far an operator of either is from idempotent.
