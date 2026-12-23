@@ -3,7 +3,7 @@ title: "Signal-space separation"
 description: "Separates brain fields from external interference by a joint harmonic fit, and rejects nearby interference by its time course."
 ---
 
-The field of the brain is many orders of magnitude weaker than that of the surroundings, so interference has to be removed from a recording before it can be interpreted. Signal-space separation (SSS; [Taulu and Kajola, 2005](https://doi.org/10.1063/1.1935742)) does so using the geometry of the sensors. Between the head and the surroundings there are no currents, and the field there is the sum of one part whose sources lie inside the sensor array and another whose sources lie outside it. Each part can be expanded in its own set of harmonic functions, and fitting both expansions to the sensors separates them.
+The field of the brain is many orders of magnitude weaker than that of the surroundings, and so interference has to be removed from a recording before it can be interpreted. Signal-space separation (SSS; [Taulu and Kajola, 2005](https://doi.org/10.1063/1.1935742)) does so using the geometry of the sensors. Between the head and the surroundings there are no currents, and the field there is the sum of one part whose sources lie inside the sensor array and another whose sources lie outside it. Each part can be expanded in its own set of harmonic functions, and fitting both expansions to the sensors separates them.
 
 This module performs the separation, given the values of the two sets of functions at the sensors. It also implements the temporal extension of [Taulu and Simola (2006)](https://doi.org/10.1088/0031-9155/51/7/008), which removes interference from sources close to the sensors. It does not construct the harmonic functions or calibrate the sensors.
 
@@ -13,13 +13,13 @@ Let the columns of $S_{\mathrm{in}}$ and $S_{\mathrm{out}}$ be the responses of 
 
 $$y = S_{\mathrm{in}}\, \alpha + S_{\mathrm{out}}\, \beta + \varepsilon.$$
 
-With $S = [S_{\mathrm{in}}\ S_{\mathrm{out}}]$, the least-squares estimate of the coefficients is $S^{+} y$, where $S^{+}$ is the pseudoinverse. Multiplying each block of coefficients by its own basis reconstructs the internal and external fields, and what remains is the residual. The two bases are not orthogonal in general, so the internal reconstruction is an oblique projection, and fitting one basis alone would attribute part of the other field to it.
+With $S = [S_{\mathrm{in}}\ S_{\mathrm{out}}]$, the least-squares estimate of the coefficients is $S^{+} y$, where $S^{+}$ is the pseudoinverse. Multiplying each block of coefficients by its own basis reconstructs the internal and external fields, and what remains is the residual. The two bases are not orthogonal in general. The internal reconstruction is thus an oblique projection, and fitting one basis alone would attribute part of the other field to it.
 
 `sss` computes the pseudoinverse and returns it, split into its internal and external rows, together with the two bases as a `Spatial`. `reconstruct` applies a `Spatial` to a recording, which has a row for each time and a column for each sensor, and returns a `Split` of the internal field, the external field, and the residual, in that order. `internal_operator` returns the matrix $M$ for which the internal field of a recording $Y$ is $YM$.
 
-The internal coefficients describe the field and not the sensors. Multiplying them by the internal basis of another array, with its columns in the same order and normalization, thus predicts what that array would have recorded (Taulu and Kajola, 2005, §V, eq. 39). `reconstruct_at` does this, for instance to express recordings with different head positions in a common one.
+The internal coefficients describe the field and not the sensors. Multiplying them by the internal basis of another array, with its columns in the same order and normalization, thus predicts what that array would have recorded ([Taulu and Kajola, 2005, §V, eq. 39](https://doi.org/10.1063/1.1935742)). `reconstruct_at` does this, for instance to express recordings with different head positions in a common one.
 
-`sss` returns an error when the fit is not well determined. It reports `EmptyAxis` when there are no sensors or when either basis has no columns, `InvalidTolerance` unless `relative_cutoff` lies strictly between zero and one, and `NonfiniteBasis` when either basis contains a value that is not finite. A singular value of $S$ counts toward its rank if it exceeds `relative_cutoff` times the largest, and `RankDeficient` reports the rank that was found and the number of columns when the two differ, which is always the case with fewer sensors than columns.
+`sss` returns a `SeparationProblem` when the fit is not well determined, for the first of the following reasons that applies. It reports `EmptyAxis` when there are no sensors or when either basis has no columns, `InvalidTolerance` unless `relative_cutoff` lies strictly between zero and one, and `NonfiniteBasis` when either basis contains a value that is not finite. A singular value of $S$ counts toward its rank if it exceeds `relative_cutoff` times the largest, and `RankDeficient` reports the rank that was found and the number of columns when the two differ, which is always the case with fewer sensors than columns.
 
 The bases and the recording must be in the same units, and where magnetometers and gradiometers are combined, their rows should be scaled to comparable magnitudes. Neither condition can be checked from the matrices alone.
 
@@ -103,26 +103,26 @@ export define reconstruct_at[Time : Nat, Sensor : Nat, Internal : Nat, External 
 
 ## Interference from nearby sources
 
-A source very close to the sensors, such as a dental implant, satisfies neither expansion well, and some of its field leaks into the internal reconstruction. The temporal extension, tSSS, identifies it by its time course. Activity of the brain should appear only in the internal part, so a waveform that also appears in a part that should contain no brain activity is taken to be interference (Taulu and Simola, 2006, §3.4).
+A source very close to the sensors, such as a dental implant, satisfies neither expansion well, and some of its field leaks into the internal reconstruction. The temporal extension, tSSS, identifies it by its time course. Activity of the brain should appear only in the internal part, so a waveform that also appears in a part that should contain no brain activity is taken to be interference ([Taulu and Simola, 2006, §3.4](https://doi.org/10.1088/0031-9155/51/7/008)).
 
 Within a window of time, let $Q_i$ and $Q_r$ be orthonormal bases for the waveforms of the internal reconstruction and of a reference. The singular values of $Q_i^{\mathsf T} Q_r$ are the cosines of the principal angles between the two spaces, or their canonical correlations, and a value of one means that a waveform lies in both. `tsss` finds them from the eigenvalues of
 
 $$(Q_i^{\mathsf T} Q_r)^{\mathsf T} (Q_i^{\mathsf T} Q_r),$$
 
-which are their squares. For each correlation that strictly exceeds `limit`, it takes the corresponding waveform in the reference space. With these waveforms as the orthonormal columns of $V$, `reject_shared` computes
+which are their squares, and it clamps each eigenvalue to $[0, 1]$, so that rounding cannot give a squared correlation outside that interval. For each correlation that strictly exceeds `limit`, it takes the corresponding waveform in the reference space. With these waveforms as the orthonormal columns of $V$, `reject_shared` computes
 
 $$Y - V (V^{\mathsf T} Y)$$
 
-for data $Y$ with a row for each time, without forming a matrix indexed by pairs of times. This is an orthogonal projection, so applying it twice has the same result as applying it once. `temporal_rank` returns the number of waveforms selected.
+for data $Y$ with a row for each time, without forming a matrix indexed by pairs of times. This is an orthogonal projection, and so applying it twice has the same result as applying it once. `tsss` returns the selected waveforms and their number as a `Temporal`, and `temporal_rank` returns that number.
 
-`tsss` returns `EmptyAxis` when the window has no times or either input has no columns, `InvalidTolerance` unless `energy_cutoff` lies strictly between zero and one and `limit` is positive and at most one, and `NonfiniteWindow` when either input contains a value that is not finite.
+`tsss` returns `EmptyAxis` when the window has no times or either input has no columns, `InvalidTolerance` unless `energy_cutoff` lies strictly between zero and one and `limit` is positive and at most one, and `NonfiniteWindow` when either input contains a value that is not finite. These are checked in that order. An input that is zero throughout is not refused. It has no waveform above the energy cutoff, and so `tsss` returns a `Temporal` that selects nothing and whose rank is zero.
 
 The reference can be the external coefficients, the reconstructed external field, or the residual of the separation, and each exposes different interference. Four conditions bear on the interpretation of the result.
 
 - A selected waveform is removed entirely, including any brain activity that follows it. A limit of one removes nothing.
 - The waveforms are estimated from the data, so the operation is linear only once they are fixed. The same operation can then be applied to the prediction of a model.
 - The comparison includes the mean of the window unless both inputs have been centered.
-- `energy_cutoff` is relative to the largest eigenvalue of each Gram matrix, and it is thus a cutoff on squared singular values. Directions at or below it are excluded from the bases.
+- Each input is divided by its largest absolute entry before its Gram matrix is formed. `energy_cutoff` is relative to the largest eigenvalue of each Gram matrix, and it is thus a cutoff on squared singular values. Directions at or below it are excluded from the bases.
 
 ```qvr
 export family Temporal[Time : Nat, Reference : Nat] : Type
@@ -185,7 +185,7 @@ A pair of proportional bases at two sensors is reported as having rank 1 where 2
 
 In the first temporal example, the reference has two columns, one of them zero, and shares one of two internal waveforms. Rejection with a limit of $0.98$ removes that waveform, retains the other, and has no further effect when repeated. In the second, the internal waveform $(1, 0)$ and the reference waveform $(0.8, 0.6)$ have correlation $0.8$. The waveform is rejected with a limit of $0.79$, leaving $(0.36, -0.48)$, and the data are returned unchanged with a limit of $0.81$. A reference that is zero throughout selects no waveform.
 
-Two last tests reach every refusal. `sss` reports `EmptyAxis` with no sensors or no internal column, `InvalidTolerance` for a cutoff of 1 or 0, and `NonfiniteBasis` for a basis entry that is not a number. `tsss` reports `EmptyAxis` with no times, `InvalidTolerance` for a limit of 0 or 1.5 and for an energy cutoff of 1, and `NonfiniteWindow` for an infinite entry of the window.
+The last two tests check the other kinds of refusal. `sss` reports `EmptyAxis` with no sensors or no internal column, `InvalidTolerance` for a cutoff of 1 or 0, and `NonfiniteBasis` for a basis entry that is not a number. `tsss` reports `EmptyAxis` with no times, `InvalidTolerance` for a limit of 0 or 1.5 and for an energy cutoff of 1, and `NonfiniteWindow` for an infinite entry of the window.
 
 The tests compare sums of absolute errors with $10^{-12}$, and the data retained under the higher limit must equal the input exactly.
 
@@ -326,7 +326,11 @@ test "the temporal fit refuses an empty window, a limit or cutoff out of range, 
 
 ## Projections
 
-Both separations apply a projection to the data. The spatial fit projects onto the span of one basis along the other, by recovering coefficients with rows of the pseudoinverse and multiplying them by the basis, and the temporal extension removes the span of the selected waveforms. `Projector` is the signature of such an operation: a type of operators indexed by the number of times, of channels, and of the dimension of the span, and `apply`, which maps data with a row for each time to data of the same shape. `ObliqueProjection` and `SharedRejection` are its instances, and `reconstruct` applies the first to each block of the spatial fit. `projection_gap` measures how far an operator is from idempotent on given data, $\lvert P(P(Y)) - P(Y) \rvert$ summed over entries, which is the law every instance owes.
+Both separations apply a projection to the data. The spatial fit projects onto the span of one basis along the other, by recovering coefficients with rows of the pseudoinverse and multiplying them by the basis, and the temporal extension removes the span of the selected waveforms.
+
+`Projector` is the signature of such an operation. It has a type `Operator`, indexed by the number of times, the number of channels, and the dimension of the span, and an operation `apply`, which maps data with a row for each time to data of the same shape. `ObliqueProjection` and `SharedRejection` are its instances. The operator of the first is a basis with the rows of the pseudoinverse that recover its coefficients, and the operator of the second is a `Temporal`. `reconstruct` applies the first to each block of the spatial fit.
+
+A projection is idempotent, and the signature cannot state that law. `projection_gap` measures how far an operator of any instance is from idempotent on given data, as $\lvert P(P(Y)) - P(Y) \rvert$ summed over entries.
 
 ```qvr
 export signature Projector
@@ -353,7 +357,7 @@ export define projection_gap[Time : Nat, Channel : Nat, Rank : Nat](
     return sum(sum(abs(twice - once)))
 ```
 
-The property checks the law for the temporal rejection on generated windows of six times, with two internal and two reference waveforms and three channels of data; the laws of the spatial fit follow below.
+The property below checks the law for the temporal rejection on 40 generated windows of six times, with two internal and two reference waveforms and three channels of data. It fits `tsss` with an energy cutoff of $10^{-6}$ and a limit of $0.5$, and it requires the gap to be at most $10^{-8}$ times one plus the sum of the absolute values of the data. The next section checks the laws of the spatial fit.
 
 ```qvr
 define rejection_idempotent(internal : Real[Fin 6, Fin 2], reference : Real[Fin 6, Fin 2], data : Real[Fin 6, Fin 3]) : Bool !{} =
@@ -371,7 +375,11 @@ property "rejecting shared waveforms a second time changes nothing" [numbers=flo
 
 ## Laws of the separation
 
-The spatial fit is a pair of oblique projections. The property below checks their laws on generated bases of four sensors, one internal and two external functions. A generated basis whose three columns are dependent must be refused with the rank that an independent rank computation finds; for every other basis the internal operator is idempotent, so separating the internal field a second time returns it unchanged; it fixes every internal response and removes every external one; and the internal field, the external field and the residual add up to the data.
+The spatial fit is a pair of oblique projections. The property below checks their laws on 40 generated cases of four sensors, with one internal and two external functions, two rows of data, and a cutoff of $10^{-8}$.
+
+A generated basis whose three columns are dependent must be refused with `RankDeficient`, a required rank of 3, and a found rank below 3 that equals `matrix_rank` of the stacked basis at the same cutoff. That comparison repeats the computation inside `sss`, and so it confirms how the columns are stacked and what is reported, and it is not a second determination of the rank.
+
+For every other basis the property checks five laws. The internal operator is idempotent, both as a matrix and through `projection_gap` on the data. It fixes every internal response and removes every external one. The internal field, the external field and the residual add up to the data, and separating the internal field a second time returns it unchanged. Each quantity must be at most $10^{-8}$ times a size that grows with the entries of the operator, the data, and the two bases.
 
 ```qvr
 define oblique_part(spatial : Spatial[4, 1, 2]) : ObliqueProjection.Operator[2, 4, 1] !{} =
