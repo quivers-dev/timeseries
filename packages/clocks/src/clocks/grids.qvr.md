@@ -40,6 +40,8 @@ export define count[n : Nat]() : Int !{} =
 
 `grid` returns a grid when the origin is finite, the unit of the clock is finite and positive, and both terms of the rate are positive, and it returns `OffGrid` otherwise. It accepts a grid of length zero. `times` returns the $n$ sample times of the display above, computing the period $q/p$ once in floating point and multiplying it by each index. `channel_times` adds a per-channel offset to every sample time, giving an $n$ by $k$ array, as when a multiplexer samples $k$ channels one after another.
 
+The block also defines the private helper `gcd`, which the rate quotients of the section on subgrids use. It is Euclid's algorithm, written as a recursion on its second argument, which decreases at each step. By Lamé's theorem the recursion takes at most five times as many steps as the smaller argument has decimal digits.
+
 ```qvr
 # Euclid's algorithm, a recursion on the decreasing second argument. By Lame's
 # theorem it takes at most five times as many steps as the smaller argument has
@@ -76,8 +78,6 @@ export define channel_times[C0 : Type, n : Nat, k : Nat](g : Grid[C0, n], offset
         Times(_, t) =>
             return for i : Fin n. for channel : Fin k. t[i] + offsets[channel]
 ```
-
-The comment on `gcd` gives the reason that it is written as a recursion.
 
 ## Nearest samples
 
@@ -227,13 +227,15 @@ export define cumulative[V : Type, C0 : Type, n : Nat](ticks : C.Clock[V](C.Ordi
 
 ## Examples
 
-The first test finds a 20 Hz grid of ten samples inside a 500 Hz grid of 500 samples, with a stride of 25 and a first index of zero. It refuses to find a 300 Hz grid inside a 1000 Hz grid with `NotSubclock`, since the ratio $10/3$ is not an integer. The same test checks that the time $0.26$ is nearest to sample 5 of the 20 Hz grid with a residual of $0.01$, and that sample 3 of a 20 Hz grid with origin $20$ falls at $20.15$, both to within $10^{-12}$.
-
-A further test checks the end of the grid: on the 20 Hz grid of ten samples from $0$, the time $0.47$ is nearest to sample 9 with a residual of $0.02$, while $0.48$ and $0.5$, which round to index 10, and $-0.03$, which rounds to $-1$, are `OffGrid`.
+The block below defines five tests, which we describe in the order of their definitions. The first finds a 20 Hz grid of ten samples inside a 500 Hz grid of 500 samples, with a stride of 25 and a first index of zero. It refuses to find a 300 Hz grid inside a 1000 Hz grid with `NotSubclock`, since the ratio $10/3$ is not an integer, and it checks that `ratio` of the 1000 Hz and the 300 Hz rate is the pair $(3, 10)$. The same test checks that the time $0.26$ is nearest to sample 5 of the 20 Hz grid with a residual of $0.01$, and that sample 3 of a 20 Hz grid with origin $20$ falls at $20.15$, both to within $10^{-12}$.
 
 The second test places three words by their durations $0.3$, $0.2$, and $0.4$ from a start of $1$, checks their times $1.0$, $1.3$, and $1.5$ to within $10^{-12}$, and checks that a fourth tick gives `UnknownTick`.
 
-The third test moves the origin of the 20 Hz grid to $0.0005$. The grid is refused as a subgrid at a tolerance of $10^{-12}$ and at a tolerance of $-1$, and it is accepted at $0.001$ with a stride of 25 and a first index of zero. Twenty coarse samples fit inside the fine grid and twenty-one run past its end. The same test checks that `channel_times` with channel offsets of $0$ and $0.001$ gives $0.101$ at row 2 of channel 1. The fourth test requires a placement table whose ticks or times are out of order to be refused with `InvalidTime`. With the ticks $0, 2, 5$, it places tick 5 at $3.0$ and refuses tick 1 with `UnknownTick`.
+The third test checks the end of the grid. On the 20 Hz grid of ten samples from $0$, the time $0.47$ is nearest to sample 9 with a residual of $0.02$, while $0.48$ and $0.5$, which round to index 10, and $-0.03$, which rounds to $-1$, are `OffGrid`.
+
+The fourth test moves the origin of the 20 Hz grid to $0.0005$. The grid is refused as a subgrid at a tolerance of $10^{-12}$ and at a tolerance of $-1$, and it is accepted at $0.001$ with a stride of 25 and a first index of zero. Twenty coarse samples fit inside the fine grid and twenty-one run past its end. The same test checks that `channel_times` with channel offsets of $0$ and $0.001$ gives $0.101$ at row 2 of channel 1 and $0.05$ at row 1 of channel 0.
+
+The fifth test requires a placement table whose ticks or times are out of order to be refused with `InvalidTime`. With the ticks $0, 2, 5$, it places tick 5 at $3.0$ and refuses tick 1 with `UnknownTick`.
 
 ```qvr
 family Recording : Type
@@ -359,7 +361,9 @@ test "a placement table refuses rows out of order" [numbers=float64] =
 
 ## Laws
 
-`ratio` gives the quotient of two rates as a reduced fraction with a positive denominator. The property below checks that it is reduced, and that quotients multiply along a chain of rates: the quotient of the first rate by the third is the product of the quotients of the first by the second and the second by the third. Since the rates are integer ratios, the property runs over exact numbers and compares the cross-multiplied integers, without a tolerance.
+`ratio` gives the quotient of two rates as a reduced fraction with a positive denominator. The property below checks, for three rates $r_1$, $r_2$, and $r_3$, that `ratio` of $r_1$ and $r_3$ is reduced, has a positive denominator, and equals $r_3 / r_1$. It also checks that quotients multiply along the chain, so that `ratio` of $r_1$ and $r_3$ is the product of `ratio` of $r_1$ and $r_2$ and `ratio` of $r_2$ and $r_3$.
+
+Since the rates are integer ratios, the property runs over exact numbers and compares the cross-multiplied integers, without a tolerance. It runs at three values of the first numerator and two of each other term (96 assignments).
 
 ```qvr
 define ratios_compose(a : Int, b : Int, c : Int, d : Int, e : Int, f : Int) : Bool !{} =
