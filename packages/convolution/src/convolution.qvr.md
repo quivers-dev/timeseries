@@ -21,13 +21,15 @@ This module defines the basis type, piecewise linear and constant kernels, Erlan
 
 A `Basis[K]` is a record of two functions from a lag to $K$ values, `values` for the kernels and `integrals` for the $H_c$, together with the bounds `low` and `high`. The type checker establishes only that the two functions return $K$ components. It cannot establish that one is the integral of the other, or that the kernels vanish outside the bounds.
 
-`basis` builds a lag basis from a pair of functions and tests the first of these two conditions numerically. It requires $|H_c(\ell_{\min})| \leq \tau$ for the caller's tolerance $\tau$, and at each of a list of checkpoints $\ell$ it requires the centered difference $[H_c(\ell + \epsilon) - H_c(\ell - \epsilon)]/2\epsilon$ to lie within $\tau$ of $h_c(\ell)$. The step $\epsilon$ is $10^{-5}$ s, or a quarter of the distance from the checkpoint to the nearer bound when that is smaller.
+`basis` builds a lag basis from a pair of functions and tests both conditions numerically, each at finitely many lags. For the first, it requires $|H_c(\ell_{\min})| \leq \tau$ for the caller's tolerance $\tau$, and at each of a list of checkpoints $\ell$ it requires the centered difference $[H_c(\ell + \epsilon) - H_c(\ell - \epsilon)]/2\epsilon$ to lie within $\tau$ of $h_c(\ell)$. The step $\epsilon$ is $10^{-5}$ s, or a quarter of the distance from the checkpoint to the nearer bound when that is smaller.
 
 `basis` returns `InvalidParameters` in each of the following cases: (i) the lower bound is not finite, the upper bound does not exceed it, or the tolerance is negative or not finite; (ii) a checkpoint does not lie strictly between the bounds; (iii) the anchor or a centered difference misses the tolerance; and (iv) a kernel differs from zero by more than the tolerance at a lag $10^{-5}$ below the lower bound or, when the upper bound is finite, $10^{-5}$ above it. The upper bound may be infinite, as for a kernel with an exponential tail.
 
-A basis that passes has been compared at the checkpoints only. A kernel defined in pieces should thus have a checkpoint inside each piece, away from any jump or kink, since the centered difference straddles a jump when the checkpoint is within $\epsilon$ of it. `basis` tests that the kernels vanish at one lag just outside each finite bound, and at no lag farther out. The encoders skip every lag outside $[\ell_{\min}, \ell_{\max}]$, so a kernel that is zero at those two lags and nonzero beyond them is truncated without an error.
+A basis that passes has been compared with its integrals at the checkpoints only. A kernel defined in pieces should thus have a checkpoint inside each piece, away from any jump or kink, since the centered difference straddles a jump when the checkpoint is within $\epsilon$ of it.
 
-The block below also defines the type `Problem` of failures that the package's functions return, the type `Kernel` of a single kernel, and `finite_array`, which is true when every entry of an array is finite and is true of the empty array.
+For the second condition, `basis` tests that the kernels vanish at one lag just outside each finite bound, and at no lag farther out. The encoders skip every lag outside $[\ell_{\min}, \ell_{\max}]$, so a kernel that is zero at those two lags and nonzero beyond them is truncated without an error.
+
+The block below also defines the type `Problem` of failures that the package's functions return. `TimeProblem` wraps a problem that `timecourse` reports, `InvalidParameters` marks a refused argument, `NonFinite` marks an amplitude or a predictor value that is not finite, and `Unreproducible` marks a recorded step that [`convolution.filters`](convolution/filters.qvr.md) cannot repeat. The block also defines the type `Kernel` of a single kernel and `finite_array`, which is true when every entry of an array is finite and is true of the empty array.
 
 ```qvr
 import std.data as D
@@ -113,7 +115,7 @@ Two bases are built from copies of these at even spacing. `tents[K]` places $K$ 
 
 `fir[K]` places $K$ adjacent boxes of width $w$ from a starting lag $s$, the $k$th on $[s + kw, s + (k+1)w)$ counting from zero, so that each weight is the response within one bin of lags. This is the finite impulse response (FIR) basis, which makes no assumption about the shape of the response beyond the width of the bins. Both constructors require a positive spacing, at least one component, and finite bounds, and each of the four constructors in this section returns `InvalidParameters` otherwise.
 
-The functions `triangle_value`, `box_value`, `tents_value`, and `fir_value` evaluate the kernels directly at a lag. They do not validate their parameters.
+The functions `triangle_value`, `box_value`, `tents_value`, and `fir_value` evaluate the kernels directly at a lag. They do not validate their parameters. Each of the four constructors in the block below is a call of `single` or `components` at one of the families that [The kernel family](#the-kernel-family) defines.
 
 ```qvr
 export define triangle_value(peak : Real, end : Real, lag : Real) : Real !{} =
@@ -161,9 +163,9 @@ A gamma density rises from zero and decays with an exponential tail, which is a 
 
 $$h(\ell) = \frac{\ell^{k-1} e^{-\ell/\theta}}{\theta^k\,(k-1)!}, \qquad H(\ell) = P(k, \ell/\theta), \qquad \ell \geq 0,$$
 
-where $P$ is the [regularized lower incomplete gamma function](https://en.wikipedia.org/wiki/Incomplete_gamma_function). This is the density of the sum of $k$ independent exponential delays with mean $\theta$, and so $H$ tends to one. Both functions are zero at negative lags, the lower bound is zero, and the upper bound is infinite. At $\ell = 0$ the density is $1/\theta$ when $k = 1$ and zero otherwise.
+where $P$ is the [regularized lower incomplete gamma function](https://en.wikipedia.org/wiki/Incomplete_gamma_function). This is the density of the sum of $k$ independent exponential delays with mean $\theta$, and so $H$ tends to one. Both functions are zero at negative lags, the lower bound is zero, and the upper bound is infinite. At $\ell = 0$ the density is $1/\theta$ when $k = 1$ and zero otherwise. `erlang` returns `InvalidParameters` unless $k \geq 1$ and $\theta$ is positive and finite, and `erlang_value` evaluates the density without that check.
 
-Three operations build new bases from old ones. `scaled` multiplies the kernels and integrals by a finite constant, which may be zero or negative. `delayed` shifts them along the lag axis by a finite number of seconds, so that a positive shift makes the response later, and it shifts the bounds with them. `stack` combines a basis with $A$ components and one with $B$ into one with $A + B$, in that order, whose bounds are the smaller of the two lower bounds and the larger of the two upper bounds. `scaled` and `delayed` return `InvalidParameters` for a constant or shift that is not finite, and `stack` cannot fail.
+Three operations build new bases from old ones. `scaled` multiplies the kernels and integrals by a finite constant, which may be zero or negative. `delayed` shifts them along the lag axis by a finite number of seconds, so that a positive shift makes the response later, and it shifts the bounds with them. `stack` combines a basis with $A$ components and one with $B$ into one with $A + B$, in that order, whose bounds are the smaller of the two lower bounds and the larger of the two upper bounds. `scaled` and `delayed` return `InvalidParameters` for a constant or shift that is not finite, `delayed` also when the shifted lower bound is not finite, and `stack` cannot fail.
 
 ```qvr
 export define erlang_value(shape : Int, scale : Real, lag : Real) : Real !{} =
@@ -233,7 +235,13 @@ where
 
 ## The kernel family
 
-Each of `triangle`, `box`, and `erlang` is one kernel with a type of parameters, a validity condition, a value and an integral at a lag, and two bounds, and `tents` and `fir` are evenly spaced copies of a triangle and a box. `KernelFamily` is the signature of such a family, and `Triangle`, `Box`, and `Erlang` are its instances. `single` turns any instance and valid parameters into a basis with one component. A basis with several components is described by `ComponentFamily`, whose value and integral also take the index of a component and whose bounds depend on the number of components, and `components[K]` turns any of its instances into a basis of $K$ components. The validity check of a component family also takes the number of components. `Spaced(F)` is the component family of evenly spaced copies of a kernel `F`, whose $k$th component is delayed by `start` plus $k$ times `spacing`, so that its bounds are the first copy's lower bound and the last copy's upper bound; `tents` and `fir` are `components` of `Spaced(Triangle)` and `Spaced(Box)`. Both constructors return `InvalidParameters` for invalid parameters and for a lower bound that is not finite or an upper bound that is not above it, and `components` also for no components. The parameters of `Spaced(F)` are valid when those of `F` are and the spacing is positive and finite.
+Each of `triangle`, `box`, and `erlang` is one kernel with a type of parameters, a validity condition, a value and an integral at a lag, and two bounds. `KernelFamily` is the signature of such a family, and `Triangle`, `Box`, and `Erlang` are its instances. `single` turns any instance and valid parameters into a basis with one component.
+
+A basis with several components is described by `ComponentFamily`, whose value and integral also take the index of a component, and whose validity check and bounds also take the number of components. `components[K]` turns any of its instances into a basis of $K$ components.
+
+`Spaced(F)` is the component family of evenly spaced copies of a kernel `F`. Its $k$th component is delayed by `start` plus $k$ times `spacing`, so that its bounds are the first copy's lower bound and the last copy's upper bound. Its parameters are valid when those of `F` are, the spacing is positive and finite, and the last copy's upper bound is finite whenever the kernel's own upper bound is. `tents` and `fir` are `components` of `Spaced(Triangle)` and `Spaced(Box)`, the first with a triangle of peak $w$ and end $2w$ that starts at $\ell_0 - w$, and the second with a box of width $w$ that starts at $s$.
+
+Both constructors return `InvalidParameters` for invalid parameters and for a lower bound that is not finite or an upper bound that is not above it, and `components` also for no components.
 
 ```qvr
 export signature KernelFamily
@@ -366,7 +374,15 @@ module SpacedBoxes = Spaced(Box)
 module SpacedErlangs = Spaced(Erlang)
 ```
 
-Every instance owes the same three laws: its integral is zero at its lower bound, its value vanishes outside its bounds, and its integral is an antiderivative of its value. `lag_laws` states them once for a basis, together with zero kernels and integrals below the lower bound and a constant integral above a finite upper bound, and `kernel_laws` and `component_laws` apply them to any instance of the two signatures. The first property checks them for the three kernel instances and the second for spaced triangles, boxes and Erlang densities; the pages that define the other instances run them there. A test checks that `lag_laws` refuses six bases that each break one law, and that `kernel_laws` and `component_laws` refuse parameters that `single` and `components` refuse and an instance whose integral is raised above zero at its lower bound. Another test requires `InvalidParameters` from `components` for spaced Erlang densities of shape zero and for an infinite spacing, and from `single` for a support that is empty, inverted or unbounded below. The third property ties `tents` and `fir`, which are spaced triangles and boxes, to the closed forms `tents_value` and `fir_value` and to closed forms of their integrals.
+Every instance of the two signatures should satisfy three laws: its integral is zero at its lower bound, its value vanishes outside its bounds, and its integral is an antiderivative of its value. `lag_laws` states them once for a basis at one lag. The integrals are zero at the lower bound, and the kernels are zero at a lag $10^{-5}$ outside each finite bound. Below the lower bound the kernels and the integrals are zero, and above a finite upper bound the kernels are zero and the integrals keep their value at that bound.
+
+Strictly inside the bounds, `lag_laws` requires a centered difference of the integrals to lie within $10^{-6}$ of the kernels, relative to one plus their absolute value, and its other comparisons use a tolerance of $10^{-12}$. `kernel_laws` and `component_laws` build a basis from an instance with `single` and `components` and apply `lag_laws` to it, and they are false when the constructor refuses the parameters.
+
+The first property below checks the laws for the three kernel instances at five lags and three widths (15 assignments), and the second for spaced triangles, boxes, and Erlang densities at six lags and three spacings (18 assignments). The pages that define the other instances run the same laws there.
+
+The first test checks that the laws can fail. `lag_laws` accepts a unit box at three lags and refuses six variants of it that each break one law. `kernel_laws` and `component_laws` refuse a box with reversed bounds and spaced boxes with a negative or a zero spacing, which `single` and `components` also refuse. They accept the instance `RaisedBox` when its offset is zero, and they refuse it when its integral is raised to $0.5$ at its lower bound.
+
+The second test requires `InvalidParameters` from `components` for spaced Erlang densities of shape zero and for an infinite spacing, and from `single` for a support that is empty, inverted, or unbounded below. The supports belong to the instance `Window`, whose parameters are always valid, so that `single` alone decides whether each is a basis. The third property ties `tents` and `fir`, which are spaced triangles and boxes, to the closed forms `tents_value` and `fir_value`, to closed forms of their integrals, and to the bounds stated above, at five lags, two first lags, and two spacings (20 assignments).
 
 ```qvr
 # The laws of a lag basis, at one lag: the integrals are zero at the lower
@@ -698,7 +714,7 @@ test "a kernel that is nonzero beyond its bounds is refused" [numbers=float64] =
 
 ## Laws of the basis operations
 
-`scaled` and `delayed` are actions on bases: scalings compose by multiplying their constants, delays compose by adding their shifts, and a scaling commutes with a delay. The property below checks the three laws on the values and integrals of an Erlang basis at listed lags, constants and shifts, and that the bounds move with the delays.
+`scaled` and `delayed` are actions on bases: scalings compose by multiplying their constants, delays compose by adding their shifts, and a scaling commutes with a delay. The property below checks the three laws on the values and integrals of an Erlang basis with shape 2 and scale 1.5. It ranges over four first constants, two second constants, three first shifts, two second shifts, and four lags (192 assignments), and it compares within $10^{-12}$ relative to the size of the values. It also checks that two delays in turn give the same lower bound as one delay by their sum.
 
 ```qvr
 define evaluated(made : D.Result[Problem, Basis[1]], lag : Real) : Real[Fin 2] !{} =
