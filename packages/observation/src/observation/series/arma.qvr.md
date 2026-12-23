@@ -296,22 +296,13 @@ define chain_agrees(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool
 property "the ARMA(1,1) chain has the score of the Kalman filter" [numbers=float64, cases=40, seed=29] forall (residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real in [-4/5, 0, 1/2], ma : Real in [-7/10, 1/4, 3/2]) =
     expect chain_agrees(residual, observed, first, ar, ma)
 
-# A Gaussian law is the product of its one-step predictive densities.
-define factorizes[n : Nat](module E : I.GaussianSeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Bool !{} =
-    let present = select(observed, residual, 0.0)
-    let weight <- I.log_density[n](E, p, present, observed, first)
-    let moments <- E.predictions[n](p, present, observed, first)
-    let z = for i : Fin n. (present[i] - moments[i, 0]) / moments[i, 1]
-    let product = sum(for i : Fin n. select(observed[i], -0.9189385332046727 - log(moments[i, 1]) - 0.5 * z[i] * z[i], 0.0))
-    return abs(weight - product) <= 1e-9 * (1.0 + abs(product))
-
 define higher_order_laws(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real, ma : Real) : Bool !{} =
     let arma : Arma11.Parameters = {innovation_sd = 1.5, ar = ar, ma = ma}
     let ar2 <- Ar.parameters[2](1.5, [ar, 0.15])
     let ar3 <- Ar.parameters[3](1.5, [ar, -0.2, 0.1])
-    let a <- factorizes[4](Arma11, arma, residual, observed, first)
-    let b <- factorizes[4](Ar, ar2, residual, observed, first)
-    let c <- factorizes[4](Ar, ar3, residual, observed, first)
+    let a <- I.factorizes[4](Arma11, arma, residual, observed, first)
+    let b <- I.factorizes[4](Ar, ar2, residual, observed, first)
+    let c <- I.factorizes[4](Ar, ar3, residual, observed, first)
     return a && b && c
 
 property "the AR(p) and ARMA(1,1) laws are the products of their one-step predictions" [numbers=float64, cases=40, seed=31] forall (residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], ar : Real in [-4/5, 0, 1/2], ma : Real in [-7/10, 1/4, 3/2]) =

@@ -180,12 +180,13 @@ The block below checks this case and the following ones, each to within $10^{-12
 define ar_mask() : Bool !{} =
     let undefined <- Math.nan()
     let result <- gaussian_ar1[3]([2.0, undefined, 0.5], [0.0, 0.0, 0.0], [true, false, true], [true, false, false], 1.0, 0.5)
+    let unflagged <- gaussian_ar1[3]([2.0, undefined, 0.5], [0.0, 0.0, 0.0], [true, false, true], [false, false, false], 1.0, 0.5)
     let a <- normal(2.0, 0.0, sqrt(4.0 / 3.0))
     let b <- normal(0.5, 0.5, sqrt(1.25))
-    case result
-        D.Ok(value) =>
-            return abs(value - a - b) < 1e-12
-        D.Err(_) =>
+    case (result, unflagged)
+        (D.Ok(value), D.Ok(same)) =>
+            return abs(value - a - b) < 1e-12 && abs(same - a - b) < 1e-12
+        _ =>
             return false
 
 define vector_ar_example() : Bool !{} =
@@ -326,17 +327,6 @@ property "the exact observation of the chain holds near a unit root and with eve
 Under `Student(Ar1)`, each observed residual is scored by a Student law around the Gaussian prediction of the autoregression: its location is the predicted mean $m_i$ and its scale is the predicted standard deviation $\sqrt{V_i}$ of the recursion in the section on missing samples. `ar1_moments` computes the two moments for every sample with a scan over the residuals, and `student_ar1_law` observes the residuals at the recorded samples under `StudentT` with those moments as its location and scale. The property below checks that the weight of the program is the score of `Student(Ar1)`, and that the same plate with a `Normal` law in place of `StudentT` has the weight of the marginalized chain.
 
 ```qvr
-# A Gaussian law is the product of its one-step predictive densities, so its
-# weight must equal the sum of the normal densities of the predictions.
-define factorizes[n : Nat](module E : GaussianSeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Bool !{} =
-    let present = select(observed, residual, 0.0)
-    let weight <- log_density[n](E, p, present, observed, first)
-    let moments <- E.predictions[n](p, present, observed, first)
-    let z = for i : Fin n. (present[i] - moments[i, 0]) / moments[i, 1]
-    let terms = for i : Fin n. select(observed[i], -0.9189385332046727 - log(moments[i, 1]) - 0.5 * z[i] * z[i], 0.0)
-    let product = sum(terms)
-    return abs(weight - product) <= 1e-10 * (1.0 + abs(product))
-
 define gaussian_laws(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], rho : Real) : Bool !{} =
     let p : Ar1.Parameters = {innovation_sd = 1.5, rho = rho}
     let ar <- factorizes[4](Ar1, p, residual, observed, first)

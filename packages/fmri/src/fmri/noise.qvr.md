@@ -191,17 +191,11 @@ property "without white noise the chain scores the first-order autoregression" [
 
 # The chain is Gaussian, so its weight is the sum of the normal densities of its
 # one-step predictions, whose variance adds the white variance to the slow one.
-define factorizes(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], innovation_sd : Real, white_sd : Real, rho : Real) : Bool !{} =
+define white_factorizes(residual : Real[Fin 4], observed : Bool[Fin 4], first : Bool[Fin 4], innovation_sd : Real, white_sd : Real, rho : Real) : Bool !{} =
     let p : ArPlusWhite.Parameters = {innovation_sd = innovation_sd, white_sd = white_sd, rho = rho}
-    let present = select(observed, residual, 0.0)
-    let weight <- S.log_density[4](ArPlusWhite, p, present, observed, first)
-    let moments <- ArPlusWhite.predictions[4](p, present, observed, first)
-    let z = for i : Fin 4. (present[i] - moments[i, 0]) / moments[i, 1]
-    let terms = for i : Fin 4. select(observed[i], -0.9189385332046727 - log(moments[i, 1]) - 0.5 * z[i] * z[i], 0.0)
-    let product = sum(terms)
-    return abs(weight - product) <= 1e-10 * (1.0 + abs(product))
+    S.factorizes[4](ArPlusWhite, p, residual, observed, first)
 
 property "the chain is the product of its one-step predictions" [numbers=float64, cases=30, seed=53] forall (residual : Real[Fin 4], observed : Bool[Fin 4] in [[true, true, true, true], [true, false, true, true], [false, true, true, false]], first : Bool[Fin 4] in [[true, false, false, false], [true, false, true, false]], innovation_sd : Real in [1/2, 1], white_sd : Real in [1/4, 2], rho : Real in [-4/5, 0, 1/2]) =
-    expect factorizes(residual, observed, first, innovation_sd, white_sd, rho)
+    expect white_factorizes(residual, observed, first, innovation_sd, white_sd, rho)
 ```
 
