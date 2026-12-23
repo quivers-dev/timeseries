@@ -1,13 +1,35 @@
 ---
 title: "The series noise interface"
-description: "Signatures for masked, conditional, and innovation scoring of residual series, the positive scale check, and the independent Gaussian model."
+description: "Signatures for the law of a residual series and for its one-step predictions, the masked and conditional log densities, a time-varying Kalman filter, and the independent Gaussian model."
 ---
 
-A regression on a recorded series can be fit under several models of its residual noise, among them independent Gaussian samples, an autoregression and a Student law on the prediction errors. A model that names one of them must be rewritten to try another. This module states what the noise models have in common as three signatures, so that a regression can take the noise model as a module argument. A `SeriesNoise` module has a type of parameters, a check that the parameters are valid, and a log density for residuals given two masks. The mask `observed[i]` says whether sample $i$ was recorded, and `first[i]` says whether it starts a segment. Each law scores $-\infty$ at parameters that `valid` refuses, so `log_density` is $-\infty$ there and a law never runs its model on parameters it does not define; `refused_law` is that program. A caller that needs to tell an impossible value from invalid parameters checks `valid` first.
+A regression on a recorded series can be fit under several models of its residual noise, among them independent Gaussian samples, an autoregression and a Student law on the prediction errors. A model that names one of them must be rewritten to try another. This module states what the noise models have in common as two signatures, so that a regression can take the noise model as a module argument.
 
-A density for each mask could describe an unrelated law for each pattern of missing values. Conditional prediction requires a stronger contract. `GaussianSeriesNoise` extends `SeriesNoise` with the one-step predictions of a Gaussian law, and `conditional_log_density` gives the joint conditional log density of the held-out residuals given the conditioning residuals, for disjoint masks and valid parameters. If the masked densities are marginals of one joint law, then the log density under the union of the two masks minus the log density under the conditioning mask is that conditional score. For a `GaussianSeriesNoise` the law is checkable: `marginal_consistent` builds the joint covariance from the predictions under the full mask, which are linear in the residuals, and requires the masked log density to equal the log density of its Gaussian marginal on the masked samples. The modules that implement the signature run it as a property.
+## The law of a series
 
-`Iid` takes the standard deviation as its parameter and ignores `first`, and its conditional density is the density of the held-out samples alone. `Ar1`, which [`observation.series`](../series.qvr.md#the-series-noise-interface) defines, takes `innovation_sd` and `rho` and scores through the fold of that module. Both also implement `Innovations`, as do the companion filters of [`observation.series.arma`](arma.qvr.md). This interface passes each prediction error $r_i - m_i$ and its standard deviation $\sqrt{V_i}$ to a density that the caller provides. The Student model uses this operation to replace the Gaussian innovations.
+A `SeriesNoise` module has a type of parameters, a check `valid` that the parameters define a law, and a program `law` that scores the residuals given two masks. The mask `observed[i]` says whether sample $i$ was recorded, and `first[i]` says whether it starts a segment. `log_density` takes any such module and returns the weight of its `law`, which the private `weighed` reads by handling the score effect with `weigh` of `std.weights`.
+
+Each law scores $-\infty$ at parameters that `valid` refuses. The program `refused_law` has that weight, and a law runs it in place of its model at such parameters, so that `log_density` is $-\infty$ there and no model runs on parameters that it does not define. A caller that needs to tell an impossible value from invalid parameters checks `valid` first. `positive_sd`, which holds exactly when its argument is finite and greater than zero, is the check that the laws apply to a scale.
+
+## Gaussian laws and their predictions
+
+A density for each mask could describe an unrelated law for each pattern of missing values. Conditional prediction requires a stronger contract. `GaussianSeriesNoise` extends `SeriesNoise` with `predictions`, which returns for each sample the mean and the standard deviation of its law given the recorded samples before it in its segment.
+
+`conditional_log_density` gives the joint conditional log density of the held-out residuals given the conditioning residuals, for disjoint masks and valid parameters. If the masked densities are marginals of one joint law, then the log density under the union of the two masks minus the log density under the conditioning mask is that conditional score. At parameters that `valid` refuses, the function returns the log density under the union, which is $-\infty$.
+
+A `GaussianSeriesNoise` must satisfy two conditions, and each is an exported function that the modules implementing the signature run as a property. `factorizes` requires the weight of `law` to equal the sum of the normal log densities of the recorded residuals under `predictions`, to within $10^{-10}$ relative to one plus the magnitude of that sum. `marginal_consistent` builds the joint covariance from the predictions under the full mask, which are linear in the residuals, and requires the masked log density to equal the log density of its Gaussian marginal on the masked samples, to within $10^{-9}$ in the same relative sense.
+
+## The Kalman filter with varying matrices
+
+`kalman_filter_varying` is the Kalman filter of a linear Gaussian state space model whose matrices change with the position. It takes the arguments of `std.statespace.log_likelihood_varying`, and for each position it returns the predicted state before the observation, the filtered state after it and the log evidence of the observation. The log evidences thus sum to the log likelihood that the library function returns.
+
+`kalman_predictions` applies this filter to a series whose residual is the first coordinate of the state plus measurement noise of variance `measurement`, and it returns the predictions in the form that `GaussianSeriesNoise` requires. A restart is a position whose transition is zero and whose noise is the stationary covariance. [`observation.series`](../series.qvr.md) and [`observation.series.arma`](arma.qvr.md) compute the predictions of their models with it.
+
+## Independent Gaussian noise
+
+`Iid` takes the standard deviation as its parameter and ignores `first`. Its `law` runs the plate `iid_law`, which observes each residual under a centered normal law with weight one for a recorded sample and zero for a missing one, and its predictions are a mean of zero and the standard deviation at every sample. Its conditional density is thus the density of the held-out samples alone.
+
+`Ar1`, which [`observation.series`](../series.qvr.md#the-series-noise-interface) defines, takes `innovation_sd` and `rho`. The block below defines everything that this page has introduced. `Iid` is declared without an ascription, and the type checker establishes that it implements `GaussianSeriesNoise` wherever it is passed as one.
 
 ```qvr
 import std.math as Math
@@ -163,7 +185,9 @@ export module Iid
 
 ## Tests
 
-The first test runs `kalman_filter_varying` on a two-state model whose transition changes at the third of four positions and whose second observation is missing. The log evidences must sum to `std.statespace.log_likelihood_varying` of the same model, and with the matrices held fixed the predicted means must equal those of `std.statespace.kalman_filter`, each to within $10^{-12}$. The second test checks that `factorizes` and `marginal_consistent` hold for `Iid` and fail for a model that scores like `Iid` but predicts with half its standard deviation.
+The first test runs `kalman_filter_varying` on a two-state model whose transition changes at the third of four positions and whose second observation is missing. The log evidences must sum to `std.statespace.log_likelihood_varying` of the same model, and with the matrices held fixed the predicted means must equal those of `std.statespace.kalman_filter`, each to within $10^{-12}$.
+
+The second test checks that the two conditions reject predictions that disagree with the law. The module `Overconfident` has the `law` of `Iid` and predicts with half of its standard deviation. On four residuals, of which the second is missing, at a standard deviation of $1.5$, `factorizes` and `marginal_consistent` both hold for `Iid` and both fail for `Overconfident`.
 
 ```qvr
 define filter_agrees() : Bool !{} =
