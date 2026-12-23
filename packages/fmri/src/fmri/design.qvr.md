@@ -129,7 +129,7 @@ export define efficiency[n : Nat, k : Nat](
 
 ## Examples
 
-For an orthonormal design with independent unit-variance noise, the contrast $(1, 2)$ has variance $1 + 4 = 5$ and efficiency $0.2$. The test checks this value, that the two single-trial columns sum to the total of the design in every row, and that the two orthogonalized columns of a second design have a zero inner product, each to within $10^{-12}$. Three further tests cover the remaining exports with exact expected values. The second applies `normalize` under each of its four conventions and requires `InvalidNormalization` for a zero sum, an empty column under `UnitPeak`, a zero area and an infinite area. The third compares `modulated`, `volterra` and `ppi_columns` with arrays worked by hand. The fourth checks that `orthogonalize` keeps the first column and returns the residual $(0.5, -0.5, 1)$ of the second to within $10^{-12}$, and that a design with more columns than rows, a trial index outside the design and a zero contrast are refused.
+For an orthonormal design with independent unit-variance noise, the contrast $(1, 2)$ has variance $1 + 4 = 5$ and efficiency $0.2$. For the rows $(1, 0)$, $(1, 1)$, $(1, 2)$ and noise variances $1$, $1$, $2$, the information matrix is $\begin{pmatrix}2.5 & 2\\ 2 & 3\end{pmatrix}$, and the contrast $(0, 1)$ has variance $5/7$ and efficiency $1.4$. The test checks these two values, that the two single-trial columns sum to the total of the design in every row, and that the two orthogonalized columns of a second design have a zero inner product, each to within $10^{-12}$. Three further tests cover the remaining exports with exact expected values. The second applies `normalize` under each of its four conventions and requires `InvalidNormalization` for a zero sum, an empty column under `UnitPeak`, a zero area and an infinite area. The third compares `modulated`, `volterra` and `ppi_columns` with arrays worked by hand. The fourth checks that `orthogonalize` keeps the first column and returns the residual $(0.5, -0.5, 1)$ of the second to within $10^{-12}$, and that a design with more columns than rows, a trial index outside the design and a zero contrast are refused.
 
 ```qvr
 define design_example() : Bool !{} =
@@ -138,10 +138,13 @@ define design_example() : Bool !{} =
     let detection <- efficiency[3, 2](x, v, [1.0, 2.0])
     let separate <- single_trial[3, 2](x, 1)
     let orthogonal <- orthogonalize[3, 2]([[1.0, 1.0], [1.0, 0.0], [0.0, 1.0]])
-    case (detection, separate, orthogonal)
-        (D.Ok(e), D.Ok(s), D.Ok(q)) =>
+    let trend : Real[Fin 3, Fin 2] = [[1.0, 0.0], [1.0, 1.0], [1.0, 2.0]]
+    let uneven : Real[Fin 3, Fin 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 2.0]]
+    let slope <- efficiency[3, 2](trend, uneven, [0.0, 1.0])
+    case (detection, separate, orthogonal, slope)
+        (D.Ok(e), D.Ok(s), D.Ok(q), D.Ok(f)) =>
             let gram = matmul(transpose(q), q)
-            return abs(e - 0.2) < 1e-12 && sum(abs(sum(s, axis=1) - sum(x, axis=1))) < 1e-12 && abs(gram[0, 1]) < 1e-12
+            return abs(e - 0.2) < 1e-12 && abs(f - 1.4) < 1e-12 && sum(abs(sum(s, axis=1) - sum(x, axis=1))) < 1e-12 && abs(gram[0, 1]) < 1e-12
         _ =>
             return false
 

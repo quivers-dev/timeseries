@@ -129,7 +129,7 @@ export module ConditionalSeries(Noise : S.GaussianSeriesNoise)
 
 The first test applies the three mean functions to a small design. With a single basis function of weight one, `separable` agrees with `linear`, and the second echo, with gain 2 and offset 1, maps the means $(2, 3)$ to $(5, 7)$.
 
-In the second test, the noise is first-order autoregressive (AR(1)) with coefficient $1/2$ and unit innovation variance, and the middle of three volumes is neither used nor scored. Given a first residual of $2$, the third has mean $2/4 = 1/2$ and variance $1 + 1/4$, and the test compares the conditional score of a third residual of $1$ with the normal log density at those values. Under independent noise with unit variance, the same volume is scored from the mean alone. The test also checks that identical conditioning and held-out sets are rejected.
+In the second test, the noise is first-order autoregressive (AR(1)) with coefficient $1/2$ and unit innovation variance, and the middle of three volumes is neither used nor scored. Given a first residual of $2$, the third has mean $2/4 = 1/2$ and variance $1 + 1/4$, and the test compares the conditional score of a third residual of $1$ with the normal log density at those values. Under independent noise with unit variance, the same volume is scored from the mean alone. The test also checks that identical conditioning and held-out sets are rejected, and that two volumes held out under independent noise score the mean of their two normal log densities.
 
 The third test places Student noise with one degree of freedom over an AR(1) model with coefficient $0.8$ and scores only the second of two volumes, with a residual of zero. The stationary scale is $1/\sqrt{1 - 0.64} = 5/3$, so the density is that of a Cauchy distribution at its center, $3/(5\pi)$. All comparisons are to within $10^{-12}$.
 
@@ -158,10 +158,12 @@ define conditional_example() : Bool !{} =
     let conditional <- Correlated.held_out_score[3](p, y, mean, training, test_set, first)
     let independent <- Independent.held_out_score[3](1.0, y, mean, training, test_set, first)
     let overlap <- Correlated.held_out_score[3](p, y, mean, training, training, first)
+    let both_later : Bool[Fin 3] = [false, true, true]
+    let averaged <- Independent.held_out_score[3](1.0, y, mean, training, both_later, first)
     let expected = -0.9189385332046727 - 0.5 * (log(1.25) + 0.25 / 1.25)
-    case (conditional, independent, overlap)
-        (D.Ok(a), D.Ok(b), D.Err(O.InvalidObservation)) =>
-            return abs(a - expected) < 1e-12 && abs(b + 1.4189385332046727) < 1e-12
+    case (conditional, independent, overlap, averaged)
+        (D.Ok(a), D.Ok(b), D.Err(O.InvalidObservation), D.Ok(c)) =>
+            return abs(a - expected) < 1e-12 && abs(b + 1.4189385332046727) < 1e-12 && abs(c + 1.1689385332046727) < 1e-12
         _ =>
             return false
 

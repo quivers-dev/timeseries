@@ -220,7 +220,7 @@ export module Positional(R : ResponseBasis) : Cv.ComponentFamily
 
 ## Tests
 
-The test fixes a double-gamma response with an onset of half a second and a ratio of 6. It checks that the response is exactly zero before the onset, that the integral is exactly zero at the onset, and that the integral at a lag of 200 seconds is within $10^{-12}$ of $1 - 1/6$. It also checks that the positional view of `GammaPerturbations` returns its three columns in order and refuses a count of two.
+The test fixes a double-gamma response with an onset of half a second and a ratio of 6. It checks that the response is exactly zero before the onset, that the integral is exactly zero at the onset, and that the integral at a lag of 200 seconds is within $10^{-12}$ of $1 - 1/6$. It also checks that the positional view of `GammaPerturbations` returns its three columns in order and refuses counts of two and four.
 
 The property runs the laws of a lag basis from `convolution` at the positional views of both gamma bases: before the onset every component and its integral are zero, and `integrals` is an antiderivative of `values`, checked by a central difference of width $10^{-5}$ to within $10^{-6}$ of the size of the values. The [classic vascular example](examples/classic_vascular.qvr.md) runs them at `Positional(Linearized(Classic))`.
 
@@ -240,10 +240,11 @@ define positional_columns() : Bool !{} =
     let p : GammaPerturbations.Parameters = {reference = reference, onset_step = 1.0, dispersion_step = 0.01}
     let made <- Cv.components[3](PerturbedGamma, p)
     let miscounted <- Cv.components[2](PerturbedGamma, p)
+    let overcounted <- Cv.components[4](PerturbedGamma, p)
     let direct <- GammaPerturbations.values(p, 5.0)
     let area <- GammaPerturbations.integrals(p, 5.0)
-    case (made, miscounted)
-        (D.Ok(b), D.Err(Cv.InvalidParameters)) =>
+    case (made, miscounted, overcounted)
+        (D.Ok(b), D.Err(Cv.InvalidParameters), D.Err(Cv.InvalidParameters)) =>
             let at <- b.values(5.0)
             let integrated <- b.integrals(5.0)
             let first : Real[GammaPerturbations.Component] = [1.0, 0.0, 0.0]

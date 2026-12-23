@@ -77,7 +77,7 @@ export define regional_spectrum[State : Nat, Drive : Nat, Region : Nat](
 
 ## Examples
 
-An effect of $1/2$ from the first region to the second, with independent unit-variance innovations, gives variances $1$ and $1 + 1/4$ and covariance $1/2$. Trial estimates in opposite orders have correlation $-1$, and a constant column has no correlation, so the result is `None`. The first test checks these values.
+An effect of $1/2$ from the first region to the second, with independent unit-variance innovations, gives variances $1$ and $1 + 1/4$ and covariance $1/2$. Trial estimates in opposite orders have correlation $-1$, the columns $(1, 2, 3)$ and $(0, 0, 3)$, of unequal norms, have correlation $\sqrt{3}/2$, and a constant column has no correlation, so the result is `None`. The first test checks these values.
 
 In the spectral example, $\dot{x} = -x + u$ has $|H(1)|^2 = 1/2$, so a gain of 2 gives power $4 \times 1/2 = 2$, and noise raises it to $2.25$. The gain in the second test is real and there is one region, and so it checks the amplitude of the gain alone. The third test gives two regions the same input through $\dot{x} = -x + u$ at $\omega = 1$, with gains of $2$ and $i$. The spectrum then has the diagonal $(2, 1/2)$ and the entry $-i$ between the regions, a phase of $-\pi/2$, and it is Hermitian. All three tests compare to within $10^{-12}$.
 
@@ -86,9 +86,11 @@ define connectivity_example() : Bool !{} =
     let covariance <- sem_covariance[2]([[0.0, 0.0], [0.5, 0.0]], [[1.0, 0.0], [0.0, 1.0]])
     let trials <- beta_series[3, 2]([[1.0, 3.0], [2.0, 2.0], [3.0, 1.0]])
     let constant <- beta_series[3, 2]([[2.0, 3.0], [2.0, 2.0], [2.0, 1.0]])
-    case (trials, constant)
-        (D.Some(r), D.None) =>
-            return abs(covariance[0, 0] - 1.0) < 1e-12 && abs(covariance[0, 1] - 0.5) < 1e-12 && abs(covariance[1, 1] - 1.25) < 1e-12 && abs(r[0, 1] + 1.0) < 1e-12
+    let unequal <- beta_series[3, 2]([[1.0, 0.0], [2.0, 0.0], [3.0, 3.0]])
+    case (trials, constant, unequal)
+        (D.Some(r), D.None, D.Some(u)) =>
+            let half_root = 0.5 * sqrt(3.0)
+            return abs(covariance[0, 0] - 1.0) < 1e-12 && abs(covariance[0, 1] - 0.5) < 1e-12 && abs(covariance[1, 1] - 1.25) < 1e-12 && abs(r[0, 1] + 1.0) < 1e-12 && abs(u[0, 1] - half_root) < 1e-12 && abs(u[1, 0] - half_root) < 1e-12
         _ =>
             return false
 
