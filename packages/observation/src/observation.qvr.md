@@ -11,7 +11,9 @@ Let alternative $a$ have log weight $\omega_a$, and let it assign the response $
 
 $$\log p(y) = \log \sum_a e^{\omega_a + \ell_a} - \log \sum_a e^{\omega_a}.$$
 
-Both sums are computed with the log-sum-exp reduction, so that the small likelihoods of long responses do not underflow. An alternative with log weight $-\infty$ has no mass, and one with log likelihood $-\infty$ assigns the response probability zero.
+The computation stays in log space, so that the small likelihoods of long responses do not underflow. An alternative with log weight $-\infty$ has no mass, and one with log likelihood $-\infty$ assigns the response probability zero.
+
+The program `mixture_law` states the mixture. It marginalizes the alternative under the categorical law whose logits are the log weights, and it scores the log likelihood of the alternative drawn, so that its weight is the display above. The private `mixture_run` handles the score effect of the program with `weigh` of `std.weights`, and `mixture` returns the resulting weight once its checks pass. `mixture_law` is exported so that another program can run it as one of its own steps.
 
 `mixture` takes the log weights and the log likelihoods as two vectors over the alternatives, with entry $a$ of each describing alternative $a$, and it returns the log likelihood or a problem. `InvalidParameters` reports a log weight or log likelihood that is $+\infty$ or not a number. `NoAlternatives` reports a total weight of zero, which includes the case of no alternatives at all. An invalid entry is reported before a zero total. The third constructor, `InvalidObservation`, is not returned by `mixture`. Other likelihoods return it for a datum outside their domain.
 
@@ -19,9 +21,9 @@ The derivative of the score in $\ell_a$ is the posterior probability of alternat
 
 $$\frac{\partial \log p(y)}{\partial \ell_a} = \frac{e^{\omega_a + \ell_a}}{\sum_b e^{\omega_b + \ell_b}},$$
 
-and the derivative in $\omega_a$ is that posterior probability minus the normalized prior weight $e^{\omega_a} / \sum_b e^{\omega_b}$. Two alternatives with equal terms thus have equal derivatives. The reduction yields these derivatives at ties as well, so that a gradient-based fit does not favor whichever of two tied alternatives comes first. The tests in this module check values only; the host check `checks/test_derivatives.py` requires each of two tied alternatives to receive derivative $1/2$.
+and the derivative in $\omega_a$ is that posterior probability minus the normalized prior weight $e^{\omega_a} / \sum_b e^{\omega_b}$. Two alternatives with equal terms thus have equal derivatives. The weight yields these derivatives at ties as well, so that a gradient-based fit does not favor whichever of two tied alternatives comes first. The tests in this module check values only. The host check `checks/test_derivatives.py` requires each of two tied alternatives to receive derivative $1/2$.
 
-The block below defines `Problem` and `mixture`.
+The block below defines `Problem`, the program and `mixture`.
 
 ```qvr
 import std.data as D
@@ -177,7 +179,7 @@ property "a common shift of the log weights leaves the mixture unchanged" [numbe
 
 $$\log \sum_a \frac{e^{w_a}}{\sum_b e^{w_b}}\, e^{\ell_a} = \operatorname{logsumexp}(w + \ell) - \operatorname{logsumexp}(w),$$
 
-which the property below computes independently of the program and compares with `mixture` to within $10^{-12}$ relative to its size. The cases take log weights between $-3$ and $2$ and log likelihoods between $-40$ and $0$.
+which the property below computes independently of the program and compares with `mixture` to within $10^{-12}$ relative to one plus its magnitude. The 36 assignments take log weights between $-3$ and $2$ and log likelihoods between $-40$ and $0$.
 
 ```qvr
 define closed_form(log_weight : Real[Fin 3], log_likelihood : Real[Fin 3]) : Bool !{} =
