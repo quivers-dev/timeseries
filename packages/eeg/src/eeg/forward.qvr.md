@@ -9,7 +9,7 @@ The forward model for EEG gives the potential that a current in the brain produc
 
 Let $F \in \mathbb{R}^{S \times E}$ give the potential at each of $E$ electrodes for a unit current at each of $S$ sources, and let $R \in \mathbb{R}^{E \times C}$ be the reference, which maps electrode potentials to $C$ channels. For source amplitudes $J \in \mathbb{R}^{T \times S}$ at $T$ times, the predicted recording is $JFR$.
 
-The `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md), pairs $F$ and $R$, and its `project` computes that product. The types ensure that the two matrices agree on the number of electrodes. They cannot ensure that the columns of $F$ are in the electrode order that $R$ assumes, which is a precondition on the caller. The lead field may come from this module or from a numerical model of a realistic head.
+The `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md) pairs $F$ and $R$, and the `project` of that module computes the product. The types ensure that the two matrices agree on the number of electrodes. They cannot ensure that the columns of $F$ are in the electrode order that $R$ assumes, which is a precondition on the caller. The lead field may come from this module or from a numerical model of a realistic head.
 
 In the test below, the lead field is the identity and one channel records the second of two electrodes relative to the first, so that source amplitudes $(3, 5)$ give the value $2$.
 
@@ -33,7 +33,7 @@ $$V(r) = \frac{q \cdot (r - r_0)}{4\pi\sigma\, \lVert r - r_0 \rVert^3}.$$
 
 The potential is positive on the side toward which the moment points, and it falls off with the square of the distance. With the moment in ampere-meters, distances in meters, and the conductivity in siemens per meter, it is in volts.
 
-`infinite_dipole` evaluates this expression, taking the potential at infinity as zero. It does not check its arguments: a nonpositive conductivity gives a sign-reversed or infinite value, and an electrode at the position of the dipole gives a division of zero by zero. The test evaluates a unit dipole at unit distance along its own axis with $\sigma = 1$, where the potential is $1/(4\pi)$.
+`infinite_dipole` evaluates this expression, taking the potential at infinity as zero. It does not check its arguments. A nonpositive conductivity gives a sign-reversed or infinite value, and an electrode at the position of the dipole gives a division of zero by zero. The test evaluates a unit dipole at unit distance along its own axis with $\sigma = 1$, where the potential is $1/(4\pi)$.
 
 ```qvr
 export define infinite_dipole(
@@ -54,7 +54,7 @@ test "a unit axial dipole gives one over four pi at unit distance" [numbers=floa
 
 ## A dipole in a conducting sphere
 
-The head is surrounded by air, which does not conduct, so no current leaves through the scalp. The simplest model with this property is a homogeneous sphere of radius $R$ with an insulating boundary. Since the current must return within the sphere, the potentials on its surface are larger than those at the same points in an unbounded medium.
+The head is surrounded by air, which does not conduct, and so no current leaves through the scalp. The simplest model with this property is a homogeneous sphere of radius $R$ with an insulating boundary. Since the current must return within the sphere, the potentials on its surface are larger than those at the same points in an unbounded medium.
 
 The potential can be expanded in Legendre polynomials. The condition that no current crosses the surface multiplies the coefficient of degree $n \geq 1$ in the unbounded expansion, evaluated on the surface, by $(2n + 1)/n$, and the resulting series has a closed form. Let $p$ and $s$ be the positions of the dipole and the electrode relative to the center, with $\lVert s \rVert = R$, and write $v = s/R$, $d = (s - p)/R$, and $h = \lVert d \rVert$. The surface potential is ([Yao, 2017, Appendix C, eqs. 12 and 27](https://doi.org/10.1007/s10548-016-0543-x))
 
@@ -66,11 +66,13 @@ q \cdot \left(
 \right).
 $$
 
-The first term in the parentheses is twice the unbounded potential, and the second is the remainder of the boundary correction. The series omits degree zero, which fixes the arbitrary constant in the potential by giving it a zero mean over the surface. For a dipole at the center, $d = v$ and $h = 1$, so the expression in parentheses is $3v$ and the potential is three times that of the unbounded medium.
+The first term in the parentheses is twice the unbounded potential, and the second is the remainder of the boundary correction. The series omits degree zero, which fixes the arbitrary constant in the potential by giving it a zero mean over the surface. For a dipole at the center, $d = v$ and $h = 1$, so that the expression in parentheses is $3v$ and the potential is three times that of the unbounded medium.
 
-`sphere_dipole` evaluates the closed form for positions relative to the center of the sphere. It divides the electrode position by its own length, so an electrode that is off the surface is projected onto it along the line from the center. The radius and the conductivity must be positive, the dipole must lie strictly inside the sphere, and no electrode may lie at the center. None of these conditions is checked.
+`sphere_dipole` evaluates the closed form for positions relative to the center of the sphere. It divides the electrode position by its own length, and so an electrode that is off the surface is projected onto it along the line from the center. The radius and the conductivity must be positive, the dipole must lie strictly inside the sphere, and no electrode may lie at the center. None of these conditions is checked.
 
-A model of the head is a `PotentialConductor` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the potential at a point for a dipole. `InfiniteMedium` and `OriginSphere`, a sphere centered at the origin, are its instances here, and `HomogeneousSphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the sphere's `medium`. `Electrodes(M)` is the sensor array whose sensors are electrode positions, and `F.ArrayField` of it computes $F$ by evaluating the potential for each source and electrode. Each source has a fixed moment, so a source with free orientation occupies three rows.
+A model of the head is a `PotentialConductor` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the potential at a point for a dipole. This module has two instances. `InfiniteMedium` reads `infinite_dipole`, and its one parameter is the conductivity. `OriginSphere` reads `sphere_dipole` for a sphere centered at the origin, and its parameters are the radius and the conductivity. `HomogeneousSphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the parameters of the sphere as `medium`.
+
+`Electrodes(M)` is the sensor array of a conductor `M` whose sensors are electrode positions, and its `respond` reads the conductor at each position. The `values` of `F.ArrayField(Electrodes(M))` computes $F$ by evaluating the potential for each source and electrode. Each source has a fixed moment, and so a source with free orientation occupies three rows. None of these modules checks its parameters, and the preconditions of the two dipole functions thus pass to their callers.
 
 A homogeneous sphere does not represent the low conductivity of the skull, which attenuates and blurs the potential on the scalp. A lead field from this module thus suits checks and illustrations more than the analysis of a recording.
 
@@ -117,9 +119,11 @@ export module Electrodes(Medium : F.PotentialConductor) : F.SensorArray
 
 All positions and moments must be expressed in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames.
 
-The test first compares the centered dipole with the unbounded medium. It then places a dipole halfway between the center and an electrode, pointing along the axis that joins them, in a sphere whose center is away from the origin. That electrode has $4\pi\sigma R^2 V = 10$, the opposite one has $-14/9$, and a bipolar channel records their difference. Both values follow from the series as well as from the closed form, since $\sum_n (2n+1)\,2^{1-n}(\pm 1)^n$ is $10$ and $-14/9$.
+The first test below compares the centered dipole with the unbounded medium, and requires the factor of three to within $10^{-12}$. It then places a dipole halfway between the center and an electrode, pointing along the axis that joins them, in a unit sphere whose center is at $(2, 3, 4)$, and computes the lead field through `F.ArrayField`. That electrode has $4\pi\sigma R^2 V = 10$, the opposite one has $-14/9$, and a bipolar channel records their difference. Both values follow from the series as well as from the closed form, since $\sum_n (2n+1)\,2^{1-n}(\pm 1)^n$ is $10$ and $-14/9$.
 
-Every dipole in the test is radial, so $v$, $d$, and $q$ are parallel throughout. That test thus supports the closed form for radial dipoles at these positions. A second test takes a tangential dipole in a unit sphere, at $(0, 0, 0.5)$ with moment $(1, 0, 0)$, and an electrode at $(1, 0, 0)$, for which $4\pi\sigma R^2 V = 2/h^3 + (1 + 1/h)/(1 + h)$ with $h = \sqrt{1.25}$. It compares the potential with this value to within $10^{-12}$, and it checks that an electrode at $(3, 0, 0)$, off the surface, gives the same potential as its projection $(1, 0, 0)$, and the host check `checks/test_eeg_reference_values.py` confirms the value from the Legendre series to within $10^{-9}$.
+Every dipole in the first test is radial, so that $v$, $d$, and $q$ are parallel throughout. That test thus supports the closed form for radial dipoles at these positions. The second test takes a tangential dipole in a unit sphere, at $(0, 0, 0.5)$ with moment $(1, 0, 0)$, and an electrode at $(1, 0, 0)$, for which $4\pi\sigma R^2 V = 2/h^3 + (1 + 1/h)/(1 + h)$ with $h = \sqrt{1.25}$.
+
+The second test compares the potential with this value to within $10^{-12}$, and it checks that an electrode at $(3, 0, 0)$, off the surface, gives exactly the potential of its projection $(1, 0, 0)$. The expected value is the closed form itself, evaluated at this geometry. The host check `checks/test_eeg_reference_values.py` obtains the same value to within $10^{-9}$ from the Legendre series of a point source, differentiated with respect to the source position.
 
 ```qvr
 module SphereElectrodes = Electrodes(HomogeneousSphere)
@@ -155,7 +159,7 @@ test "a tangential dipole gets the boundary correction perpendicular to its posi
 
 ## Linearity of the lead field
 
-A lead field is linear in the dipole moment, since the potential of a current dipole is a linear function of its moment for a fixed source position and conductor. The property below checks this law for both conductors through `linear_in_moment`, written once against `SensorArray`, on generated moments and coefficients: the field of $a m_1 + b m_2$ is $a$ times the field of $m_1$ plus $b$ times the field of $m_2$.
+A lead field is linear in the dipole moment, since the potential of a current dipole is a linear function of its moment for a fixed source position and conductor. The property below checks this law for both conductors through `F.linear_in_moment`, which is written once against `SensorArray`. On 40 drawn pairs of moments and coefficients, it requires the field of $a m_1 + b m_2$ to be $a$ times the field of $m_1$ plus $b$ times the field of $m_2$, for a dipole at $(0.1, 0.2, 0.3)$ and three electrodes, within the tolerance of that law.
 
 ```qvr
 module UnboundedElectrodes = Electrodes(InfiniteMedium)
