@@ -6,19 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Define nominal clock domains, run identifiers, and ordinal ticks in
-  `clocks`.
-- Check positive affine and piecewise affine maps in `clocks.maps`, including
-  the run and, when maps are composed in `clocks.composition`, the unit of the
-  intermediate clock. Piecewise knots and placement tables are held in tensor
-  columns, every adjacent pair is checked in one pass, and maps are composed
-  by sorting and deduplicating their knots.
-- Construct finite rational-rate grids in `clocks.grids`, test whether one
-  grid is a subgrid of another, and place ordinal ticks using cumulative
-  durations or a table of times.
-- Estimate affine and segmentwise calibrations from matched readings in
-  `clocks.sync`, and build an affine map from a recorded offset and drift.
-- Fit segmentwise calibrations with segment sums over the start mask.
-- Fit a repeated median with bounded slope selection. Duplicate source
-  readings are excluded from each row, and the middle two slopes are averaged
-  in rows with an even number of them.
+- [`clocks`](src/clocks.qvr.md) defines `Clock`, a metric or ordinal time base with a nominal domain and a `Run`, the ordinal reading `Tick`, and the `Problem` type that every checked operation of the package returns. `metric` builds a metric clock from a finite positive unit in seconds, `finite` checks a real number, and `same_run` and `same_metric` compare clocks.
+- [`clocks.maps`](src/clocks/maps.qvr.md) defines `ClockMap`, a strictly increasing affine or piecewise affine map between two metric clocks of one run. `affine`, `piecewise`, and `piecewise_prefix` check the run, the units, the knots, and an optional bound on drift, `validate` repeats the checks on an existing map, `at` evaluates a map, `invert` returns its inverse, and `shift` adds a constant to a clock.
+- [`clocks.composition`](src/clocks/composition.qvr.md) provides `compose`, which composes two maps through a shared intermediate clock and checks that clock's run and unit, and `agree`, which compares two maps at given readings within a tolerance.
+- [`clocks.sync`](src/clocks/sync.qvr.md) estimates a map from matched readings. `least_squares` and `repeated_median` return a `Fit`, the signature `ClockFit` has them as its instances `LeastSquares` and `RepeatedMedian`, and `fitted` and `from_pairs` turn a fit into a checked map. `from_offsets` and `from_drift` build a map from recorded offsets and from an offset with a drift, `segmentwise` fits each segment of a run separately, and the program `jitter` with `jitter_log_likelihood` gives the Gaussian log likelihood of a fit.
+- [`clocks.grids`](src/clocks/grids.qvr.md) defines `Grid`, a constant-rate sampling grid with a rational `Rate`, and `Placement`, a table of ordinal ticks and their metric times. `grid`, `times`, `channel_times`, and `nearest` build and read a grid, `ratio` and `subgrid` decide whether one grid is a subgrid of another, and `placement`, `placed`, and `cumulative` build and read a placement.
