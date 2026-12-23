@@ -24,14 +24,14 @@ Every exported function is pure and takes dense arrays whose sizes are static di
 | Module | Provides | Mathematical content |
 |---|---|---|
 | [`patterns`](src/patterns.qvr.md) | re-exports `distances`, `components`, `intersubject` | |
-| [`patterns.distances`](src/patterns/distances.qvr.md) | `euclidean_squared`, `mahalanobis_squared`, `crossnobis` | $d^{\mathsf T} S^{-1} d$ and its cross-validated estimate |
-| [`patterns.components`](src/patterns/components.qvr.md) | `marginal_covariance`, `marginal_score` | Gaussian likelihood with $V = ZGZ^{\mathsf T} + N$ |
+| [`patterns.distances`](src/patterns/distances.qvr.md) | `euclidean_squared`, `mahalanobis_squared`, `crossnobis`, `ChannelMetric`, `Euclidean`, `Whitened`, `squared_distance` | $d^{\mathsf T} S^{-1} d$ and its cross-validated estimate, as values of one inner product on the channels |
+| [`patterns.components`](src/patterns/components.qvr.md) | `marginal_covariance`, `marginal_score`, `pattern_marginal`, `pattern_joint` | Gaussian likelihood with $V = ZGZ^{\mathsf T} + N$ |
 | [`patterns.intersubject`](src/patterns/intersubject.qvr.md) | `correlation` | correlation of aligned series |
 | [`patterns.design`](src/patterns/design.qvr.md) | `linear_means`, `Comparison`, `Problem` | equality of column spaces by rank |
 
-Two functions report failure in their result. `correlation` returns `None` when either series is constant, and `linear_means` returns `Err(InvalidTolerance)` when the tolerance is not finite and positive or its square underflows to zero. The distances and the likelihood do not validate their matrix arguments: the client supplies a nonsingular noise covariance to `mahalanobis_squared` and `crossnobis`, and matrices for which $V$ is positive definite to `marginal_score`.
+Two functions report failure in their result. `correlation` returns `None` when either series is constant, and `linear_means` returns `Err(InvalidTolerance)` when the tolerance is not positive, when its square is not finite, or when its square underflows to zero. The distances and the likelihood do not validate their matrix arguments: the client supplies a nonsingular noise covariance to `mahalanobis_squared` and `crossnobis`, and matrices for which $V$ is positive definite to `marginal_score`.
 
-The client also chooses how the data are partitioned for the cross-validated distance, how the observations are centered for the likelihood, and the absolute tolerance on singular values for the rank comparison.
+The client also chooses how the data are partitioned for the cross-validated distance, how the observations are centered for the likelihood, and the tolerance for the rank comparison, which is relative to the largest singular value.
 
 [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg), [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg), and [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri) model the recordings from which patterns are estimated, and [`spatial`](https://github.com/quivers-dev/timeseries/tree/main/packages/spatial) the arrangement of their channels.
 
@@ -43,7 +43,9 @@ The client also chooses how the data are partitioned for the cross-validated dis
 
 Run `qvr ci source --member patterns` at the workspace root to stage dependencies and check this package. With a lockfile in this package, `qvr test --no-cache src` runs the literate checks.
 
-The tests compare each function with a hand calculation on one small input: the two Mahalanobis distances and the log density to an absolute tolerance of $10^{-12}$, and the Euclidean distance, a correlation of one and the three ranks by exact equality. One property checks on 80 generated pairs of four-sample responses that a correlation is at most $1 + 10^{-12}$ in absolute value and changes by at most $10^{-9}$ under a positive affine change of one response. These checks support the claims for the tested inputs and that generator only.
+The tests compare each function with hand calculations on small inputs. The Mahalanobis and cross-validated distances, the log densities, and the correlations of $1/2$ and $-1$ are compared to an absolute tolerance of $10^{-12}$, and the Euclidean distance, a marginal covariance, a correlation of one, and the ranks by exact equality. The tests of `linear_means` cover a reparameterized predictor, a design scaled by $10^{-9}$, nested designs in both orders, and five refused tolerances.
+
+Six properties state laws. Three, in `patterns.distances`, draw 40 cases each and check to within $10^{-10}$ in relative terms that the Mahalanobis distance under the identity is the Euclidean one, that the distances are symmetric, and that each channel metric is a symmetric bilinear form, with the whitened one equal to the Euclidean one after whitening. Two, in `patterns.components`, draw 40 cases each and compare `marginal_score`, to within $10^{-8}$ in relative terms, with the joint density over the posterior density of the responses and with the Gaussian log density computed from an explicit inverse and determinant. One, in `patterns.intersubject`, checks on 80 generated pairs of four-sample responses that a correlation is at most $1 + 10^{-12}$ in absolute value, changes by at most $10^{-9}$ under a positive affine change of one response, and changes sign under a negative factor. These checks support the claims for the tested inputs and those generators only.
 
 ## Versions
 
