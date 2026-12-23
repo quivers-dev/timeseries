@@ -247,7 +247,8 @@ define restricted_from_weight() : Bool !{} =
     let errors = measurements - matmul(design, coefficients)
     let quadratic = sum(errors * matmul(precision, errors))
     let expected = -0.5 * (1.8378770664093453 + logdet_pd(marginal) + logdet_pd(information) + quadratic)
-    return abs(fit.restricted_log_density - expected) < 1e-12 * (1.0 + abs(expected)) && abs(fit.residual_quadratic - quadratic) < 1e-12 * (1.0 + quadratic)
+    let covariance = inverse(information)
+    return abs(fit.restricted_log_density - expected) < 1e-12 * (1.0 + abs(expected)) && abs(fit.residual_quadratic - quadratic) < 1e-12 * (1.0 + quadratic) && sum(abs(fit.estimates - coefficients)) < 1e-12 && sum(sum(abs(fit.covariance - covariance))) < 1e-12
 
 test "the restricted density agrees with the dense generalized least-squares formula" [numbers=float64] =
     expect restricted_from_weight()

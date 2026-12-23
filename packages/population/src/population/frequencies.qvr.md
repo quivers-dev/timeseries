@@ -117,8 +117,11 @@ define first_problem() : Bool !{} =
     let infinity <- Math.inf()
     let invalid_first <- score[2, 2]([0.0, 0.0], [[undefined, 0.0], [log(0.5), log(0.5)]])
     let excluded <- score[2, 2]([-infinity, -infinity], [[log(0.5), log(0.5)], [undefined, 0.0]])
-    case (invalid_first, excluded)
-        (D.Err(O.InvalidParameters), D.Err(O.NoAlternatives)) =>
+    let infinite_frequency <- score[1, 1]([infinity], [[0.0]])
+    let infinite_evidence <- score[1, 2]([0.0, 0.0], [[infinity, 0.0]])
+    let undefined_frequency <- score[1, 2]([undefined, 0.0], [[0.0, 0.0]])
+    case (invalid_first, excluded, infinite_frequency, infinite_evidence, undefined_frequency)
+        (D.Err(O.InvalidParameters), D.Err(O.NoAlternatives), D.Err(O.InvalidParameters), D.Err(O.InvalidParameters), D.Err(O.InvalidParameters)) =>
             return true
         _ =>
             return false
