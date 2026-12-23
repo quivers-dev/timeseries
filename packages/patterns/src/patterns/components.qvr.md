@@ -15,9 +15,9 @@ $$\log p(y) = -\tfrac12\big(n \log 2\pi + \log\det V + y^{\mathsf T} V^{-1} y\bi
 
 of $n$ observations that the client has already centered. If channels are independent given $G$ and $N$, their scores add. Two hypotheses about the similarity of the conditions are then two choices of $G$, and $G = 0$ states that the conditions evoke no pattern.
 
-In the block below, `design` is $Z$, `components` is $G$, `noise` is $N$ and `centered` is $y$. The type checker establishes that the shapes conform. Neither function checks that $G$ and $N$ are symmetric or that $V$ is positive definite, which the log determinant and the solve both assume. The constant `0.9189385332046727` is $\tfrac12 \log 2\pi$, added once for each observation.
+In the block below, `design` is $Z$, `components` is $G$, `noise` is $N$ and `centered` is $y$. The type checker establishes that the shapes conform. Neither function checks that $G$ and $N$ are symmetric or that $V$ is positive definite, which the multivariate normal density assumes.
 
-`pattern_marginal` states this model as a program that observes $y$ under $\mathcal{N}(0, V)$, and `marginal_score` is its weight.
+`pattern_marginal` states this model as a program. It computes $V$ with `marginal_covariance` and observes $y$ under $\mathcal{N}(0, V)$, and `marginal_score` is its weight.
 
 ```qvr
 import std.weights as weights
@@ -57,7 +57,9 @@ export define marginal_score[Observation : Nat, Component : Nat](
 
 With one observation, $G = 0$, $N = 1$, and $y = 1$, the covariance is $V = 1$ whatever the design, and the score is $-\tfrac12 \log 2\pi - \tfrac12 \approx -1.4189$, the log density of a standard normal at 1.
 
-The test below checks this value to within $10^{-12}$ with a design entry of 4, which confirms that a zero $G$ removes the design from the covariance. Since $\log\det V = 0$ here, a second test takes a nonzero $G$. With $Z = 2$, $G = 1/2$ and $N = 2$, the covariance is $V = 4$, and $y = 1$ has log density $-\tfrac12(\log 2\pi + \log 4 + 1/4)$. With $Z = (1, 2)^{\mathsf T}$, $G = 1$ and $N = I$, the covariance is $\begin{pmatrix} 2 & 2 \\ 2 & 5 \end{pmatrix}$, which the test compares exactly, and $y = (1, 1)$ has log density $-\tfrac12(2 \log 2\pi + \log 6 + 1/2)$. Both densities are compared to within $10^{-12}$.
+The first test below checks this value to within $10^{-12}$ with a design entry of 4, which confirms that a zero $G$ removes the design from the covariance.
+
+Since $\log\det V = 0$ here, the second test takes a nonzero $G$. With $Z = 2$, $G = 1/2$ and $N = 2$, the covariance is $V = 4$, and $y = 1$ has log density $-\tfrac12(\log 2\pi + \log 4 + 1/4)$. With $Z = (1, 2)^{\mathsf T}$, $G = 1$ and $N = I$, the covariance is $\begin{pmatrix} 2 & 2 \\ 2 & 5 \end{pmatrix}$, which the test compares exactly, and $y = (1, 1)$ has log density $-\tfrac12(2 \log 2\pi + \log 6 + 1/2)$. Both densities are compared to within $10^{-12}$.
 
 ```qvr
 define noise_fixture() : Real !{} =
@@ -89,7 +91,11 @@ test "a nonzero pattern covariance adds the design term and its log determinant"
 
 ## The responses as a program
 
-`pattern_joint` states the two lines of the model with the condition responses $u$ given: $u \sim \mathcal{N}(0, G)$, and the observations $y \sim \mathcal{N}(Zu, N)$ around $Zu$. Its weight is the joint log density $\log p(u) + \log p(y \mid u)$. The first property below ties `marginal_score` to it through Bayes' rule, $\log p(y) = \log p(y, u) - \log p(u \mid y)$ at any $u$, with the Gaussian posterior of $u$ computed independently: mean $GZ^{\mathsf T}V^{-1}y$ and covariance $G - GZ^{\mathsf T}V^{-1}ZG$. The second compares it with the formula for $\log p(y)$ above, computed with an explicit inverse and determinant.
+`pattern_joint` states the two lines of the model with the condition responses $u$ given: $u \sim \mathcal{N}(0, G)$, and the observations $y \sim \mathcal{N}(Zu, N)$ around $Zu$. Its weight is the joint log density $\log p(u) + \log p(y \mid u)$.
+
+The first property below ties `marginal_score` to it through Bayes' rule, $\log p(y) = \log p(y, u) - \log p(u \mid y)$ at any $u$, with the Gaussian posterior of $u$ computed independently: mean $GZ^{\mathsf T}V^{-1}y$ and covariance $G - GZ^{\mathsf T}V^{-1}ZG$. The second compares `marginal_score` with the formula for $\log p(y)$ above, computed with an explicit inverse and determinant.
+
+Each property draws 40 cases with three observations and two conditions. It takes $G = AA^{\mathsf T} + I$ and $N = BB^{\mathsf T} + I$ for drawn matrices $A$ and $B$, so that both are positive definite, and it compares to within $10^{-8}$ relative to the size of the log densities.
 
 ```qvr
 program pattern_joint[Observation : Nat, Component : Nat](centered : Real[Fin Observation], response : Real[Fin Component], design : Real[Fin Observation, Fin Component], components : Real[Fin Component, Fin Component], noise : Real[Fin Observation, Fin Observation]) : Channel -> Channel
