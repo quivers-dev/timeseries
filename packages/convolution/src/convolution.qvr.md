@@ -47,13 +47,20 @@ export family Basis[K : Nat] : Type = {values : Real -> Real[Fin K] !{}, integra
 define within_error[K : Nat](residual : Real[Fin K], tolerance : Real) : Bool !{} =
     fold(residual, true, valid -> error -> valid && abs(error) <= tolerance)
 
+# The centered difference of the integrals minus the kernels at a lag strictly
+# inside the bounds, with a step of 1e-5 or a quarter of the distance to the
+# nearer bound.
+define slope_error[K : Nat](candidate : Basis[K], lag : Real) : Real[Fin K] !{} =
+    let step = min(0.00001, 0.25 * min(lag - candidate.low, candidate.high - lag))
+    let before <- candidate.integrals(lag - step)
+    let after <- candidate.integrals(lag + step)
+    let value <- candidate.values(lag)
+    return (after - before) / (2.0 * step) - value
+
 define check_derivative[K : Nat](candidate : Basis[K], lag : Real, tolerance : Real) : Bool !{} =
     if lag > candidate.low && lag < candidate.high then
-        let step = min(0.00001, 0.25 * min(lag - candidate.low, candidate.high - lag))
-        let before <- candidate.integrals(lag - step)
-        let after <- candidate.integrals(lag + step)
-        let value <- candidate.values(lag)
-        within_error[K]((after - before) / (2.0 * step) - value, tolerance)
+        let error <- slope_error[K](candidate, lag)
+        within_error[K](error, tolerance)
     else
         return false
 
@@ -226,7 +233,7 @@ where
 
 ## The kernel family
 
-Each of `triangle`, `box`, and `erlang` is one kernel with a type of parameters, a validity condition, a value and an integral at a lag, and two bounds, and `tents` and `fir` are evenly spaced copies of a triangle and a box. `KernelFamily` is the signature of such a family, and `Triangle`, `Box`, and `Erlang` are its instances. `single` turns any instance and valid parameters into a basis with one component. A basis with several components is described by `ComponentFamily`, whose value and integral also take the index of a component and whose bounds depend on the number of components, and `components[K]` turns any of its instances into a basis of $K$ components. `Spaced(F)` is the component family of evenly spaced copies of a kernel `F`, whose $k$th component is delayed by `start` plus $k$ times `spacing`, so that its bounds are the first copy's lower bound and the last copy's upper bound; `tents` and `fir` are `components` of `Spaced(Triangle)` and `Spaced(Box)`. Both constructors return `InvalidParameters` for invalid parameters, and `components` also for no components and for bounds that are not finite where the instance's are.
+Each of `triangle`, `box`, and `erlang` is one kernel with a type of parameters, a validity condition, a value and an integral at a lag, and two bounds, and `tents` and `fir` are evenly spaced copies of a triangle and a box. `KernelFamily` is the signature of such a family, and `Triangle`, `Box`, and `Erlang` are its instances. `single` turns any instance and valid parameters into a basis with one component. A basis with several components is described by `ComponentFamily`, whose value and integral also take the index of a component and whose bounds depend on the number of components, and `components[K]` turns any of its instances into a basis of $K$ components. The validity check of a component family also takes the number of components. `Spaced(F)` is the component family of evenly spaced copies of a kernel `F`, whose $k$th component is delayed by `start` plus $k$ times `spacing`, so that its bounds are the first copy's lower bound and the last copy's upper bound; `tents` and `fir` are `components` of `Spaced(Triangle)` and `Spaced(Box)`. Both constructors return `InvalidParameters` for invalid parameters, and `components` also for no components and for bounds that are not finite where the instance's are.
 
 ```qvr
 export signature KernelFamily
@@ -298,7 +305,8 @@ where
 
 export signature ComponentFamily
     family Parameters : Type
-    define valid(p : Parameters) : Bool !{}
+    # Whether the parameters define a basis of `count` components.
+    define valid(p : Parameters, count : Int) : Bool !{}
     define value(p : Parameters, component : Int, lag : Real) : Real !{}
     define integral(p : Parameters, component : Int, lag : Real) : Real !{}
     define low(p : Parameters, count : Int) : Real !{}
@@ -306,9 +314,15 @@ export signature ComponentFamily
 
 export module Spaced(F : KernelFamily) : ComponentFamily
     export family Parameters : Type = {kernel : F.Parameters, start : Real, spacing : Real}
-    export define valid(p : Parameters) : Bool !{} =
+    export define valid(p : Parameters, count : Int) : Bool !{} =
         let kernel_ok <- F.valid(p.kernel)
-        return kernel_ok && p.spacing > 0.0
+        if kernel_ok && p.spacing > 0.0 then
+            let last <- F.high(p.kernel)
+            let bounded <- Math.finite(last)
+            let upper_ok <- Math.finite(p.start + real(count - 1) * p.spacing + last)
+            return not bounded || upper_ok
+        else
+            return false
     export define value(p : Parameters, component : Int, lag : Real) : Real !{} =
         F.value(p.kernel, lag - p.start - real(component) * p.spacing)
     export define integral(p : Parameters, component : Int, lag : Real) : Real !{} =
@@ -318,16 +332,12 @@ export module Spaced(F : KernelFamily) : ComponentFamily
         return p.start + first
     export define high(p : Parameters, count : Int) : Real !{} =
         let last <- F.high(p.kernel)
-        let bounded <- Math.finite(last)
-        let upper = p.start + real(count - 1) * p.spacing + last
-        let upper_ok <- Math.finite(upper)
-        let undefined <- Math.nan()
-        return select(bounded && not upper_ok, undefined, upper)
+        return p.start + real(count - 1) * p.spacing + last
 
 export define components[K : Nat](module F : ComponentFamily, p : F.Parameters) : D.Result[Problem, Basis[K]] !{} =
     let indices = for k : Fin K. k
     let count = length(indices)
-    let valid <- F.valid(p)
+    let valid <- F.valid(p, count)
     if valid && count > 0 then
         let lower <- F.low(p, count)
         let upper <- F.high(p, count)
@@ -350,24 +360,55 @@ module SpacedTriangles = Spaced(Triangle)
 module SpacedBoxes = Spaced(Box)
 ```
 
-Every instance owes the same three laws: its integral is zero at its lower bound, its value vanishes outside its bounds, and its integral is an antiderivative of its value. `kernel_laws` states them once against the signature, and the property checks them for the three instances. The second property ties `tents` and `fir`, which are spaced triangles and boxes, to the closed forms `tents_value` and `fir_value` and to closed forms of their integrals.
+Every instance owes the same three laws: its integral is zero at its lower bound, its value vanishes outside its bounds, and its integral is an antiderivative of its value. `lag_laws` states them once for a basis, together with zero kernels and integrals below the lower bound and a constant integral above a finite upper bound, and `kernel_laws` and `component_laws` apply them to any instance of the two signatures. The first property checks them for the three kernel instances and the second for spaced triangles and boxes; the pages that define the other instances run them there. A test checks that `lag_laws` refuses six bases that each break one law, and that `kernel_laws` and `component_laws` refuse parameters that `single` and `components` refuse and an instance whose integral is raised above zero at its lower bound. The third property ties `tents` and `fir`, which are spaced triangles and boxes, to the closed forms `tents_value` and `fir_value` and to closed forms of their integrals.
 
 ```qvr
-define kernel_laws(module F : KernelFamily, p : F.Parameters, lag : Real) : Bool !{} =
+# The laws of a lag basis, at one lag: the integrals are zero at the lower
+# bound; the kernels are zero just outside each finite bound; below the lower
+# bound the kernels and integrals are zero; above a finite upper bound the
+# kernels are zero and the integrals keep their value at that bound; and
+# strictly inside the bounds a centered difference of the integrals is within
+# 1e-6 of the kernels, relative to their size.
+export define lag_laws[K : Nat](candidate : Basis[K], lag : Real) : Bool !{} =
     let step = 0.00001
-    let lower <- F.low(p)
-    let upper <- F.high(p)
-    let at_low <- F.integral(p, lower)
-    let below <- F.value(p, lower - step)
-    let bounded <- Math.finite(upper)
-    let above <- F.value(p, select(bounded, upper, lower) + step)
-    let inside = lag > lower + step && lag < select(bounded, upper, lag + 1.0) - step
-    let ahead <- F.integral(p, lag + step)
-    let behind <- F.integral(p, lag - step)
-    let center <- F.value(p, lag)
-    let slope = (ahead - behind) / (2.0 * step)
-    let derivative_ok = not inside || abs(slope - center) <= 1e-6 * (1.0 + abs(center))
-    return abs(at_low) <= 1e-12 && below == 0.0 && (not bounded || above == 0.0) && derivative_ok
+    let bounded <- Math.finite(candidate.high)
+    let upper = select(bounded, candidate.high, candidate.low + 1.0)
+    let at_low <- candidate.integrals(candidate.low)
+    let below <- candidate.values(candidate.low - step)
+    let above <- candidate.values(upper + step)
+    let at_high <- candidate.integrals(upper)
+    let at <- candidate.values(lag)
+    let area <- candidate.integrals(lag)
+    let anchored = max(abs(at_low)) <= 1e-12
+    let edges = max(abs(below)) <= 1e-12 && (not bounded || max(abs(above)) <= 1e-12)
+    let before = lag >= candidate.low || (max(abs(at)) <= 1e-12 && max(abs(area)) <= 1e-12)
+    let after = not bounded || lag <= candidate.high || (max(abs(at)) <= 1e-12 && max(abs(area - at_high)) <= 1e-12 * (1.0 + max(abs(at_high))))
+    if lag > candidate.low && lag < candidate.high then
+        let error <- slope_error[K](candidate, lag)
+        let scale = 1.0 + abs(at)
+        let slope = max(abs(error) / scale) <= 1e-6
+        return anchored && edges && before && after && slope
+    else
+        return anchored && edges && before && after
+
+# The laws of a lag basis, at every instance of `KernelFamily` through `single`.
+export define kernel_laws(module F : KernelFamily, p : F.Parameters, lag : Real) : Bool !{} =
+    let made <- single(F, p)
+    case made
+        D.Ok(b) =>
+            lag_laws[1](b, lag)
+        D.Err(_) =>
+            return false
+
+# The laws of a lag basis, at every instance of `ComponentFamily` through
+# `components`, for K components.
+export define component_laws[K : Nat](module F : ComponentFamily, p : F.Parameters, lag : Real) : Bool !{} =
+    let made <- components[K](F, p)
+    case made
+        D.Ok(b) =>
+            lag_laws[K](b, lag)
+        D.Err(_) =>
+            return false
 
 define every_kernel(lag : Real, width : Real) : Bool !{} =
     let pulse : Triangle.Parameters = {peak = 0.5 * width, end = 1.25 * width}
@@ -380,6 +421,88 @@ define every_kernel(lag : Real, width : Real) : Bool !{} =
 
 property "every kernel starts at zero area, vanishes outside its bounds, and integrates to its values" [numbers=float64] forall (lag : Real in [-1, 1/10, 7/20, 6/5, 4], width : Real in [1/2, 1, 3]) =
     expect every_kernel(lag, width)
+
+define every_spacing(lag : Real, spacing : Real) : Bool !{} =
+    let tent : SpacedTriangles.Parameters = {kernel = {peak = spacing, end = 2.0 * spacing}, start = -spacing, spacing = spacing}
+    let bins : SpacedBoxes.Parameters = {kernel = {low = 0.0, high = spacing}, start = 0.25, spacing = spacing}
+    let triangles <- component_laws[4](SpacedTriangles, tent, lag)
+    let boxes <- component_laws[3](SpacedBoxes, bins, lag)
+    return triangles && boxes
+
+property "evenly spaced kernels obey the laws of a lag basis" [numbers=float64] forall (lag : Real in [-1, 3/20, 11/20, 9/10, 7/4, 4], spacing : Real in [1/4, 1/2, 1]) =
+    expect every_spacing(lag, spacing)
+
+# A box on [0, 1] when kind is 0, and otherwise a basis that breaks one law:
+# 1 an integral that is not zero at the lower bound, 2 a kernel that is not
+# zero below it, 3 an integral that rises twice as fast as the kernel, 4 an
+# integral that keeps rising above the upper bound, 5 a kernel that is not
+# zero above it, and 6 an integral that is not zero below the lower bound.
+define flawed(kind : Int) : Basis[1] !{} =
+    return {values = values, integrals = integrals, low = 0.0, high = 1.0}
+where
+    define values(lag : Real) : Real[Fin 1] !{} =
+        let inside = select(lag >= 0.0 && lag < 1.0, 1.0, 0.0)
+        let early = select(kind == 2 && lag < 0.0, 1.0, 0.0)
+        let late = select(kind == 5 && lag > 1.0, 1.0, 0.0)
+        return [inside + early + late]
+    define integrals(lag : Real) : Real[Fin 1] !{} =
+        let clamped = select(lag < 0.0, 0.0, select(lag > 1.0, 1.0, lag))
+        let rate = select(kind == 3, 2.0, 1.0)
+        let drift = select(kind == 4 && lag > 1.0, lag - 1.0, 0.0)
+        let offset = select(kind == 1, 0.5, 0.0)
+        let before = select(kind == 6 && lag < 0.0, -1.0, 0.0)
+        return [rate * clamped + drift + offset + before]
+
+# A box on [0, 1] whose integral is raised by `offset`, so that it breaks the
+# first law unless the offset is zero.
+module RaisedBox : KernelFamily
+    export family Parameters : Type = {offset : Real}
+    export define valid(p : Parameters) : Bool !{} =
+        return true
+    export define value(p : Parameters, lag : Real) : Real !{} =
+        box_value(0.0, 1.0, lag)
+    export define integral(p : Parameters, lag : Real) : Real !{} =
+        let area <- box_integral(0.0, 1.0, lag)
+        return area + p.offset
+    export define low(p : Parameters) : Real !{} =
+        return 0.0
+    export define high(p : Parameters) : Real !{} =
+        return 1.0
+
+module SpacedRaisedBoxes = Spaced(RaisedBox)
+
+define refuses_flaws() : Bool !{} =
+    let sound <- flawed(0)
+    let inside <- lag_laws[1](sound, 0.5)
+    let early <- lag_laws[1](sound, -1.0)
+    let late <- lag_laws[1](sound, 2.0)
+    let unanchored <- flawed(1)
+    let leaking <- flawed(2)
+    let steep <- flawed(3)
+    let drifting <- flawed(4)
+    let lingering <- flawed(5)
+    let negative <- flawed(6)
+    let a <- lag_laws[1](unanchored, 0.5)
+    let b <- lag_laws[1](leaking, 0.5)
+    let c <- lag_laws[1](steep, 0.5)
+    let d <- lag_laws[1](drifting, 2.0)
+    let e <- lag_laws[1](lingering, 0.5)
+    let f <- lag_laws[1](negative, -1.0)
+    let reversed : Box.Parameters = {low = 1.0, high = 0.0}
+    let backward : SpacedBoxes.Parameters = {kernel = {low = 0.0, high = 1.0}, start = 0.0, spacing = -1.0}
+    let g <- kernel_laws(Box, reversed, 0.5)
+    let h <- component_laws[3](SpacedBoxes, backward, 0.5)
+    let level : RaisedBox.Parameters = {offset = 0.0}
+    let raised : RaisedBox.Parameters = {offset = 0.5}
+    let level_kernel <- kernel_laws(RaisedBox, level, 0.5)
+    let raised_kernel <- kernel_laws(RaisedBox, raised, 0.5)
+    let level_spaced <- component_laws[2](SpacedRaisedBoxes, {kernel = level, start = 0.0, spacing = 1.0}, 0.5)
+    let raised_spaced <- component_laws[2](SpacedRaisedBoxes, {kernel = raised, start = 0.0, spacing = 1.0}, 0.5)
+    let sound_drivers = level_kernel && level_spaced
+    return inside && early && late && sound_drivers && not (a || b || c || d || e || f || g || h || raised_kernel || raised_spaced)
+
+test "the laws of a lag basis refuse a basis that breaks any one of them, and refused parameters" [numbers=float64] =
+    expect refuses_flaws()
 
 define spaced_agrees(lag : Real, first : Real, spacing : Real) : Bool !{} =
     let made_tents <- tents[4](first, spacing)
@@ -408,23 +531,9 @@ property "spaced triangles and boxes are the tent and FIR bases" [numbers=float6
 
 The tests compare the bases with values that can be worked out by hand. The triangle with $p = 0.5$ and $e = 1$ has a unit peak, is zero on either side of its support, and has integral $e/2 = 0.5$ at its end. Two adjacent tents sum to one between their peaks, and the Erlang integral with shape 2 at one scale is $1 - 2/e$. The triangle and the composition tests compare exactly, and the tent and Erlang tests use an absolute tolerance of $10^{-12}$.
 
-The derivative test passes five of the bases back through `basis` with a tolerance of $10^{-6}$ and five checkpoints each, placed away from the jumps of the boxes and the kinks of the triangles. For the piecewise linear and constant kernels the centered difference is exact up to rounding, so this tolerance detects any error in an integral whose derivative is off by more than $10^{-6}$ at a checkpoint. The tent checkpoints lie between 0.05 and 0.45, where the last two of the seven tents are zero. The test thus establishes for those two only that their integrals are flat there.
-
 The composition test scales a triangle by three, delays a two-bin FIR basis by 0.5 s, and stacks them. It checks the bounds of the result, the order of its components, and their values and integrals at one lag each. The next test checks `finite_array` on an empty array, on large finite values, and on arrays that contain an infinity or a NaN. The last test checks the refusal of a kernel that does not vanish outside its bounds: a constant kernel on $[0, 1]$, whose integral is the lag, is refused, and a box on $[0, 1)$ is accepted.
 
 ```qvr
-define derivatives[K : Nat](made : D.Result[Problem, Basis[K]], checkpoints : Real[Fin 5]) : Bool !{} =
-    case made
-        D.Err(_) =>
-            return false
-        D.Ok(constructed) =>
-            let checked <- basis[K, 5](constructed.values, constructed.integrals, constructed.low, constructed.high, checkpoints, 1e-6)
-            case checked
-                D.Ok(_) =>
-                    return true
-                D.Err(_) =>
-                    return false
-
 define triangle_example() : Bool !{} =
     let made <- triangle(0.5, 1.0)
     case made
@@ -454,20 +563,6 @@ define erlang_example() : Bool !{} =
             return abs(cumulative[0] - 0.26424111765711533) < 1e-12
         D.Err(_) =>
             return false
-
-define all_derivatives() : Bool !{} =
-    let triangle_basis <- triangle(0.5, 1.0)
-    let box_basis <- box(0.0, 1.0)
-    let tent_basis <- tents[7](0.1, 0.1)
-    let fir_basis <- fir[3](0.0, 1.0)
-    let gamma_basis <- erlang(2, 1.0)
-    let checkpoints = [0.11, 0.23, 0.36, 0.61, 0.83]
-    let triangular <- derivatives[1](triangle_basis, checkpoints)
-    let rectangular <- derivatives[1](box_basis, checkpoints)
-    let tents_ok <- derivatives[7](tent_basis, [0.05, 0.15, 0.25, 0.35, 0.45])
-    let fir_ok <- derivatives[3](fir_basis, [0.15, 0.45, 1.25, 1.75, 2.5])
-    let gamma_ok <- derivatives[1](gamma_basis, checkpoints)
-    return triangular && rectangular && tents_ok && fir_ok && gamma_ok
 
 define composed_example() : Bool !{} =
     let pulse <- triangle(0.5, 1.0)
@@ -524,9 +619,6 @@ test "neighboring tents sum to one between their peaks" [numbers=float64] =
 
 test "the Erlang integral matches the incomplete gamma function" [numbers=float64] =
     expect erlang_example()
-
-test "the piecewise linear, FIR, and Erlang integrals differentiate to their kernels" [numbers=float64] =
-    expect all_derivatives()
 
 test "stacking retains scaled and delayed kernel components in order" [numbers=float64] =
     expect composed_example()

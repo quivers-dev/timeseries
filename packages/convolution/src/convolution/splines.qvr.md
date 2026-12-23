@@ -163,11 +163,12 @@ export family SplineModel : Type
 
 export module BSpline : Cv.ComponentFamily
     export family Parameters : Type = SplineModel
-    export define valid(p : Parameters) : Bool !{} =
+    # A basis of K splines needs K + degree + 1 knots.
+    export define valid(p : Parameters, components : Int) : Bool !{} =
         case p
             Knots[m](degree, knots) =>
                 let count = length(knots)
-                if count >= 2 && degree >= 0 then
+                if count >= 2 && degree >= 0 && count == components + degree + 1 then
                     let finite <- Cv.finite_array[m](knots)
                     let ordered <- ordered_knots[m](knots)
                     return finite && ordered && knots[0] < knots[count - 1]
@@ -194,34 +195,17 @@ export module BSpline : Cv.ComponentFamily
             Knots[m](_, knots) =>
                 return knots[length(knots) - 1]
 
-# A basis of K splines needs K + degree + 1 knots.
 export define bspline[K : Nat, m : Nat](degree : Int, knots : Real[Fin m]) : D.Result[Cv.Problem, Cv.Basis[K]] !{} =
-    let indices = for i : Fin K. i
-    if length(knots) == length(indices) + degree + 1 then
-        Cv.components[K](BSpline, Knots(degree, knots))
-    else
-        return D.Err(Cv.InvalidParameters)
+    Cv.components[K](BSpline, Knots(degree, knots))
 ```
 
 ## Tests
 
 The first test compares three values with closed forms to within $10^{-12}$. The cubic B-spline on the integer knots $-2, \ldots, 2$ takes the value $2/3$ at its center and $1/6$ one knot away, and the table with heights $0, 2, 0$ at lags $0, 1, 2$ has area $1.75$ up to $1.5$.
 
-The second test passes both bases back through `basis`, which requires a centered difference of each integral to agree with its kernel to within $10^{-6}$ at five lags. The knots of the spline are the integers from $-3$ to $4$, and the five lags fall in five of its seven intervals. The third test requires `InvalidParameters` for a table with a repeated lag, a table with a decreasing lag, knots that decrease and knots that are all equal. The last test builds a quadratic basis on the clamped knots $(0, 0, 0, 1, 2, 2, 2)$. It compares the values at 0, 0.5 and 2 and the integrals at 1 and 2 with closed forms, among them the value $(0, 0, 0, 1)$ at the last knot, and it passes the basis through `basis` at five lags. No test uses a repeated interior knot in a basis that is accepted.
+The second test requires `InvalidParameters` for a table with a repeated lag, a table with a decreasing lag, knots that decrease and knots that are all equal. The last test builds a quadratic basis on the clamped knots $(0, 0, 0, 1, 2, 2, 2)$. It compares the values at 0, 0.5 and 2 and the integrals at 1 and 2 with closed forms, among them the value $(0, 0, 0, 1)$ at the last knot. A property runs the root module's `kernel_laws` at a table and `component_laws` at the cubic and the clamped quadratic bases, and a test refuses a spline basis with the wrong number of components. No test uses a repeated interior knot in a basis that is accepted.
 
 ```qvr
-define derivatives[K : Nat](made : D.Result[Cv.Problem, Cv.Basis[K]], checkpoints : Real[Fin 5]) : Bool !{} =
-    case made
-        D.Err(_) =>
-            return false
-        D.Ok(constructed) =>
-            let checked <- Cv.basis[K, 5](constructed.values, constructed.integrals, constructed.low, constructed.high, checkpoints, 1e-6)
-            case checked
-                D.Ok(_) =>
-                    return true
-                D.Err(_) =>
-                    return false
-
 define closed_forms() : Bool !{} =
     let spline <- bspline[4, 8](3, [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0])
     let table <- tabulated[3]([0.0, 1.0, 2.0], [0.0, 2.0, 0.0])
@@ -233,13 +217,6 @@ define closed_forms() : Bool !{} =
             return abs(center[1] - 2.0 / 3.0) < 1e-12 && abs(neighbor[1] - 1.0 / 6.0) < 1e-12 && abs(trapezoids[0] - 1.75) < 1e-12
         _ =>
             return false
-
-define spline_derivatives() : Bool !{} =
-    let spline_basis <- bspline[4, 8](3, [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0])
-    let table_basis <- tabulated[3]([0.0, 1.0, 2.0], [0.0, 2.0, 0.0])
-    let spline_ok <- derivatives[4](spline_basis, [-2.3, -0.5, 0.3, 1.5, 3.5])
-    let table_ok <- derivatives[1](table_basis, [0.15, 0.55, 0.75, 1.25, 1.75])
-    return spline_ok && table_ok
 
 define refused(made : D.Result[Cv.Problem, Cv.Basis[1]]) : Bool !{} =
     case made
@@ -262,9 +239,6 @@ define unordered() : Bool !{} =
 test "the spline and tabulated bases match closed forms" [numbers=float64] =
     expect closed_forms()
 
-test "the spline and tabulated integrals differentiate to their kernels at five interior lags" [numbers=float64] =
-    expect spline_derivatives()
-
 test "tabulated lags must increase and spline knots must not decrease" [numbers=float64] =
     expect unordered()
 
@@ -283,13 +257,37 @@ define clamped_quadratic() : Bool !{} =
             let last_error = sum(abs(last - [0.0, 0.0, 0.0, 1.0]))
             let partial_error = sum(abs(partial - [1.0 / 3.0, 0.5, 1.0 / 6.0, 0.0]))
             let whole_error = sum(abs(whole - [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0]))
-            let differentiated <- derivatives[4](made, [0.2, 0.7, 1.1, 1.5, 1.9])
-            return start_error < 1e-12 && middle_error < 1e-12 && last_error < 1e-12 && abs(sum(last) - 1.0) < 1e-12 && partial_error < 1e-12 && whole_error < 1e-12 && differentiated
+            return start_error < 1e-12 && middle_error < 1e-12 && last_error < 1e-12 && abs(sum(last) - 1.0) < 1e-12 && partial_error < 1e-12 && whole_error < 1e-12
         D.Err(_) =>
             return false
 
 test "a quadratic basis on clamped knots sums to one at the last knot and has closed-form integrals" [numbers=float64] =
     expect clamped_quadratic()
+
+define spline_laws(lag : Real) : Bool !{} =
+    let table = Table([0.0, 1.0, 2.0, 3.5], [0.0, 2.0, -0.5, 0.0])
+    let cubic = Knots(3, [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0])
+    let clamped = Knots(2, [0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0])
+    let tabulated_ok <- Cv.kernel_laws(Tabulated, table, lag)
+    let cubic_ok <- Cv.component_laws[4](BSpline, cubic, lag)
+    let clamped_ok <- Cv.component_laws[4](BSpline, clamped, lag)
+    return tabulated_ok && cubic_ok && clamped_ok
+
+property "tabulated kernels and B-splines obey the laws of a lag basis" [numbers=float64] forall (lag : Real in [-4, -23/10, -1/2, 3/20, 3/10, 7/10, 11/10, 3/2, 19/10, 3, 7/2, 5]) =
+    expect spline_laws(lag)
+
+define miscounted() : Bool !{} =
+    let knots = [0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0]
+    let short <- Cv.components[3](BSpline, Knots(2, knots))
+    let long <- Cv.components[5](BSpline, Knots(2, knots))
+    case (short, long)
+        (D.Err(Cv.InvalidParameters), D.Err(Cv.InvalidParameters)) =>
+            return true
+        _ =>
+            return false
+
+test "a spline basis refuses a count other than the knots minus the degree minus one" [numbers=float64] =
+    expect miscounted()
 ```
 
 ## References

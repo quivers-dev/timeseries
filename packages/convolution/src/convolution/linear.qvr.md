@@ -94,9 +94,9 @@ export module LinearKernel(Axis : StateAxis) : Cv.KernelFamily
 
 ## Tests
 
-The tests compare each response with a closed form at one lag, so they support the implementation at those systems and lags only. The numbered system with $A = -1$ and $b = c = 1$ has $h(1) = e^{-1}$ and $H(1) = 1 - e^{-1}$, which the test requires to within $10^{-12}$. It also passes the system through `basis` in the [root module](../convolution.qvr.md), which requires that a centered difference of the integral agree with the kernel to within $10^{-6}$ at five lags between 0.11 and 0.83.
+The tests compare each response with a closed form at one lag, so they support the implementation at those systems and lags only. The numbered system with $A = -1$ and $b = c = 1$ has $h(1) = e^{-1}$ and $H(1) = 1 - e^{-1}$, which the test requires to within $10^{-12}$.
 
-A system with one named component that decays at rate 2, with $b = c = 1$, has $h(1) = e^{-2}$ and $H(1) = (1 - e^{-2})/2$. A system with two named components has the same response when both decay at that rate and $c^{\mathsf T} b = 1$, and the test checks this agreement to within $10^{-12}$ for $b = (1, 2)$ and $c = (0.5, 0.25)$. Both of those matrices are invertible. The last test thus takes the singular matrix $A = \begin{pmatrix} 0 & 0 \\ 1 & -1 \end{pmatrix}$ with $b = (1, 0)$, in which the first state integrates the input. Reading out the first state gives $h(2) = 1$ and $H(2) = 2$, and reading out the second gives $h(1) = 1 - e^{-1}$ and $H(1) = e^{-1}$. The test checks these values to within $10^{-12}$ in the numbered and the named form, and it passes the second system through `basis` at five lags.
+A system with one named component that decays at rate 2, with $b = c = 1$, has $h(1) = e^{-2}$ and $H(1) = (1 - e^{-2})/2$. A system with two named components has the same response when both decay at that rate and $c^{\mathsf T} b = 1$, and the test checks this agreement to within $10^{-12}$ for $b = (1, 2)$ and $c = (0.5, 0.25)$. Both of those matrices are invertible. The last test thus takes the singular matrix $A = \begin{pmatrix} 0 & 0 \\ 1 & -1 \end{pmatrix}$ with $b = (1, 0)$, in which the first state integrates the input. Reading out the first state gives $h(2) = 1$ and $H(2) = 2$, and reading out the second gives $h(1) = 1 - e^{-1}$ and $H(1) = e^{-1}$. The test checks these values to within $10^{-12}$ in the numbered and the named form. A property runs the root module's `kernel_laws` at one- and two-state systems, one of them singular.
 
 ```qvr
 module Named : StateAxis
@@ -129,12 +129,7 @@ define numbered_example() : Bool !{} =
         D.Ok(s) =>
             let decay <- s.values(1.0)
             let integrated <- s.integrals(1.0)
-            let checked <- Cv.basis[1, 5](s.values, s.integrals, s.low, s.high, [0.11, 0.23, 0.36, 0.61, 0.83], 1e-6)
-            case checked
-                D.Ok(_) =>
-                    return abs(decay[0] - exp(-1.0)) < 1e-12 && abs(integrated[0] - (1.0 - exp(-1.0))) < 1e-12 && s.low == 0.0
-                D.Err(_) =>
-                    return false
+            return abs(decay[0] - exp(-1.0)) < 1e-12 && abs(integrated[0] - (1.0 - exp(-1.0))) < 1e-12 && s.low == 0.0
         D.Err(_) =>
             return false
 
@@ -157,12 +152,7 @@ define singular_numbered() : Bool !{} =
             let ramp <- s.integrals(2.0)
             let rise <- r.values(1.0)
             let lagged <- r.integrals(1.0)
-            let checked <- Cv.basis[1, 5](r.values, r.integrals, r.low, r.high, [0.11, 0.23, 0.36, 0.61, 0.83], 1e-6)
-            case checked
-                D.Ok(_) =>
-                    return abs(held[0] - 1.0) < 1e-12 && abs(ramp[0] - 2.0) < 1e-12 && abs(rise[0] - (1.0 - exp(-1.0))) < 1e-12 && abs(lagged[0] - exp(-1.0)) < 1e-12
-                D.Err(_) =>
-                    return false
+            return abs(held[0] - 1.0) < 1e-12 && abs(ramp[0] - 2.0) < 1e-12 && abs(rise[0] - (1.0 - exp(-1.0))) < 1e-12 && abs(lagged[0] - exp(-1.0)) < 1e-12
         _ =>
             return false
 
@@ -180,6 +170,18 @@ define singular_named() : Bool !{} =
 test "a singular system with an integrator has the closed-form response and integral" [numbers=float64] =
     expect singular_numbered()
     expect singular_named()
+
+define linear_laws(lag : Real, rate : Real) : Bool !{} =
+    let decaying : SingletonKernel.Parameters = {dynamics = [[-rate]], drive = [1.0], readout = [1.0]}
+    let coupled : NamedKernel.Parameters = {dynamics = [[-rate, 0.5], [1.0, -1.0]], drive = [1.0, 0.0], readout = [0.25, 1.0]}
+    let integrating : NamedKernel.Parameters = {dynamics = [[0.0, 0.0], [rate, -1.0]], drive = [1.0, 0.0], readout = [1.0, 0.5]}
+    let one <- Cv.kernel_laws(SingletonKernel, decaying, lag)
+    let two <- Cv.kernel_laws(NamedKernel, coupled, lag)
+    let singular <- Cv.kernel_laws(NamedKernel, integrating, lag)
+    return one && two && singular
+
+property "linear-system kernels obey the laws of a lag basis" [numbers=float64] forall (lag : Real in [-1, 1/10, 23/100, 61/100, 2, 7], rate : Real in [1/2, 2, 5]) =
+    expect linear_laws(lag, rate)
 ```
 
 ## References

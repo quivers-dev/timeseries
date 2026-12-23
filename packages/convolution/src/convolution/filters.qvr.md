@@ -172,8 +172,13 @@ define unknown_resampling() : Bool !{} =
     let steps : D.List[S.Step] = D.Cons(S.Resampled(rate, rate, "unregistered"), D.Nil)
     let source : S.Series[Recording, 2, 1] = S.Series(grid, [[0.0], [0.0]], [[true], [true]], [true, false], steps)
     let result <- conditioned[Recording, 2, 1](source, [[1.0], [2.0]])
-    case result
-        D.Err(Cv.Unreproducible) =>
+    let infinity <- Math.inf()
+    let taps : Real[Fin 2] = [0.5, infinity]
+    let infinite_steps : D.List[S.Step] = D.Cons(S.Filtered(taps, S.Causal), D.Nil)
+    let infinite_source : S.Series[Recording, 2, 1] = S.Series(grid, [[0.0], [0.0]], [[true], [true]], [true, false], infinite_steps)
+    let infinite_tap <- conditioned[Recording, 2, 1](infinite_source, [[1.0], [2.0]])
+    case (result, infinite_tap)
+        (D.Err(Cv.Unreproducible), D.Err(Cv.InvalidParameters)) =>
             return true
         _ =>
             return false

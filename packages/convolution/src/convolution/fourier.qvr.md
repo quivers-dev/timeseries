@@ -58,7 +58,7 @@ define window_valid(duration : Real) : Bool !{} =
 
 export module Harmonics : Cv.ComponentFamily
     export family Parameters : Type = {duration : Real}
-    export define valid(p : Parameters) : Bool !{} =
+    export define valid(p : Parameters, count : Int) : Bool !{} =
         window_valid(p.duration)
     export define value(p : Parameters, component : Int, lag : Real) : Real !{} =
         harmonic(component, p.duration, lag)
@@ -88,7 +88,7 @@ define hann_integral(component : Int, duration : Real, lag : Real) : Real !{} =
 
 export module TaperedHarmonics : Cv.ComponentFamily
     export family Parameters : Type = {duration : Real}
-    export define valid(p : Parameters) : Bool !{} =
+    export define valid(p : Parameters, count : Int) : Bool !{} =
         window_valid(p.duration)
     export define value(p : Parameters, component : Int, lag : Real) : Real !{} =
         let at <- harmonic(component, p.duration, lag)
@@ -109,21 +109,9 @@ export define hann_fourier[K : Nat](duration : Real) : D.Result[Cv.Problem, Cv.B
 
 The first test uses a tapered basis with five components on a window of $d = 4$. At $\ell = 1$ the taper is $1/2$, so the constant and the first sine take the value $1/2$ and the first cosine is zero. Over the whole window, the Hann taper integrates to $d/2$ and its product with the first cosine to $-d/4$, while its products with the first sine and with the second sine and cosine integrate to zero. The test requires these values to within $10^{-12}$, and an integral of exactly zero before the window.
 
-The second test passes the untapered basis with three components back through `basis`, which requires a centered difference of each integral to agree with its kernel to within $10^{-6}$ at five interior lags. The first test checks the tapered integrals only at the ends of the window, where every untapered integral of a sine or cosine vanishes, and so it constrains the coefficients of their constant terms alone. The third test passes a tapered basis of five components on a window of 4 s through `basis` at five interior lags, which checks the remaining coefficients against the kernels.
+The first test checks the tapered integrals only at the ends of the window, where every untapered integral of a sine or cosine vanishes, and so it constrains the coefficients of their constant terms alone. A property runs the root module's `component_laws` at five untapered and six tapered harmonics on windows of 1 s and 4 s, which checks the remaining coefficients against the kernels.
 
 ```qvr
-define derivatives[K : Nat](made : D.Result[Cv.Problem, Cv.Basis[K]], checkpoints : Real[Fin 5]) : Bool !{} =
-    case made
-        D.Err(_) =>
-            return false
-        D.Ok(constructed) =>
-            let checked <- Cv.basis[K, 5](constructed.values, constructed.integrals, constructed.low, constructed.high, checkpoints, 1e-6)
-            case checked
-                D.Ok(_) =>
-                    return true
-                D.Err(_) =>
-                    return false
-
 define hann_fixture() : Bool !{} =
     let candidate <- hann_fourier[5](4.0)
     case candidate
@@ -135,20 +123,16 @@ define hann_fixture() : Bool !{} =
         D.Err(_) =>
             return false
 
-define periodic_derivatives() : Bool !{} =
-    let periodic_basis <- fourier[3](1.0)
-    derivatives[3](periodic_basis, [0.11, 0.23, 0.36, 0.61, 0.83])
-
 test "Hann-tapered harmonics give the integrated first cosine and constant" [numbers=float64] =
     expect hann_fixture()
 
-test "the harmonic integrals differentiate to their kernels at five interior lags" [numbers=float64] =
-    expect periodic_derivatives()
+define harmonic_laws(lag : Real, duration : Real) : Bool !{} =
+    let window : Harmonics.Parameters = {duration = duration}
+    let tapered : TaperedHarmonics.Parameters = {duration = duration}
+    let plain <- Cv.component_laws[5](Harmonics, window, lag)
+    let hann <- Cv.component_laws[6](TaperedHarmonics, tapered, lag)
+    return plain && hann
 
-define tapered_derivatives() : Bool !{} =
-    let tapered_basis <- hann_fourier[5](4.0)
-    derivatives[5](tapered_basis, [0.3, 1.1, 1.9, 2.7, 3.6])
-
-test "the tapered integrals differentiate to their kernels at five interior lags" [numbers=float64] =
-    expect tapered_derivatives()
+property "harmonic and tapered harmonic bases obey the laws of a lag basis" [numbers=float64] forall (lag : Real in [-1, 11/100, 3/10, 61/100, 11/10, 19/10, 27/10, 18/5, 6], duration : Real in [1, 4]) =
+    expect harmonic_laws(lag, duration)
 ```
