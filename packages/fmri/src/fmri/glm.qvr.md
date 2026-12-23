@@ -127,7 +127,7 @@ export module ConditionalSeries(Noise : S.GaussianSeriesNoise)
 
 ## Examples
 
-The first test applies the three mean functions to a small design. With a single basis function of weight one, `separable` agrees with `linear`, and the second echo, with gain 2 and offset 1, maps the means $(2, 3)$ to $(5, 7)$.
+The first test applies the three mean functions to a small design. With a single basis function of weight one, `separable` agrees with `linear`. With the basis weights $(1/2, 2)$, the two conditions of the first volume have effects $1/2 + 4 = 9/2$ and $2$, and those of the second $3/2$ and $5/2$, so the coefficients $(2, 3)$ give the means $15$ and $21/2$. The second echo, with gain 2 and offset 1, maps the means $(2, 3)$ to $(5, 7)$.
 
 In the second test, the noise is first-order autoregressive (AR(1)) with coefficient $1/2$ and unit innovation variance, and the middle of three volumes is neither used nor scored. Given a first residual of $2$, the third has mean $2/4 = 1/2$ and variance $1 + 1/4$, and the test compares the conditional score of a third residual of $1$ with the normal log density at those values. Under independent noise with unit variance, the same volume is scored from the mean alone. The test also checks that identical conditioning and held-out sets are rejected, and that two volumes held out under independent noise score the mean of their two normal log densities.
 
@@ -144,9 +144,11 @@ define mean_example() : Bool !{} =
     let separated : Real[Fin 2, Fin 2, Fin 1] = [[[1.0], [0.0]], [[0.0], [1.0]]]
     let fitted <- linear[2, 2](design, [2.0, 3.0])
     let constrained <- separable[2, 2, 1](separated, [2.0, 3.0], [1.0])
+    let shaped : Real[Fin 2, Fin 2, Fin 2] = [[[1.0, 2.0], [0.0, 1.0]], [[3.0, 0.0], [1.0, 1.0]]]
+    let weighted <- separable[2, 2, 2](shaped, [2.0, 3.0], [0.5, 2.0])
     let recorded <- echoes[2, 2](fitted, [1.0, 2.0], [0.0, 1.0])
     let second : Real[Fin 2] = [recorded[0, 1], recorded[1, 1]]
-    return sum(abs(fitted - constrained)) < 1e-12 && sum(abs(second - [5.0, 7.0])) < 1e-12
+    return sum(abs(fitted - constrained)) < 1e-12 && sum(abs(weighted - [15.0, 10.5])) < 1e-12 && sum(abs(second - [5.0, 7.0])) < 1e-12
 
 define conditional_example() : Bool !{} =
     let p : S.Ar1.Parameters = {innovation_sd = 1.0, rho = 0.5}
