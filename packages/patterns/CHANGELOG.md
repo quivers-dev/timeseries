@@ -6,5 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- `patterns.distances`, `patterns.components` and `patterns.intersubject` compute squared distances, cross-validated distances, covariance-component log densities, and correlations of aligned series.
-- `patterns.design` checks whether two sets of predictors can produce the same means, by comparing the ranks of their column spaces.
+- [`patterns`](src/patterns.qvr.md) re-exports the distances, the component likelihood, and the correlation of the three modules below.
+- [`patterns.distances`](src/patterns/distances.qvr.md) provides `euclidean_squared`, `mahalanobis_squared`, and `crossnobis`, the squared Euclidean, Mahalanobis, and cross-validated Mahalanobis distances between condition patterns. The signature `ChannelMetric`, with the instances `Euclidean` and `Whitened`, states the inner product of which they are values, and `squared_distance` is written once against it.
+- [`patterns.components`](src/patterns/components.qvr.md) provides `marginal_covariance` and `marginal_score`, the covariance and the Gaussian log density of one channel's observations under a model of the covariance among condition responses. The programs `pattern_marginal` and `pattern_joint` state the model with the responses integrated out and given.
+- [`patterns.intersubject`](src/patterns/intersubject.qvr.md) provides `correlation`, the Pearson correlation of two aligned series, which returns `None` when either series is constant.
+- [`patterns.design`](src/patterns/design.qvr.md) provides `linear_means`, which compares the column spaces of two sets of predictors under shared controls by numerical rank and returns a `Comparison`, or `InvalidTolerance` for a tolerance it cannot use.
