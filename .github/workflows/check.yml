@@ -32,6 +32,8 @@ jobs:
       - name: Check the members and list them
         id: members
         run: qvr ci layout
+      - name: Check the README install fences and named Quivers versions
+        run: python -m pytest -q -p no:cacheprovider checks/test_layout.py
 
   source:
     name: Check ${{ matrix.member }} (${{ matrix.os }})
