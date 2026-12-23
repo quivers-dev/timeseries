@@ -44,7 +44,7 @@ The table below lists every public module with its principal exports and the mat
 
 The package does not read scanner or BIDS files, preprocess images, or fit models. It supplies the means and likelihoods that a fitting procedure evaluates.
 
-[`convolution`](https://github.com/quivers-dev/timeseries/tree/main/packages/convolution) computes predicted signals from events and response functions, [`observation`](https://github.com/quivers-dev/timeseries/tree/main/packages/observation) provides the noise models, and [`neurodynamics`](https://github.com/aaronstevenwhite/process-models/tree/main/packages/neurodynamics) provides models of neural activity.
+[`convolution`](../convolution/) computes predicted signals from events and response functions, [`observation`](../observation/) provides the noise models, and [`neurodynamics`](https://github.com/aaronstevenwhite/process-models/tree/v0.1.0/packages/neurodynamics) provides models of neural activity.
 
 ## Examples
 

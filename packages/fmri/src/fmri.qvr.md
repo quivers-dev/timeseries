@@ -27,7 +27,7 @@ The remaining modules are imported separately.
 - [`fmri.noise`](fmri/noise.qvr.md) gives autocorrelated noise with independent measurement error.
 - [`fmri.connectivity`](fmri/connectivity.qvr.md) relates activity in different regions, and [`fmri.resting`](fmri/resting.qvr.md) measures the amplitude of slow fluctuations.
 
-The [classic balloon model example](fmri/examples/classic_vascular.qvr.md) composes the vascular equations, and the [SPM12 response example](fmri/examples/spm_response.qvr.md) states the default response of that software. An [example in `neurodynamics`](https://github.com/aaronstevenwhite/process-models/blob/main/packages/neurodynamics/src/neurodynamics/examples/spm_dcm.qvr.md) pairs the vascular equations with the regional neural equations and priors of SPM12.
+The [classic balloon model example](fmri/examples/classic_vascular.qvr.md) composes the vascular equations, and the [SPM12 response example](fmri/examples/spm_response.qvr.md) states the default response of that software. An [example in `neurodynamics`](https://github.com/aaronstevenwhite/process-models/blob/v0.1.0/packages/neurodynamics/src/neurodynamics/examples/spm_dcm.qvr.md) pairs the vascular equations with the regional neural equations and priors of SPM12.
 
 ## Package references
 

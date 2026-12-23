@@ -53,7 +53,7 @@ export define beta_series[Trial : Nat, Region : Nat](
 
 ## Cross-spectra of recorded signals
 
-A dynamical model predicts how regions covary at each frequency, but the vascular response alters both the amplitude and the phase of each region's signal before it is recorded. Let linearized neural dynamics have the transfer function $H(\omega)$ from inputs to regions, as in [`convolution.transfer`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution/transfer.qvr.md), let the inputs have spectrum $S_u$, and let $g_i(\omega)$ be the complex gain of the vascular response of region $i$. With measurement noise of spectrum $S_\epsilon$, the recorded spectrum is
+A dynamical model predicts how regions covary at each frequency, but the vascular response alters both the amplitude and the phase of each region's signal before it is recorded. Let linearized neural dynamics have the transfer function $H(\omega)$ from inputs to regions, as in [`convolution.transfer`](../../../convolution/src/convolution/transfer.qvr.md), let the inputs have spectrum $S_u$, and let $g_i(\omega)$ be the complex gain of the vascular response of region $i$. With measurement noise of spectrum $S_\epsilon$, the recorded spectrum is
 
 $$
 \operatorname{diag}(g)\, H\, S_u\, H^{*} \operatorname{diag}(g)^{*} + S_\epsilon.

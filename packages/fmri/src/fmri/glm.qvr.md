@@ -3,7 +3,7 @@ title: "Regression on recorded volumes"
 description: "Regression means and masked likelihoods for recorded volumes, with conditional prediction under noise models that provide it."
 ---
 
-A regression on fMRI data is judged by how well a predicted time course accounts for the volumes that were recorded and for volumes that were held out. In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module computes regression means and scores recorded volumes under a [series noise model](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series.qvr.md).
+A regression on fMRI data is judged by how well a predicted time course accounts for the volumes that were recorded and for volumes that were held out. In the general linear model for fMRI, the signal at a voxel is a weighted sum of predicted responses plus noise that is correlated over time. This module computes regression means and scores recorded volumes under a [series noise model](../../../observation/src/observation/series.qvr.md).
 
 ## Means
 
@@ -47,7 +47,7 @@ export define echoes[n : Nat, e : Nat](
 
 ## Scoring recorded and held-out volumes
 
-`Series(Noise)` combines a mean with a noise model that has the [`SeriesNoise`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/interface.qvr.md) interface. Its program `response_law` states the model: the response is the mean plus noise, and the program observes the residuals under the law of the noise model. `observed` marks the volumes that are scored, and `first` marks the volumes that begin a run, where the noise starts anew. Residuals at unmarked volumes are set to zero before the noise model receives them, so a missing value there does not affect the score.
+`Series(Noise)` combines a mean with a noise model that has the [`SeriesNoise`](../../../observation/src/observation/series/interface.qvr.md) interface. Its program `response_law` states the model: the response is the mean plus noise, and the program observes the residuals under the law of the noise model. `observed` marks the volumes that are scored, and `first` marks the volumes that begin a run, where the noise starts anew. Residuals at unmarked volumes are set to zero before the noise model receives them, so a missing value there does not affect the score.
 
 `log_density` checks the noise parameters and the residuals at the marked volumes, and it then returns the log weight of `response_law`.
 

@@ -107,7 +107,7 @@ where $h_{\delta + \Delta}$ has its onset delayed by $\Delta$ and $h_{w_1 + \Del
 
 The parameters are valid when the reference, the delayed response, and the widened response are each valid and both steps are positive and finite. Since differencing is linear, `integrals` applies the same differences to the three integrals.
 
-We follow [SPM12](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_get_bf.m) in the form of the two differences, which it computes with $\Delta = 1$ and $\Delta' = 0.01$ seconds. SPM12 also normalizes each sampled response and orthogonalizes the columns, which this module does not do, so coefficients from the two are on different scales. Finite impulse response, Fourier, and spline bases are in [`convolution`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution.qvr.md).
+We follow [SPM12](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_get_bf.m) in the form of the two differences, which it computes with $\Delta = 1$ and $\Delta' = 0.01$ seconds. SPM12 also normalizes each sampled response and orthogonalizes the columns, which this module does not do, so coefficients from the two are on different scales. Finite impulse response, Fourier, and spline bases are in [`convolution`](../../../convolution/src/convolution.qvr.md).
 
 ```qvr
 export module GammaPerturbations : ResponseBasis
@@ -164,7 +164,7 @@ $$
 \exp\!\left(\ell\begin{pmatrix}A&b\\0&0\end{pmatrix}\right) = \begin{pmatrix} e^{A\ell} & \int_0^{\ell} e^{As}\,b\,\mathrm{d}s\\ 0 & 1\end{pmatrix},
 $$
 
-which does not require $A$ to be invertible. [`convolution.linear`](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution/linear.qvr.md) gives the construction.
+which does not require $A$ to be invertible. [`convolution.linear`](../../../convolution/src/convolution/linear.qvr.md) gives the construction.
 
 `Linearized(V)` is the `ResponseBasis` whose single component is this response for a vascular model `V`. Its parameters are those of the physiological model (the transit time of blood, for instance) in place of delays and dispersions, and they are valid exactly when `V.valid` holds. Each call linearizes `V` at rest and passes the result to `convolution.linear`.
 
@@ -197,7 +197,7 @@ export module Linearized(V : Vascular.VascularModel) : ResponseBasis
 
 ## Response bases as component families
 
-A response basis is also a [component family](https://github.com/quivers-dev/timeseries/blob/main/packages/convolution/src/convolution.qvr.md#the-kernel-family) of `convolution` whose components are counted by position: component $k$ is the symbol of `Component` at position $k$. `Positional(R)` is that family for a basis `R`. Its parameters are valid for a count of components exactly when they are valid for `R` and the count is the size of `Component`, and its bounds are those of `R`. `Cv.components[K](Positional(R), p)` is thus a lag basis that every consumer of `convolution` accepts.
+A response basis is also a [component family](../../../convolution/src/convolution.qvr.md#the-kernel-family) of `convolution` whose components are counted by position: component $k$ is the symbol of `Component` at position $k$. `Positional(R)` is that family for a basis `R`. Its parameters are valid for a count of components exactly when they are valid for `R` and the count is the size of `Component`, and its bounds are those of `R`. `Cv.components[K](Positional(R), p)` is thus a lag basis that every consumer of `convolution` accepts.
 
 ```qvr
 export module Positional(R : ResponseBasis) : Cv.ComponentFamily

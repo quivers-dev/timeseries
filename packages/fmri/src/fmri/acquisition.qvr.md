@@ -7,7 +7,7 @@ A prediction for fMRI needs the time at which each measurement in a run was take
 
 ## Volumes, units, and microtime bins
 
-An `Acquisition` holds a metric clock, the start $t_0$ of the first volume in units of that clock, and the volume rate as a [rate](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md) $p/q$ in volumes per clock unit, so that the repetition time is $T_R = q/p$. A repetition time of 2 seconds on a clock in seconds is the rate $1/2$, and one of 720 milliseconds on a clock in milliseconds is the rate $1/720$. The volumes are then the sampling grid of `clocks.grids` with origin $t_0$ and that rate, and `volumes` returns it. Its times are
+An `Acquisition` holds a metric clock, the start $t_0$ of the first volume in units of that clock, and the volume rate as a [rate](../../../clocks/src/clocks/grids.qvr.md) $p/q$ in volumes per clock unit, so that the repetition time is $T_R = q/p$. A repetition time of 2 seconds on a clock in seconds is the rate $1/2$, and one of 720 milliseconds on a clock in milliseconds is the rate $1/720$. The volumes are then the sampling grid of `clocks.grids` with origin $t_0$ and that rate, and `volumes` returns it. Its times are
 
 $$t_j = t_0 + j\, T_R.$$
 
