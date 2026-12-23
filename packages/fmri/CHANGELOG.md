@@ -21,3 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - [`fmri.vascular.balloon`](src/fmri/vascular/balloon.qvr.md) provides `Windkessel`, the balloon model of venous volume and deoxyhemoglobin.
 - [`fmri.vascular.readout`](src/fmri/vascular/readout.qvr.md) provides the `BoldCoefficients` signature and the readout `Bold` over it, with the instances `ClassicReadout` and `RevisedReadout`, and the `Perfusion` readout.
 - The examples build a classic vascular model and state the SPM12 response.
+
+## Lineage
+
+- Pending, unreleased. Package derivation that splits `@aaronstevenwhite.io/response_models` 0.1.0 among seven packages of this workspace, each at 0.1.0: `@quivers.dev/fmri` and `convolution`, `observation`, `chronometry`, `electrophysiology`, `eeg`, `meg`. The claim is declared with the first release of the workspace and no record exists yet, so this entry does not map the modules of `response_models` to their destinations. The [workspace changelog](https://github.com/quivers-dev/timeseries/blob/main/CHANGELOG.md#lineage) lists the related claims.
