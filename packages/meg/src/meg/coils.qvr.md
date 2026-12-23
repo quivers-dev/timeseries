@@ -47,7 +47,7 @@ export define difference(
 
 For an axial gradiometer, $u$ is the normal $n$, and for a planar gradiometer, $u$ lies in the plane of the coil. Both respond weakly to distant sources, whose fields are nearly uniform over the sensor.
 
-`difference` returns `InvalidParameters`, the error of [`electrophysiology.preprocess`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/preprocess.qvr.md), for a separation that is zero or not finite, since the weights divide by it. A negative separation is accepted and gives the same coil with its two points exchanged. The function does not check that the normal and the direction are unit vectors, and the direction must be one for $\delta$ to be the distance between the points. A coil with spatial extent is described by supplying its own points and weights to the `Coil` record.
+`difference` returns `InvalidParameters`, the error of [`electrophysiology.preprocess`](../../../electrophysiology/src/electrophysiology/preprocess.qvr.md), for a separation that is zero or not finite, since the weights divide by it. A negative separation is accepted and gives the same coil with its two points exchanged. The function does not check that the normal and the direction are unit vectors, and the direction must be one for $\delta$ to be the distance between the points. A coil with spatial extent is described by supplying its own points and weights to the `Coil` record.
 
 ## Example
 

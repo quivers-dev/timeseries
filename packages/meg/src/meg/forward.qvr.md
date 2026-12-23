@@ -9,7 +9,7 @@ The forward model for MEG gives what each magnetic sensor records when a current
 
 Let $F$ give the response of each raw sensor to a unit current at each source, including the orientation and sensitivity of the sensor, and let $P$ map raw sensors to channels, as when a system subtracts the signal of reference sensors. For source amplitudes $J$, with a row for each time, the predicted recording is $JFP$.
 
-The `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md) pairs $F$ and $P$, and the `project` of that module computes the product. Its `raw_project` computes $JF$ alone, for systems whose channels are the raw sensors. The types ensure that the dimensions of the matrices agree, and the order of the sensors in the columns of $F$ and the rows of $P$ is a precondition on the caller.
+The `Field` of [`electrophysiology.forward`](../../../electrophysiology/src/electrophysiology/forward.qvr.md) pairs $F$ and $P$, and the `project` of that module computes the product. Its `raw_project` computes $JF$ alone, for systems whose channels are the raw sensors. The types ensure that the dimensions of the matrices agree, and the order of the sensors in the columns of $F$ and the rows of $P$ is a precondition on the caller.
 
 In the test below, the lead field is the identity, so that the raw sensors record the currents $(3, 5)$, and a channel that subtracts the second sensor from the first records $-2$.
 
@@ -121,7 +121,7 @@ test "the sphere adds return currents to the tangential field" [numbers=float64]
 
 ## Lead fields
 
-A model of the head is a `FieldConductor` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the field at a point for a source. This module has two instances, each with the constant `scale` as its one parameter. `InfiniteMedium` reads `infinite_dipole`, and `OriginSphere` reads `sphere_dipole` for a sphere centered at the origin. `Sphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the parameters of the sphere as `medium`.
+A model of the head is a `FieldConductor` of [`electrophysiology.forward`](../../../electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the field at a point for a source. This module has two instances, each with the constant `scale` as its one parameter. `InfiniteMedium` reads `infinite_dipole`, and `OriginSphere` reads `sphere_dipole` for a sphere centered at the origin. `Sphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the parameters of the sphere as `medium`.
 
 `Coils(M)` is the sensor array of a conductor `M` whose sensors are coils, given as arrays of points, normals, and weights with one row for each sensor. Its `respond` reads the conductor at the points of each coil and passes the field to `respond` of [`meg.coils`](coils.qvr.md). The `values` of `F.ArrayField(Coils(M))` computes $F$: for source $s$ and a sensor $j$ with points $x_k$, normals $n_k$, and weights $w_k$,
 
@@ -129,7 +129,7 @@ $$F_{sj} = \sum_k w_k\; n_k \cdot B_s(x_k),$$
 
 where $B_s$ is the field of a dipole at the position of source $s$ with its moment. Each source has a fixed moment, and so a source with free orientation occupies three rows. None of these modules checks its parameters or its geometry.
 
-Positions and orientations must be expressed in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames. Every sensor in an array must have the same number of points, though weights of zero can pad the smaller ones. A padding point must still be a valid point for the conductor, since its field is evaluated before it is multiplied by zero.
+Positions and orientations must be expressed in one coordinate frame, and [`electrophysiology.frames`](../../../electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames. Every sensor in an array must have the same number of points, though weights of zero can pad the smaller ones. A padding point must still be a valid point for the conductor, since its field is evaluated before it is multiplied by zero.
 
 The test places a tangential and a radial source at one position in a sphere whose center is at $(2, 3, 4)$. Two sensors at one position with opposite normals have opposite responses to the first source, and so a channel that takes their difference records twice the response of either, $2/(5\sqrt{5})$, which the test checks to within $10^{-12}$. Neither sensor responds to the second source, whose amplitude of 5 thus leaves the channel unchanged, and the test requires that row of the lead field to be exactly zero.
 

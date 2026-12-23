@@ -34,7 +34,7 @@ The following table lists the public modules, their exports, and the mathematics
 | [`meg.forward`](src/meg/forward.qvr.md) | `infinite_dipole`, `sphere_dipole`, `InfiniteMedium`, `OriginSphere`, `Sphere`, `Coils` | dipole fields in an unbounded medium and outside a spherically symmetric conductor |
 | [`meg.sss`](src/meg/sss.qvr.md) | `sss`, `internal_operator`, `reconstruct`, `reconstruct_at`, `tsss`, `temporal_rank`, `reject_shared`, the types `Spatial`, `Split`, `Temporal`, `SeparationProblem`, and the signature `Projector` with `ObliqueProjection`, `SharedRejection`, `projection_gap` | signal-space separation and its temporal extension, each as a projection |
 
-[`electrophysiology`](https://github.com/quivers-dev/timeseries/tree/main/packages/electrophysiology) provides the noise models, source estimates, and connectivity measures that this package shares with [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg).
+[`electrophysiology`](../electrophysiology/) provides the noise models, source estimates, and connectivity measures that this package shares with [`eeg`](../eeg/).
 
 ## Examples
 
