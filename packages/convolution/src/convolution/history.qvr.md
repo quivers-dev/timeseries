@@ -17,7 +17,7 @@ The response function receives a `History[P]`, a record of the event, the list o
 
 Events at the same time have the same history and do not appear in each other's. When the stream is in order of time, the history lists the most recent event first, and one pass over the stream builds every history. For a stream in another order, each history is the earlier events in the reverse of their order in the stream, and building the histories takes time quadratic in the number of events.
 
-`history_points` has no lag bounds. Every event at or before a prediction time is passed to the response function, including an event at lag zero, so the function itself must return zero beyond the support it intends, and the cost of each prediction time grows with the number of events before it.
+`history_points` has no lag bounds. Every event at or before a prediction time is passed to the response function, including an event at lag zero, so the function itself must return zero beyond the support it intends. The cost of each prediction time thus grows with the number of events before it.
 
 The stream and the prediction times are checked as in [`convolution.encode`](encode.qvr.md): an invalid stream, a clock of another run or with another unit, and a prediction time that is not finite are refused in that order, and a predictor that is not finite gives `NonFinite`. The payloads are not checked, since their type is the caller's.
 
@@ -134,7 +134,9 @@ The first test checks the mismatch of units. A stream on a clock in seconds and 
 
 The second test uses four events at 0 s, 1 s, 1 s, and 3 s with values 2, 3, 5, and 7. With a response function that ignores its history and returns the value times a box on $[0, 1.5)$, `history_points` gives exactly the predictors of `encode_stream` through `Points` at 0 s, 1 s, and 2 s, which are 2, 10, and 8. With a response function that multiplies the value by one plus the number of earlier events, the predictors are 2, 18, and 16. The two events at 1 s each count only the event at 0 s, and neither counts the other or the later event at 3 s.
 
-The same four events in another order give the same predictors, which checks the path for streams that are not in order of time. The response functions in these tests use only the number of earlier events. The last test fixes the order of the events within a history with a response that returns the value of the first event of the history at lag zero. For events with values 2, 3 and 5 at 0, 1 and 2 s, a stream in order of time gives the predictors 0, 2 and 3 at those times, so that the most recent earlier event comes first. The same events in the stream order 1, 2, 0 s give 0, 2 and 2, since the history then reverses the order of the stream.
+The same four events in another order give the same predictors, which checks the path for streams that are not in order of time. The response functions of this test use at most the number of earlier events, and so they do not depend on the order of the events within a history.
+
+The last test checks that order with a response that returns the value of the first event of the history at lag zero. For events with values 2, 3 and 5 at 0, 1 and 2 s, a stream in order of time gives the predictors 0, 2 and 3 at those times, so that the most recent earlier event comes first. The same events in the stream order 1, 2, 0 s give 0, 2 and 2, since the history then reverses the order of the stream.
 
 ```qvr
 family Acquisition : Type
