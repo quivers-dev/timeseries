@@ -1,7 +1,7 @@
 [package]
 name = "meg"
 version = "0.1.0"
-quivers = ">=0.96"
+quivers = ">=0.97"
 modules = ["meg", "meg.coils", "meg.forward", "meg.sss"]
 description = "Re-exports coil responses, magnetic lead fields, signal-space separation, and the measurement model that MEG shares with EEG."
 source = "src"
