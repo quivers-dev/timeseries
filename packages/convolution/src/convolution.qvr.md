@@ -233,7 +233,7 @@ where
 
 ## The kernel family
 
-Each of `triangle`, `box`, and `erlang` is one kernel with a type of parameters, a validity condition, a value and an integral at a lag, and two bounds, and `tents` and `fir` are evenly spaced copies of a triangle and a box. `KernelFamily` is the signature of such a family, and `Triangle`, `Box`, and `Erlang` are its instances. `single` turns any instance and valid parameters into a basis with one component. A basis with several components is described by `ComponentFamily`, whose value and integral also take the index of a component and whose bounds depend on the number of components, and `components[K]` turns any of its instances into a basis of $K$ components. The validity check of a component family also takes the number of components. `Spaced(F)` is the component family of evenly spaced copies of a kernel `F`, whose $k$th component is delayed by `start` plus $k$ times `spacing`, so that its bounds are the first copy's lower bound and the last copy's upper bound; `tents` and `fir` are `components` of `Spaced(Triangle)` and `Spaced(Box)`. Both constructors return `InvalidParameters` for invalid parameters, and `components` also for no components and for bounds that are not finite where the instance's are.
+Each of `triangle`, `box`, and `erlang` is one kernel with a type of parameters, a validity condition, a value and an integral at a lag, and two bounds, and `tents` and `fir` are evenly spaced copies of a triangle and a box. `KernelFamily` is the signature of such a family, and `Triangle`, `Box`, and `Erlang` are its instances. `single` turns any instance and valid parameters into a basis with one component. A basis with several components is described by `ComponentFamily`, whose value and integral also take the index of a component and whose bounds depend on the number of components, and `components[K]` turns any of its instances into a basis of $K$ components. The validity check of a component family also takes the number of components. `Spaced(F)` is the component family of evenly spaced copies of a kernel `F`, whose $k$th component is delayed by `start` plus $k$ times `spacing`, so that its bounds are the first copy's lower bound and the last copy's upper bound; `tents` and `fir` are `components` of `Spaced(Triangle)` and `Spaced(Box)`. Both constructors return `InvalidParameters` for invalid parameters and for a lower bound that is not finite or an upper bound that is not above it, and `components` also for no components. The parameters of `Spaced(F)` are valid when those of `F` are and the spacing is positive and finite.
 
 ```qvr
 export signature KernelFamily
@@ -292,7 +292,11 @@ export define single(module F : KernelFamily, p : F.Parameters) : D.Result[Probl
     if valid then
         let lower <- F.low(p)
         let upper <- F.high(p)
-        return D.Ok({values = values, integrals = integrals, low = lower, high = upper})
+        let lower_ok <- Math.finite(lower)
+        if lower_ok && upper > lower then
+            return D.Ok({values = values, integrals = integrals, low = lower, high = upper})
+        else
+            return D.Err(InvalidParameters)
     else
         return D.Err(InvalidParameters)
 where
@@ -316,7 +320,8 @@ export module Spaced(F : KernelFamily) : ComponentFamily
     export family Parameters : Type = {kernel : F.Parameters, start : Real, spacing : Real}
     export define valid(p : Parameters, count : Int) : Bool !{} =
         let kernel_ok <- F.valid(p.kernel)
-        if kernel_ok && p.spacing > 0.0 then
+        let spacing_ok <- Math.finite(p.spacing)
+        if kernel_ok && spacing_ok && p.spacing > 0.0 then
             let last <- F.high(p.kernel)
             let bounded <- Math.finite(last)
             let upper_ok <- Math.finite(p.start + real(count - 1) * p.spacing + last)
@@ -361,7 +366,7 @@ module SpacedBoxes = Spaced(Box)
 module SpacedErlangs = Spaced(Erlang)
 ```
 
-Every instance owes the same three laws: its integral is zero at its lower bound, its value vanishes outside its bounds, and its integral is an antiderivative of its value. `lag_laws` states them once for a basis, together with zero kernels and integrals below the lower bound and a constant integral above a finite upper bound, and `kernel_laws` and `component_laws` apply them to any instance of the two signatures. The first property checks them for the three kernel instances and the second for spaced triangles, boxes and Erlang densities; the pages that define the other instances run them there. A test checks that `lag_laws` refuses six bases that each break one law, and that `kernel_laws` and `component_laws` refuse parameters that `single` and `components` refuse and an instance whose integral is raised above zero at its lower bound. The third property ties `tents` and `fir`, which are spaced triangles and boxes, to the closed forms `tents_value` and `fir_value` and to closed forms of their integrals.
+Every instance owes the same three laws: its integral is zero at its lower bound, its value vanishes outside its bounds, and its integral is an antiderivative of its value. `lag_laws` states them once for a basis, together with zero kernels and integrals below the lower bound and a constant integral above a finite upper bound, and `kernel_laws` and `component_laws` apply them to any instance of the two signatures. The first property checks them for the three kernel instances and the second for spaced triangles, boxes and Erlang densities; the pages that define the other instances run them there. A test checks that `lag_laws` refuses six bases that each break one law, and that `kernel_laws` and `component_laws` refuse parameters that `single` and `components` refuse and an instance whose integral is raised above zero at its lower bound. Another test requires `InvalidParameters` from `components` for spaced Erlang densities of shape zero and for an infinite spacing, and from `single` for a support that is empty, inverted or unbounded below. The third property ties `tents` and `fir`, which are spaced triangles and boxes, to the closed forms `tents_value` and `fir_value` and to closed forms of their integrals.
 
 ```qvr
 # The laws of a lag basis, at one lag: the integrals are zero at the lower
@@ -508,6 +513,61 @@ define refuses_flaws() : Bool !{} =
 
 test "the laws of a lag basis refuse a basis that breaks any one of them, and refused parameters" [numbers=float64] =
     expect refuses_flaws()
+
+# A kernel whose parameters are always valid and whose support is the interval
+# from `low` to `high`, so that `single` alone decides whether it is a basis.
+module Window : KernelFamily
+    export family Parameters : Type = {low : Real, high : Real}
+    export define valid(p : Parameters) : Bool !{} =
+        return true
+    export define value(p : Parameters, lag : Real) : Real !{} =
+        box_value(p.low, p.high, lag)
+    export define integral(p : Parameters, lag : Real) : Real !{} =
+        box_integral(p.low, p.high, lag)
+    export define low(p : Parameters) : Real !{} =
+        return p.low
+    export define high(p : Parameters) : Real !{} =
+        return p.high
+
+define invalid(made : D.Result[Problem, Basis[2]]) : Bool !{} =
+    case made
+        D.Err(InvalidParameters) =>
+            return true
+        _ =>
+            return false
+
+define invalid_single(made : D.Result[Problem, Basis[1]]) : Bool !{} =
+    case made
+        D.Err(InvalidParameters) =>
+            return true
+        _ =>
+            return false
+
+define parameter_refusals() : Bool !{} =
+    let infinity <- Math.inf()
+    let shapeless : SpacedErlangs.Parameters = {kernel = {shape = 0, scale = 1.0}, start = 0.0, spacing = 1.0}
+    let unbounded : SpacedErlangs.Parameters = {kernel = {shape = 2, scale = 1.0}, start = 0.0, spacing = infinity}
+    let sound : SpacedErlangs.Parameters = {kernel = {shape = 2, scale = 1.0}, start = 0.0, spacing = 1.0}
+    let refused_shape <- components[2](SpacedErlangs, shapeless)
+    let refused_spacing <- components[2](SpacedErlangs, unbounded)
+    let accepted <- components[2](SpacedErlangs, sound)
+    let empty <- single(Window, {low = 1.0, high = 1.0})
+    let inverted <- single(Window, {low = 1.0, high = 0.0})
+    let endless <- single(Window, {low = 0.0 - infinity, high = 1.0})
+    let window <- single(Window, {low = 0.0, high = 1.0})
+    let a <- invalid(refused_shape)
+    let b <- invalid(refused_spacing)
+    let c <- invalid_single(empty)
+    let d <- invalid_single(inverted)
+    let e <- invalid_single(endless)
+    case (accepted, window)
+        (D.Ok(_), D.Ok(_)) =>
+            return a && b && c && d && e
+        _ =>
+            return false
+
+test "invalid kernel parameters, an infinite spacing and an empty or unbounded-below support are refused" [numbers=float64] =
+    expect parameter_refusals()
 
 define spaced_agrees(lag : Real, first : Real, spacing : Real) : Bool !{} =
     let made_tents <- tents[4](first, spacing)

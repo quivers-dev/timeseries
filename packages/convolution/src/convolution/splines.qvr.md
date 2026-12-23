@@ -203,7 +203,7 @@ export define bspline[K : Nat, m : Nat](degree : Int, knots : Real[Fin m]) : D.R
 
 The first test compares three values with closed forms to within $10^{-12}$. The cubic B-spline on the integer knots $-2, \ldots, 2$ takes the value $2/3$ at its center and $1/6$ one knot away, and the table with heights $0, 2, 0$ at lags $0, 1, 2$ has area $1.75$ up to $1.5$.
 
-The second test requires `InvalidParameters` for a table with a repeated lag, a table with a decreasing lag, knots that decrease and knots that are all equal. The last test builds a quadratic basis on the clamped knots $(0, 0, 0, 1, 2, 2, 2)$. It compares the values at 0, 0.5 and 2 and the integrals at 1 and 2 with closed forms, among them the value $(0, 0, 0, 1)$ at the last knot. A property runs the root module's `kernel_laws` at a table and `component_laws` at the cubic and the clamped quadratic bases, and a test refuses a spline basis with the wrong number of components. No test uses a repeated interior knot in a basis that is accepted.
+The second test requires `InvalidParameters` for a table with a repeated lag, a table with a decreasing lag, a table of one lag, which `Tabulated.valid` itself refuses, knots that decrease and knots that are all equal. The last test builds a quadratic basis on the clamped knots $(0, 0, 0, 1, 2, 2, 2)$. It compares the values at 0, 0.5 and 2 and the integrals at 1 and 2 with closed forms, among them the value $(0, 0, 0, 1)$ at the last knot. A property runs the root module's `kernel_laws` at a table and `component_laws` at the cubic and the clamped quadratic bases, and a test refuses a spline basis with the wrong number of components. No test uses a repeated interior knot in a basis that is accepted.
 
 ```qvr
 define closed_forms() : Bool !{} =
@@ -228,13 +228,16 @@ define refused(made : D.Result[Cv.Problem, Cv.Basis[1]]) : Bool !{} =
 define unordered() : Bool !{} =
     let repeated <- tabulated[3]([0.0, 1.0, 1.0], [0.0, 2.0, 0.0])
     let reversed <- tabulated[3]([0.0, 2.0, 1.0], [0.0, 2.0, 0.0])
+    let lone <- tabulated[1]([0.0], [1.0])
+    let lone_valid <- Tabulated.valid(Table([0.0], [1.0]))
     let knots <- bspline[1, 3](1, [0.0, 2.0, 1.0])
     let flat <- bspline[1, 3](1, [1.0, 1.0, 1.0])
     let a <- refused(repeated)
     let b <- refused(reversed)
     let c <- refused(knots)
     let d <- refused(flat)
-    return a && b && c && d
+    let e <- refused(lone)
+    return a && b && c && d && e && not lone_valid
 
 test "the spline and tabulated bases match closed forms" [numbers=float64] =
     expect closed_forms()
