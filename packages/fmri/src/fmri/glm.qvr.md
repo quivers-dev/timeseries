@@ -47,9 +47,11 @@ export define echoes[n : Nat, e : Nat](
 
 ## Scoring recorded and held-out volumes
 
-`Series(Noise)` combines a mean with a noise model that has the `SeriesNoise` interface. Its `log_density` scores the residuals at the volumes marked by `observed`, and `first` marks the volumes that begin a run, where the noise starts anew. Residuals at unmarked volumes are set to zero before the noise model sees them, so a missing value there does not affect the score.
+`Series(Noise)` combines a mean with a noise model that has the [`SeriesNoise`](https://github.com/quivers-dev/timeseries/blob/main/packages/observation/src/observation/series/interface.qvr.md) interface. Its program `response_law` states the model: the response is the mean plus noise, and the program observes the residuals under the law of the noise model. `observed` marks the volumes that are scored, and `first` marks the volumes that begin a run, where the noise starts anew. Residuals at unmarked volumes are set to zero before the noise model receives them, so a missing value there does not affect the score.
 
-Held-out volumes can be scored conditional on measurements at nearby volumes, which are informative when the noise is correlated. Let $C$ be the conditioning set and $H$ the held-out set. For a module with the `ConditionalSeriesNoise` interface, `ConditionalSeries.held_out_score` returns $\log p(y_H \mid y_C, \mu)/|H|$. When the masked likelihoods are marginals of one joint law, this is
+`log_density` checks the noise parameters and the residuals at the marked volumes, and it then returns the log weight of `response_law`.
+
+Held-out volumes can be scored conditional on measurements at nearby volumes, which are informative when the noise is correlated. Let $C$ be the conditioning set and $H$ the held-out set. For a module with the `GaussianSeriesNoise` interface, which adds one-step predictions to `SeriesNoise`, `ConditionalSeries.held_out_score` returns $\log p(y_H \mid y_C, \mu)/|H|$, which it computes with `conditional_log_density` of that interface. When the masked likelihoods are marginals of one joint law, this is
 
 $$
 \frac{\log p(y_{C\cup H}\mid\mu)-\log p(y_C\mid\mu)}{|H|}.
@@ -190,7 +192,7 @@ test "Student regression retains its likelihood for a fixed observation mask" [n
 
 ## The regression as a program
 
-With independent Gaussian noise of standard deviation $\sigma$, the model behind `Series(S.Iid)` is the plate $y_t \sim \mathcal{N}(\mu_t, \sigma^2)$ over the recorded volumes, with $\mu = X\beta$. `regression` states it as a program that observes the response with weight one at a recorded volume and zero elsewhere. The property below checks that its weight is the score that `Series(S.Iid)` returns for the mean `linear` gives.
+With independent Gaussian noise of standard deviation $\sigma$, the model that `response_law` of `Series(S.Iid)` states is the plate $y_t \sim \mathcal{N}(\mu_t, \sigma^2)$ over the recorded volumes, with $\mu = X\beta$. The property below checks, on 30 cases with generated responses, designs and coefficients, that the score `Series(S.Iid).log_density` returns for the mean that `linear` gives is the sum of the normal log densities of the recorded volumes. The sum is written out in the property and does not run the program, and the two agree to within $10^{-10}$ relative to the size of the sum.
 
 ```qvr
 module IndependentRegression = Series(S.Iid)
