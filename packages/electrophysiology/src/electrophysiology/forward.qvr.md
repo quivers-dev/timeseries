@@ -13,7 +13,9 @@ Time indexes rows throughout, so maps on sensors act on the right and compose fr
 
 A `Field` stores $F$ and $R$ separately, since the number of channels can differ from the number of sensors. For instance, a bipolar montage has fewer channels than electrodes, and a gradiometer combines several coils into one channel.
 
-The three functions are pure matrix products and have no failure case. `compose` returns $R_1 R_2$, `project` returns $JFR$ for a `Field`, and `raw_project` returns $JF$ for a bare lead field. The type checker establishes that the dimensions agree: the columns of $J$ match the rows of $F$, the columns of $F$ match the rows of $R$, and the intermediate axis of two composed maps is shared. It does not check that the entries are finite or that the arrays are expressed in compatible units, which remain the caller's responsibility.
+The three functions below are matrix products with no effect and no failure case. `compose` returns $R_1 R_2$, `project` returns $JFR$ for a `Field`, and `raw_project` returns $JF$ for a bare lead field over the raw sensors.
+
+The type checker establishes that the dimensions agree: the columns of $J$ match the rows of $F$, the columns of $F$ match the rows of $R$, and the intermediate axis of two composed maps is shared. It does not check that the entries are finite or that the arrays are expressed in compatible units, which remain the caller's responsibility.
 
 ```qvr
 export family Field[Source : Nat, Raw : Nat, Channel : Nat] : Type
@@ -40,7 +42,7 @@ export define raw_project[Time : Nat, Source : Nat, Raw : Nat](
 
 ## Examples
 
-The first test takes the identity as the lead field, so currents $(3, 5)$ give raw values $(3, 5)$, and the average reference over the two channels gives $(-1, 1)$. The second composes a map from two sensors to three values with a map from three values to one, and compares the projection through the composed map with the value computed by hand, $-6$. Both comparisons are exact, since every intermediate value is a small integer or a half.
+The first test takes the identity as the lead field, so that currents $(3, 5)$ give raw values $(3, 5)$ through `raw_project`, and the average reference over the two channels gives $(-1, 1)$ through `project`. The second test composes a map from two sensors to three values with a map from three values to one, and it compares the projection through the composed map with the value computed by hand, $-6$. Both comparisons are exact, since every intermediate value is a small integer or a half.
 
 ```qvr
 define reference_example() : Bool !{} =
@@ -65,7 +67,7 @@ test "successive sensor maps compose on their intermediate axis" [numbers=float6
     expect composition_example()
 ```
 
-Projecting through a composed map equals projecting through the first map and then applying the second, $J F (R_1 R_2) = (J F R_1) R_2$, by the associativity of the matrix product. The property below checks this identity with exact arithmetic on 50 drawn arrays of the stated shapes. It thus supports the identity for those shapes and that generator, and the general statement rests on associativity.
+Projecting through a composed map equals projecting through the first map and then applying the second, $J F (R_1 R_2) = (J F R_1) R_2$, by the associativity of the matrix product. The property below checks this identity with exact arithmetic on 50 drawn assignments of arrays with the shapes that its signature gives. It thus supports the identity for those shapes and that generator, and the general statement follows from associativity.
 
 ```qvr
 define composed_projection(
@@ -83,9 +85,15 @@ property "projection through composed sensor maps is projection in stages" [case
 
 ## Sensor arrays and the shared lead field
 
-EEG and MEG compute a lead field the same way: for each source, the array reads the field of a dipole with the source's position and moment at every sensor. They differ only in what a sensor reads, a potential at an electrode or a weighted flux through the points of a coil. `SensorArray` is the signature of an array: a type of conductor parameters, a type of sensor geometry indexed by the number of sensors and of points per sensor, and `respond`, which gives one reading per sensor for one dipole. `ArrayField` takes any array and stacks its responses into $F$, with a row for each source. Every array owes the law that its response is linear in the moment, and `superposition_gap` measures the departure from it, $\lvert r(a m_1 + b m_2) - a\, r(m_1) - b\, r(m_2) \rvert$ summed over sensors, so that each instance can check the law at its own geometry. `linear_in_moment` states the law with a tolerance of $10^{-10}$ relative to the size of the coefficients and the moments, and each package runs it at its arrays.
+EEG and MEG compute a lead field in the same way. For each source, the array of sensors reads the field of a dipole that has the position and the moment of that source. The two differ in what a sensor reads, which is a potential at an electrode in EEG and a weighted flux through the points of a coil in MEG.
 
-A conductor is a model of the head that gives what a dipole produces at a point: a potential for EEG and a magnetic field for MEG. `Conductor` is its signature, with a type of parameters, a type `Reading` of what it gives, and `reading`. `PotentialConductor` and `FieldConductor` are `Conductor` with `Reading` fixed to `Real` and to `Real[Fin 3]`. `Centered(M)` is the conductor `M` moved so that its center is at `center`: it subtracts the center from the dipole position and from the point before it calls `M.reading`, so that a conductor need only be stated for a center at the origin.
+`SensorArray` is the signature of an array. It has a type `Params` of conductor parameters, a type `Sensors` of sensor geometry indexed by the number of sensors and the number of points per sensor, and an operation `respond`, which gives one reading per sensor for one dipole. `ArrayField` takes any array, and its `values` stacks the responses to the sources into $F$, with a row for each source.
+
+The response of an array should be linear in the moment, and the signature does not state this law. `superposition_gap` measures the departure from it, $\lvert r(a m_1 + b m_2) - a\, r(m_1) - b\, r(m_2) \rvert$ summed over sensors, for an array, a dipole position, two moments, and two coefficients that the caller supplies. `linear_in_moment` holds when that gap is at most $10^{-10}$ times $(1 + \lvert a \rvert + \lvert b \rvert)(1 + \lVert m_1 \rVert_1 + \lVert m_2 \rVert_1)$, and the EEG and MEG packages each run it at their arrays.
+
+A conductor is a model of the head that gives what a dipole produces at a point, which is a potential for EEG and a magnetic field for MEG. `Conductor` is its signature, with a type `Params` of parameters, a type `Reading` of what it gives, and an operation `reading`. `PotentialConductor` and `FieldConductor` are `Conductor` with `Reading` fixed to `Real` and to `Real[Fin 3]`, respectively.
+
+`Centered(M)` is the conductor `M` moved so that its center is at the `center` field of its parameters. It subtracts the center from the dipole position and from the point before it calls `M.reading`, and so a conductor need only be stated for a center at the origin. None of these declarations checks its arguments.
 
 ```qvr
 export signature SensorArray
@@ -144,7 +152,9 @@ export define linear_in_moment[Count : Nat, Point : Nat](
     return gap <= 1e-10 * size
 ```
 
-The tests below use two toy conductors and arrays. `Projection` reads $q \cdot x$ at a point $x$, so `Centered(Projection)` with center $c$ reads $q \cdot (x - c)$, which the first test checks at one point. `Single` is a linear array of one sensor that reads a conductor at a fixed point, and `Squared` reads the square of that value. The second test checks that `linear_in_moment` holds for `Single` and fails for `Squared`.
+The tests below define one conductor and two arrays for the purpose. `Projection` is a conductor whose reading at a point $x$ is its parameter times $q \cdot x$, where $q$ is the moment, so that `Centered(Projection)` with center $c$ reads the parameter times $q \cdot (x - c)$. The first test checks this at one point, with center $(1, 2, 3)$, parameter 2, moment $(1, -1, 0.5)$, and point $(4, 4, 4)$, for which the reading is $2\,(3 - 2 + 0.5)$.
+
+`Single` is an array whose response at each sensor is its parameter times the inner product of the moment with the position of the sensor relative to the dipole, which is linear in the moment. `Squared` returns the square of that response. The second test checks, at one sensor, two moments, and the coefficients 2 and $-1$, that `linear_in_moment` holds for `Single` and fails for `Squared`.
 
 ```qvr
 module Projection : PotentialConductor
