@@ -19,7 +19,7 @@ $$\tfrac12(1 - \cos \omega_1 \ell)\,\sin \omega_j \ell = \tfrac12 \sin \omega_j 
 
 and likewise for the cosines, so its integral is a sum of the integrals of the untapered ones. For $j = 1$ the lower neighbor is $\sin \omega_0 \ell = 0$ in the first case and the constant in the second.
 
-Both constructors return a basis with the bounds $0$ and $d$. They return `InvalidParameters` when $d$ is not finite and positive or when $K = 0$. `fourier_value` evaluates the untapered components at one lag without these checks.
+`Harmonics` and `TaperedHarmonics` state the two bases as instances of the signature `ComponentFamily` of the [root module](../convolution.qvr.md), each with the duration as its one parameter, and `fourier` and `hann_fourier` pass them to the root module's `components`. Both constructors return a basis with the bounds $0$ and $d$. They return `InvalidParameters` when $d$ is not finite and positive or when $K = 0$. `fourier_value` evaluates the untapered components at one lag without these checks.
 
 ```qvr
 import convolution as Cv
@@ -109,7 +109,7 @@ export define hann_fourier[K : Nat](duration : Real) : D.Result[Cv.Problem, Cv.B
 
 The first test uses a tapered basis with five components on a window of $d = 4$. At $\ell = 1$ the taper is $1/2$, so the constant and the first sine take the value $1/2$ and the first cosine is zero. Over the whole window, the Hann taper integrates to $d/2$ and its product with the first cosine to $-d/4$, while its products with the first sine and with the second sine and cosine integrate to zero. The test requires these values to within $10^{-12}$, and an integral of exactly zero before the window.
 
-The first test checks the tapered integrals only at the ends of the window, where every untapered integral of a sine or cosine vanishes, and so it constrains the coefficients of their constant terms alone. A property runs the root module's `component_laws` at five untapered and six tapered harmonics on windows of 1 s and 4 s, which checks the remaining coefficients against the kernels.
+The first test checks the tapered integrals only at the ends of the window, where every untapered integral of a sine or cosine vanishes, and so it constrains the coefficients of their constant terms alone. The property runs the root module's `component_laws` at five untapered and six tapered harmonics, on windows of 1 s and 4 s and at nine lags (18 assignments). At the lags inside a window, its comparison of a centered difference of each integral with the kernel checks the remaining coefficients.
 
 ```qvr
 define hann_fixture() : Bool !{} =
