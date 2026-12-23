@@ -26,7 +26,7 @@ The table below lists every public module with its principal exports and the mat
 | Module | Provides | Mathematical content |
 |---|---|---|
 | [`fmri`](src/fmri.qvr.md) | re-exports `acquisition`, `glm`, `response`, `vascular` | |
-| [`fmri.acquisition`](src/fmri/acquisition.qvr.md) | `Acquisition`, `volume_times`, `unit_times`, `microtime_grid`, `retained` | measurement times $t_0 + j T_R + \delta_u$ |
+| [`fmri.acquisition`](src/fmri/acquisition.qvr.md) | `Acquisition`, `volumes`, `microtime`, `retained` | volume and microtime grids of `clocks.grids` on a scanner clock |
 | [`fmri.response`](src/fmri/response.qvr.md) | `ResponseBasis`, `GammaDifference`, `GammaPerturbations`, `Linearized` | response functions with closed-form integrals |
 | [`fmri.glm`](src/fmri/glm.qvr.md) | `linear`, `separable`, `echoes`, `Series`, `ConditionalSeries` | regression means, masked likelihoods, and conditional scores of held-out volumes |
 | [`fmri.design`](src/fmri/design.qvr.md) | `normalize`, `modulated`, `volterra`, `orthogonalize`, `single_trial`, `ppi_columns`, `efficiency` | design columns; efficiency $1/c^{\mathsf T}(X^{\mathsf T}V^{-1}X)^{-1}c$ |
@@ -38,7 +38,7 @@ The table below lists every public module with its principal exports and the mat
 | [`fmri.vascular.interfaces`](src/fmri/vascular/interfaces.qvr.md) | `Coupling`, `Balloon`, `Readout`, `VascularModel` | what each part of a vascular model provides |
 | [`fmri.vascular.coupling`](src/fmri/vascular/coupling.qvr.md) | `FlowInducing` | from neural drive to blood flow |
 | [`fmri.vascular.balloon`](src/fmri/vascular/balloon.qvr.md) | `Windkessel` | the balloon model of venous volume and deoxyhemoglobin |
-| [`fmri.vascular.readout`](src/fmri/vascular/readout.qvr.md) | `ClassicReadout`, `RevisedReadout`, `Perfusion` | BOLD and perfusion signals |
+| [`fmri.vascular.readout`](src/fmri/vascular/readout.qvr.md) | `Coefficients`, `BoldCoefficients`, `Bold`, `ClassicCoefficients`, `RevisedCoefficients`, `ClassicReadout`, `RevisedReadout`, `Perfusion` | BOLD and perfusion signals |
 
 The package does not read scanner or BIDS files, preprocess images, or fit models. It supplies the means and likelihoods that a fitting procedure evaluates.
 

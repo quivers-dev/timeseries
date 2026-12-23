@@ -9,7 +9,7 @@ A vascular model thus has three parts, whose [interfaces](vascular/interfaces.qv
 
 `Compose(C, B, R)` returns a model whose state is indexed by the disjoint union of the coupling's components and the balloon's components, since a readout has no state of its own. Its `valid` is the conjunction of the three parts' checks, and its `rest` joins the two resting states.
 
-`rates` and `readout` check their arguments before they evaluate the equations. Both return `InvalidParameters` when `valid` fails, and both return `InvalidState` when either part's `physical` check rejects its share of the state. `rates` returns `InvalidState` for a drive that is not finite as well. After the state check, both evaluate the coupling's flow and return `InvalidState` unless it is finite and positive, so that the balloon never receives a flow outside its domain, even from a coupling whose own `physical` accepts the state. `linearization` and `linearize` evaluate only the Jacobians at rest and make no such check.
+`rates` and `readout` check their arguments before they evaluate the equations. Both return `InvalidParameters` when `valid` fails, and both return `InvalidState` when either part's `physical` check rejects its share of the state. `rates` returns `InvalidState` for a drive that is not finite as well. After the state check, both evaluate the coupling's flow and return `InvalidState` unless it is finite and positive, so that the balloon never receives a flow outside its domain, even from a coupling whose own `physical` accepts the state. `field` evaluates the same equations without any check, and `rates` returns it once the checks pass. `linearization` and `linearize` evaluate only the Jacobians at rest and make no such check.
 
 ## Linearization
 
@@ -78,10 +78,7 @@ export module Compose(C : V.Coupling, B : V.Balloon, R : V.Readout)
                 let f <- C.inflow(p.coupling, xc)
                 let flowing <- Math.finite(f)
                 if flowing && f > 0.0 then
-                    let dc <- C.rates(p.coupling, xc, drive)
-                    let db <- B.rates(p.balloon, p.baseline, xb, f)
-                    let select_rate = case { coupled(c) => dc[c], venous(v) => db[v] }
-                    let result = for k : Component. select_rate(k)
+                    let result <- field(p, x, drive)
                     return D.Ok(result)
                 else
                     return D.Err(V.InvalidState)
@@ -89,6 +86,14 @@ export module Compose(C : V.Coupling, B : V.Balloon, R : V.Readout)
                 return D.Err(V.InvalidState)
         else
             return D.Err(V.InvalidParameters)
+
+    export define field(p : Parameters, x : Real[Component], drive : Real) : Real[Component] !{} =
+        let (xc, xb) <- parts(x)
+        let f <- C.inflow(p.coupling, xc)
+        let dc <- C.rates(p.coupling, xc, drive)
+        let db <- B.rates(p.balloon, p.baseline, xb, f)
+        let select_rate = case { coupled(c) => dc[c], venous(v) => db[v] }
+        return for k : Component. select_rate(k)
 
     export define readout(p : Parameters, x : Real[Component]) : D.Result[V.VascularProblem, Real] !{} =
         let params <- valid(p)

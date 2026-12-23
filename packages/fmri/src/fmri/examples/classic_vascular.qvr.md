@@ -53,6 +53,11 @@ module Classic : V.VascularModel
             D.Err(problem) =>
                 return D.Err(problem)
 
+    export define field(p : Parameters, x : Real[Component], drive : Real) : Real[Component] !{} =
+        let state <- to_parts(x)
+        let rate <- ClassicParts.field(p, state, drive)
+        from_parts(rate)
+
     export define readout(p : Parameters, x : Real[Component]) : D.Result[V.VascularProblem, Real] !{} =
         let state <- to_parts(x)
         ClassicParts.readout(p, state)
@@ -183,6 +188,42 @@ define classic_kernel_laws(lag : Real) : Bool !{} =
 
 property "the classic response obeys the laws of a lag basis" [numbers=float64] forall (lag : Real in [-1, 1/2, 5, 12, 40]) =
     expect classic_kernel_laws(lag)
+```
+
+## Simulation
+
+`V.simulate` integrates the model from rest. Under the constant drive $u = 0.1$ the state settles at the steady state of the first section, and by 80 seconds every component is within $10^{-6}$ of it. Under the small drive $u = 10^{-4}$ the signal at 60 seconds is within $10^{-3}$ of $u$ times the steady gain above, relative to that value, as the linearization predicts for a drive this small. The test checks both.
+
+```qvr
+define tenth(t : Real) : Real !{} =
+    return 0.1
+
+define faint(t : Real) : Real !{} =
+    return 0.0001
+
+define simulated_example() : Bool !{} =
+    let p <- classic_parameters()
+    let flow = 1.0 + p.coupling.efficacy * p.coupling.feedback * 0.1
+    let volume = exp(p.balloon.stiffness * log(flow))
+    let extraction = 1.0 - exp(log(1.0 - p.baseline.extraction) / flow)
+    let steady : Real[Classic.Component] = [0.0, flow, volume, volume * extraction / p.baseline.extraction]
+    let held <- V.simulate[3](Classic, p, tenth, [0.0, 40.0, 80.0])
+    let small <- V.simulate[2](Classic, p, faint, [0.0, 60.0])
+    case (held, small)
+        (D.Ok(path), D.Ok(weak)) =>
+            let signal <- Classic.readout(p, weak[1])
+            let expected = 0.0001 * 0.12738170068792845
+            let settled = max(abs(path[2] - steady)) <= 1e-6
+            case signal
+                D.Ok(value) =>
+                    return settled && abs(value - expected) <= 1e-3 * expected
+                D.Err(_) =>
+                    return false
+        _ =>
+            return false
+
+test "a simulated path settles at the steady state and a faint drive follows the linear gain" [numbers=float64] =
+    expect simulated_example()
 ```
 
 ## References

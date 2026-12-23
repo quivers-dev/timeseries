@@ -21,7 +21,7 @@ The signatures fix types only. That `rest` is a stationary point at zero drive, 
 
 ## The composed model
 
-`VascularModel` is the interface of the composed model, and a `Linearization` holds the matrices of its linear approximation at rest. `rates` and `readout` return a `VascularProblem` in place of a value when the parameters are invalid (`InvalidParameters`) or the state is not physical (`InvalidState`). `linearization` assumes valid parameters, while `linearize` checks them first.
+`VascularModel` is the interface of the composed model, and a `Linearization` holds the matrices of its linear approximation at rest. `rates` and `readout` return a `VascularProblem` in place of a value when the parameters are invalid (`InvalidParameters`) or the state is not physical (`InvalidState`). `field` gives the same rates without these checks, as a function that an ODE solver can integrate, and `rates` is `field` wherever it returns a value. `linearization` assumes valid parameters, while `linearize` checks them first.
 
 ```qvr
 import std.data as D
@@ -78,6 +78,7 @@ export signature VascularModel
     define valid(p : Parameters) : Bool !{}
     define rest(p : Parameters) : Real[Component] !{}
     define rates(p : Parameters, x : Real[Component], drive : Real) : D.Result[VascularProblem, Real[Component]] !{}
+    define field(p : Parameters, x : Real[Component], drive : Real) : Real[Component] !{}
     define readout(p : Parameters, x : Real[Component]) : D.Result[VascularProblem, Real] !{}
     define linearization(p : Parameters) : Linearization[Component] !{}
     define linearize(p : Parameters) : D.Result[VascularProblem, Linearization[Component]] !{}
@@ -91,7 +92,7 @@ The obligations are stated once, against each signature, by the four computation
 - `coupling_laws`: `rest` is a stationary point at zero drive, and `jacobian` holds the derivatives of `rates` in the state and the drive and the gradient of `inflow` in the state.
 - `balloon_laws`: `rest` is a stationary point at unit inflow, the observables there are all one, and `jacobian` holds the derivatives of `rates` in the state and the inflow, the gradients of volume and deoxyhemoglobin in the state, and the derivative of oxygen metabolism in the inflow.
 - `readout_laws`: the signal at the resting venous state is zero, and `gradient` holds the derivatives of `value` in each of the four quantities there.
-- `model_laws`: `rest` is a stationary point of the composed model at zero drive with zero signal, `linearize` returns `linearization` for valid parameters, and `linearization` holds the derivatives of `rates` in the state and the drive and of `readout` in the state.
+- `model_laws`: `rest` is a stationary point of the composed model at zero drive with zero signal, `linearize` returns `linearization` for valid parameters, `linearization` holds the derivatives of `rates` in the state and the drive and of `readout` in the state, and `field` equals `rates` at rest and under a small drive.
 
 ```qvr
 define close(derivative : Real, difference : Real) : Bool !{} =
@@ -197,10 +198,13 @@ export define model_laws(module M : VascularModel, p : M.Parameters) : Bool !{} 
     let dynamics_ok = max(max(abs(jacobian - m.dynamics))) <= 1e-8 * size
     let drive_ok = max(abs(drive - m.drive)) <= 1e-8 * size
     let readout_ok = max(abs(readout - m.readout)) <= 1e-8 * size
+    let unchecked_still <- M.field(p, rest, 0.0)
+    let unchecked_pushed <- M.field(p, rest, step)
+    let field_ok = max(abs(unchecked_still - still)) == 0.0 && max(abs(unchecked_pushed - pushed)) == 0.0
     case checked
         D.Ok(same) =>
             let agrees = max(max(abs(same.dynamics - m.dynamics))) == 0.0 && max(abs(same.drive - m.drive)) == 0.0 && max(abs(same.readout - m.readout)) == 0.0
-            return agrees && stationary && dynamics_ok && drive_ok && readout_ok
+            return agrees && stationary && dynamics_ok && drive_ok && readout_ok && field_ok
         D.Err(_) =>
             return false
 where
@@ -250,7 +254,7 @@ test "a baseline refuses zero extraction and a voxel filled with venous blood" =
     expect remaining_bounds()
 ```
 
-The laws must also fail where an obligation fails. The modules below are linear parts whose derivatives are exact when `flaw` is zero, and each other value of `flaw` breaks one obligation: the rates at rest, an observable or the signal at rest, one block of the Jacobian or gradient, or the agreement of `linearize` with `linearization`. The test checks that each law holds at the sound part and fails at every flawed one.
+The laws must also fail where an obligation fails. The modules below are linear parts whose derivatives are exact when `flaw` is zero, and each other value of `flaw` breaks one obligation: the rates at rest, an observable or the signal at rest, one block of the Jacobian or gradient, the agreement of `linearize` with `linearization`, or the agreement of `field` with `rates`. The test checks that each law holds at the sound part and fails at every flawed one.
 
 ```qvr
 module LinearCoupling : Coupling
@@ -334,7 +338,17 @@ module LinearModel : VascularModel
         let shift = select(p.flaw == 1, 0.5, 0.0)
         let n = sum(first * x)
         let v = sum(second * x)
-        return D.Ok([drive - n + shift, n - v])
+        if p.flaw == 9 && n > 0.4 then
+            return D.Err(InvalidState)
+        else
+            return D.Ok([drive - n + shift, n - v])
+    export define field(p : Parameters, x : Real[Component], drive : Real) : Real[Component] !{} =
+        let first : Real[Component] = [1.0, 0.0]
+        let second : Real[Component] = [0.0, 1.0]
+        let shift = select(p.flaw == 1, 0.5, 0.0) + select(p.flaw == 8, 0.25, 0.0)
+        let n = sum(first * x)
+        let v = sum(second * x)
+        return [drive - n + shift, n - v]
     export define readout(p : Parameters, x : Real[Component]) : D.Result[VascularProblem, Real] !{} =
         let second : Real[Component] = [0.0, 1.0]
         let offset = select(p.flaw == 2, 0.5, 0.0)
@@ -366,10 +380,83 @@ define flaws_refused() : Bool !{} =
     let couplings <- traverse([1, 2, 3, 4], k -> coupling_laws(LinearCoupling, {flaw = k}))
     let balloons <- traverse(flaws, k -> balloon_laws(LinearBalloon, {flaw = k}, b))
     let readouts <- traverse([1, 2, 3, 4, 5], k -> readout_laws(LinearReadout, {flaw = k}, b))
-    let models <- traverse(flaws, k -> model_laws(LinearModel, {flaw = k}))
+    let models <- traverse([1, 2, 3, 4, 5, 6, 7, 8], k -> model_laws(LinearModel, {flaw = k}))
     let held = sum(select(couplings, 1, 0)) + sum(select(balloons, 1, 0)) + sum(select(readouts, 1, 0)) + sum(select(models, 1, 0))
     return coupling_sound && balloon_sound && readout_sound && model_sound && held == 0
 
 test "each law holds at a sound linear part and fails at every part that breaks one obligation" [numbers=float64] =
     expect flaws_refused()
+```
+
+## Simulation
+
+A vascular model is a system of ordinary differential equations in its state, driven by the neural input. `simulate(M, p, drive, times)` solves it with the builtin `odeint`: it starts from `M.rest(p)` at `times[0]` and integrates `M.field` with the drive `drive(t)` by the Tsitouras method with relative and absolute tolerances $10^{-10}$ and $10^{-12}$, returning the state at each of the times. It returns `InvalidParameters` when `M.valid(p)` is false, and the first problem that `M.rates` reports at a state of the path, so that a path that leaves the domain of the model is refused.
+
+For `LinearModel` at `flaw` zero with a constant drive $u$, the solution from rest is $n(t) = u(1 - e^{-t})$ and $v(t) = u(1 - e^{-t} - t e^{-t})$. The test compares the path at four times with these values to within $10^{-8}$. At `flaw` nine, `LinearModel.rates` refuses a state whose first component exceeds 0.4. With $u = 0.5$ that component is about 0.316 at one second and 0.432 at two, so the second test expects a path to one second to be accepted and a path to two seconds to be refused with `InvalidState`.
+
+```qvr
+export define simulate[m : Nat](module M : VascularModel, p : M.Parameters, drive : Real -> Real !{}, times : Real[Fin m]) : D.Result[VascularProblem, Real[Fin m, M.Component]] !{} =
+    let valid <- M.valid(p)
+    if valid then
+        let start <- M.rest(p)
+        let path = odeint(flow, start, times, method="tsit5", rtol=1e-10, atol=1e-12)
+        let rows = for i : Fin m. i
+        let none : D.Option[VascularProblem] = D.None
+        let found <- fold(rows, none, s -> i -> first_problem(s, path[i], times[i]))
+        case found
+            D.None =>
+                return D.Ok(path)
+            D.Some(problem) =>
+                return D.Err(problem)
+    else
+        return D.Err(InvalidParameters)
+where
+    define flow(t : Real, x : Real[M.Component]) : Real[M.Component] !{} =
+        let d <- drive(t)
+        M.field(p, x, d)
+    define first_problem(found : D.Option[VascularProblem], x : Real[M.Component], t : Real) : D.Option[VascularProblem] !{} =
+        case found
+            D.Some(_) =>
+                return found
+            D.None =>
+                let d <- drive(t)
+                let result <- M.rates(p, x, d)
+                case result
+                    D.Ok(_) =>
+                        return D.None
+                    D.Err(problem) =>
+                        return D.Some(problem)
+
+define half(t : Real) : Real !{} =
+    return 0.5
+
+define linear_path() : Bool !{} =
+    let times = [0.0, 0.5, 1.0, 2.0]
+    let solved <- simulate[4](LinearModel, {flaw = 0}, half, times)
+    case solved
+        D.Ok(path) =>
+            let neural : Real[LinearModel.Component] = [1.0, 0.0]
+            let venous : Real[LinearModel.Component] = [0.0, 1.0]
+            let n = for i : Fin 4. sum(neural * path[i])
+            let v = for i : Fin 4. sum(venous * path[i])
+            let expected_n = for i : Fin 4. 0.5 * (1.0 - exp(-times[i]))
+            let expected_v = for i : Fin 4. 0.5 * (1.0 - exp(-times[i]) - times[i] * exp(-times[i]))
+            return max(abs(n - expected_n)) <= 1e-8 && max(abs(v - expected_v)) <= 1e-8
+        D.Err(_) =>
+            return false
+
+test "a simulated linear model follows its closed-form solution from rest" [numbers=float64] =
+    expect linear_path()
+
+define path_refusals() : Bool !{} =
+    let early <- simulate[3](LinearModel, {flaw = 9}, half, [0.0, 0.5, 1.0])
+    let late <- simulate[4](LinearModel, {flaw = 9}, half, [0.0, 0.5, 1.0, 2.0])
+    case (early, late)
+        (D.Ok(_), D.Err(InvalidState)) =>
+            return true
+        _ =>
+            return false
+
+test "a path is refused once it reaches a state whose rates are refused" [numbers=float64] =
+    expect path_refusals()
 ```

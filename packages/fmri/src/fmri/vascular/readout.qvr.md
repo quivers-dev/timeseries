@@ -24,31 +24,43 @@ The two BOLD modules differ only in the dimensionless coefficients $k_1$, $k_2$ 
 
 The classic coefficients, as used by [Friston, Mechelli, Turner and Price (2000)](https://doi.org/10.1006/nimg.2000.0630), hold for a field of 1.5 tesla and a particular echo time, and `ClassicReadout` thus has no parameters of its own. Those of [Stephan, Weiskopf, Drysdale, Robinson and Friston (2007)](https://doi.org/10.1016/j.neuroimage.2007.07.040) depend on the echo time $T_E$ (`echo_time`), the frequency offset $\vartheta_0$ at the surface of a fully deoxygenated vessel (`frequency_offset`), the slope $r_0$ relating the relaxation rate of blood to oxygen extraction (`relaxation_slope`), and the ratio $\varepsilon$ of the signal from blood to the signal from tissue (`ratio`). Since the coefficients are dimensionless, an echo time in seconds requires $\vartheta_0$ and $r_0$ in inverse seconds.
 
-`valid` requires a valid baseline in both modules. `RevisedReadout` also requires $T_E$, $\vartheta_0$ and $r_0$ to be positive and finite and $\varepsilon$ to be nonnegative and finite. `value` evaluates the equation without checking the state, and so it assumes $v > 0$. `gradient` returns the two derivatives at rest, with zero for the derivatives in flow and oxygen metabolism, on which the BOLD equation does not depend directly.
+`BoldCoefficients` is the signature of a set of coefficients: a type of parameters, `valid`, and `coefficients`, which gives $k_1$, $k_2$ and $k_3$ for the parameters and a baseline. `Bold(K)` is the readout with the coefficients `K`, and it states the equation and its gradient once for both modules: `ClassicReadout` is `Bold(ClassicCoefficients)` and `RevisedReadout` is `Bold(RevisedCoefficients)`. `valid` requires a valid baseline in both modules. `RevisedReadout` also requires $T_E$, $\vartheta_0$ and $r_0$ to be positive and finite and $\varepsilon$ to be nonnegative and finite. `value` evaluates the equation without checking the state, and so it assumes $v > 0$. `gradient` returns the two derivatives at rest, with zero for the derivatives in flow and oxygen metabolism, on which the BOLD equation does not depend directly.
 
 ```qvr
 import std.math as Math
 import fmri.vascular.interfaces as V
 
-define bold(b : V.Baseline, state : V.VenousState, k1 : Real, k2 : Real, k3 : Real) : Real !{} =
-    return b.resting_volume * (k1 * (1.0 - state.deoxy) + k2 * (1.0 - state.deoxy / state.volume) + k3 * (1.0 - state.volume))
+export record Coefficients {k1 : Real, k2 : Real, k3 : Real}
 
-define bold_gradient(b : V.Baseline, k1 : Real, k2 : Real, k3 : Real) : V.ReadoutGradient !{} =
-    return {volume = b.resting_volume * (k2 - k3), deoxy = b.resting_volume * -(k1 + k2), inflow = 0.0, metabolism = 0.0}
+export signature BoldCoefficients
+    family Parameters : Type
+    define valid(p : Parameters, b : V.Baseline) : Bool !{}
+    define coefficients(p : Parameters, b : V.Baseline) : Coefficients !{}
 
-export module ClassicReadout : V.Readout
+export module Bold(K : BoldCoefficients) : V.Readout
+    export family Parameters : Type = K.Parameters
+
+    export define valid(p : Parameters, b : V.Baseline) : Bool !{} =
+        K.valid(p, b)
+
+    export define value(p : Parameters, b : V.Baseline, state : V.VenousState) : Real !{} =
+        let k <- K.coefficients(p, b)
+        return b.resting_volume * (k.k1 * (1.0 - state.deoxy) + k.k2 * (1.0 - state.deoxy / state.volume) + k.k3 * (1.0 - state.volume))
+
+    export define gradient(p : Parameters, b : V.Baseline) : V.ReadoutGradient !{} =
+        let k <- K.coefficients(p, b)
+        return {volume = b.resting_volume * (k.k2 - k.k3), deoxy = b.resting_volume * -(k.k1 + k.k2), inflow = 0.0, metabolism = 0.0}
+
+export module ClassicCoefficients : BoldCoefficients
     export family Parameters : Type = Unit
 
     export define valid(p : Parameters, b : V.Baseline) : Bool !{} =
         V.valid_baseline(b)
 
-    export define value(p : Parameters, b : V.Baseline, state : V.VenousState) : Real !{} =
-        bold(b, state, 7.0 * b.extraction, 2.0, 2.0 * b.extraction - 0.2)
+    export define coefficients(p : Parameters, b : V.Baseline) : Coefficients !{} =
+        return {k1 = 7.0 * b.extraction, k2 = 2.0, k3 = 2.0 * b.extraction - 0.2}
 
-    export define gradient(p : Parameters, b : V.Baseline) : V.ReadoutGradient !{} =
-        bold_gradient(b, 7.0 * b.extraction, 2.0, 2.0 * b.extraction - 0.2)
-
-export module RevisedReadout : V.Readout
+export module RevisedCoefficients : BoldCoefficients
     export family Parameters : Type = {echo_time : Real, ratio : Real, relaxation_slope : Real, frequency_offset : Real}
 
     export define valid(p : Parameters, b : V.Baseline) : Bool !{} =
@@ -56,15 +68,12 @@ export module RevisedReadout : V.Readout
         let bound <- Math.inf()
         return baseline && p.echo_time > 0.0 && p.echo_time < bound && p.ratio >= 0.0 && p.ratio < bound && p.relaxation_slope > 0.0 && p.relaxation_slope < bound && p.frequency_offset > 0.0 && p.frequency_offset < bound
 
-    export define value(p : Parameters, b : V.Baseline, state : V.VenousState) : Real !{} =
-        let k1 = 4.3 * p.frequency_offset * b.extraction * p.echo_time
-        let k2 = p.ratio * p.relaxation_slope * b.extraction * p.echo_time
-        bold(b, state, k1, k2, 1.0 - p.ratio)
+    export define coefficients(p : Parameters, b : V.Baseline) : Coefficients !{} =
+        return {k1 = 4.3 * p.frequency_offset * b.extraction * p.echo_time, k2 = p.ratio * p.relaxation_slope * b.extraction * p.echo_time, k3 = 1.0 - p.ratio}
 
-    export define gradient(p : Parameters, b : V.Baseline) : V.ReadoutGradient !{} =
-        let k1 = 4.3 * p.frequency_offset * b.extraction * p.echo_time
-        let k2 = p.ratio * p.relaxation_slope * b.extraction * p.echo_time
-        bold_gradient(b, k1, k2, 1.0 - p.ratio)
+export module ClassicReadout = Bold(ClassicCoefficients)
+
+export module RevisedReadout = Bold(RevisedCoefficients)
 ```
 
 ## The perfusion signal
