@@ -17,7 +17,7 @@ $$H(\omega)=C(e^{i\omega}I-A)^{-1}B,$$
 
 with $\omega$ in radians per step. These describe the response once the effect of the initial state has died out, which requires $A$ to be stable: its eigenvalues must have negative real parts in continuous time and moduli below one in discrete time. The functions return `Unstable` for an $A$ that is not. A point $i\omega$ or $e^{i\omega}$ at which the matrix to be inverted is singular is an eigenvalue of $A$ on the imaginary axis or on the unit circle, so such an $A$ is not stable and the call returns `Unstable` before any solve.
 
-The test of stability needs no eigenvalues. By Lyapunov's theorem, $A$ is stable in continuous time exactly when the equation $A^{\mathsf T} P + P A = -I$ has a positive definite solution $P$, and in discrete time exactly when $A^{\mathsf T} P A - P = -I$ has one (the [Lyapunov equation](https://en.wikipedia.org/wiki/Lyapunov_equation) and its discrete form, the Stein equation). Both equations are linear in the $n^2$ entries of $P$. When their matrix is singular, two eigenvalues of $A$ satisfy $\lambda_i + \lambda_j = 0$ or $\lambda_i \lambda_j = 1$, and $A$ is not stable; otherwise the module solves for $P$ and requires the eigenvalues of its symmetric part to be positive.
+The test of stability needs no eigenvalues. By Lyapunov's theorem, $A$ is stable in continuous time exactly when the equation $A^{\mathsf T} P + P A = -I$ has a positive definite solution $P$, and in discrete time exactly when $A^{\mathsf T} P A - P = -I$ has one (the [Lyapunov equation](https://en.wikipedia.org/wiki/Lyapunov_equation) and its discrete form, the Stein equation). Both equations are linear in the $n^2$ entries of $P$. When their matrix is singular, two eigenvalues of $A$ satisfy $\lambda_i + \lambda_j = 0$ or $\lambda_i \lambda_j = 1$, and $A$ is not stable. The module thus reports an $A$ as not stable when the determinant of that matrix is zero or not finite. Otherwise it solves for $P$ and requires the eigenvalues of its symmetric part to be positive.
 
 ## Spectra
 
@@ -27,9 +27,9 @@ $$S_y(\omega) = H(\omega)\, S_u(\omega)\, H(\omega)^{*} + S_e(\omega),$$
 
 where $H^{*}$ is the conjugate transpose. The off-diagonal entries predict the coherence and phase difference between pairs of outputs. The two input spectra must use the same units and normalization, which `output_spectrum` cannot check.
 
-The two transfer functions differ only in the point at which the resolvent $(zI - A)^{-1}$ is taken, $z = i\omega$ or $z = e^{i\omega}$, and in their test of stability. `TimeDomain` is the signature of that choice, with the instances `Continuous` and `Discrete`, and `transfer` takes the domain as a module argument; `continuous` and `discrete` are `transfer` at the two instances.
+The two transfer functions differ only in the point at which the resolvent $(zI - A)^{-1}$ is taken, $z = i\omega$ or $z = e^{i\omega}$, and in their test of stability. `TimeDomain` is the signature of that choice, with the members `point` and `stable` and the instances `Continuous` and `Discrete`. `transfer` takes the domain as a module argument, and `continuous` and `discrete` are `transfer` at the two instances.
 
-The following block defines `continuous` and `discrete`, which return `Unstable` or the matrix $H(\omega)$ with one row for each output and one column for each input, and `output_spectrum`, which evaluates $S_y$ at one frequency from $H$, $S_u$ and $S_e$ at that frequency. The type checker establishes that the three matrices have compatible shapes.
+The following block defines the type `Problem`, whose one constructor is `Unstable`, and `continuous` and `discrete`, which return `Unstable` or the matrix $H(\omega)$ with one row for each output and one column for each input, and `output_spectrum`, which evaluates $S_y$ at one frequency from $H$, $S_u$ and $S_e$ at that frequency. The type checker establishes that the three matrices have compatible shapes.
 
 ```qvr
 import std.data as D
@@ -116,7 +116,11 @@ export define output_spectrum[Output : Nat, Drive : Nat](
 
 With $A = -1$ and $B = C = 1$ in continuous time, $H(\omega) = 1/(1 + i\omega)$, so $H(0) = 1$ and $|H(1)|^2 = 1/2$. Adding noise of power $1/4$ to an input of unit power gives an output of $3/4$ at $\omega = 1$. With $A = 1/2$ in discrete time, $H(0) = 2$ and $H(\pi) = -2/3$.
 
-The test requires these four values to within $10^{-12}$. Each of them is real, and the system has one input and one output. A second test fixes the phase of $H$ and the off-diagonal entries of $S_y$. The continuous system with $A = -1$ has $H(1) = (1 - i)/2$, and the discrete system with $A = 1/2$ has $H(\pi/2) = -0.4 - 0.8i$. A chain of two states with $A = \begin{pmatrix} -1 & 0 \\ 1 & -1 \end{pmatrix}$, $B = (1, 0)$ and $C = I$ has $H(1) = ((1 - i)/2,\ -i/2)$, and for $S_u = 1$ and $S_e = 0$ its output spectrum is $\begin{pmatrix} 1/2 & (1 + i)/4 \\ (1 - i)/4 & 1/4 \end{pmatrix}$, which is Hermitian.
+The first test requires these four values to within $10^{-12}$. Each of them is real, and the system has one input and one output.
+
+The second test checks the phase of $H$ and the off-diagonal entries of $S_y$, again to within $10^{-12}$. The continuous system with $A = -1$ has $H(1) = (1 - i)/2$, and the discrete system with $A = 1/2$ has $H(\pi/2) = -0.4 - 0.8i$. A chain of two states with $A = \begin{pmatrix} -1 & 0 \\ 1 & -1 \end{pmatrix}$, $B = (1, 0)$ and $C = I$ has $H(1) = ((1 - i)/2,\ -i/2)$, and for $S_u = 1$ and $S_e = 0$ its output spectrum is $\begin{pmatrix} 1/2 & (1 + i)/4 \\ (1 - i)/4 & 1/4 \end{pmatrix}$, which is Hermitian.
+
+The third test requires `Unstable` in seven cases. In continuous time these are $A = 0$ at $\omega = 0$, where the resolvent has a pole, $A = 1/2$ at $\omega = 1$ and at $\omega = 0$, and a rotation with eigenvalues $\pm i$ at $\omega = 1$. In discrete time they are $A = 1$ at $\omega = 0$, $A = -1$ at $\omega = \pi$, and the diagonal matrix with entries $3/2$ and $1/5$. The test also requires a result from two stable systems: $A = 1/2$ in discrete time, which continuous time refuses, and a damped rotation with eigenvalues $-0.1 \pm 2i$ in continuous time.
 
 ```qvr
 define spectra_example() : Bool !{} =
@@ -178,7 +182,9 @@ test "a system whose resolvent has a pole at the point, or that is not stable, i
 
 ## Laws
 
-For a system with real matrices, both points satisfy $z(-\omega) = \overline{z(\omega)}$, so the transfer function at $-\omega$ is the complex conjugate of the transfer function at $\omega$. The property below checks this symmetry for both domains through `transfer`, for a drawn stable system with two states, one input and two outputs.
+For a system with real matrices, both points satisfy $z(-\omega) = \overline{z(\omega)}$, so the transfer function at $-\omega$ is the complex conjugate of the transfer function at $\omega$. The property below checks this symmetry for both domains through `transfer`, for a drawn stable system with two states, one input, and two outputs. The discrete system has a matrix whose entries are at most $0.3$ in size, and the continuous one has that matrix minus the identity.
+
+The symmetry holds for any choice of the point that is conjugated with $\omega$, and so the property also checks a law that depends on the discrete point itself. The discrete transfer function at $e^{i\omega}$ is the sum $\sum_{k \geq 1} C A^{k-1} B\, e^{-i\omega k}$ over the impulse response of the system, which the property truncates after 80 terms. Both comparisons are to within $10^{-10}$ relative to the size of the transfer function, in 30 drawn cases at the frequencies $1/4$, $1$, and $5/2$.
 
 ```qvr
 define conjugate_symmetric(module T : TimeDomain, a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real) : Bool !{} =
