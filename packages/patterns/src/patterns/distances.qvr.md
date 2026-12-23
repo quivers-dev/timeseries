@@ -17,9 +17,11 @@ $$d_1^{\mathsf T} S^{-1} d_2.$$
 
 If the errors in $d_1$ and $d_2$ are independent with mean zero, then for a fixed $S$ its expected value is the squared Mahalanobis distance between the true patterns. An individual estimate can thus be negative.
 
-The block below defines the three functions over a static number of channels. `euclidean_squared` and `mahalanobis_squared` take the two patterns, whereas `crossnobis` takes the two estimated differences $d_1$ and $d_2$, which the client computes from its own partition of the data. The two Mahalanobis functions solve a linear system in `covariance` and do not check that it is symmetric or positive definite, so the client is responsible for supplying a nonsingular noise covariance.
+The block below defines three functions over a static number of channels. `euclidean_squared` and `mahalanobis_squared` take the two patterns, whereas `crossnobis` takes the two estimated differences $d_1$ and $d_2$, which the client computes from its own partition of the data. The two Mahalanobis functions solve a linear system in `covariance` and do not check that it is symmetric or positive definite, so the client is responsible for supplying a nonsingular noise covariance.
 
-The three distances are values of one inner product on the channels, $\langle a, b \rangle_M = a^{\mathsf T} M b$, with $M = I$ for the Euclidean distance and $M = S^{-1}$ for the other two: a squared distance is $\langle d, d \rangle_M$ and the cross-validated distance is $\langle d_1, d_2 \rangle_M$. `ChannelMetric` is the signature of such an inner product, with parameters indexed by the number of channels, and `Euclidean` and `Whitened` are its instances; `Whitened` takes the noise covariance as its parameter. `squared_distance` is written once against the signature.
+The three distances are values of one inner product on the channels, $\langle a, b \rangle_M = a^{\mathsf T} M b$, with $M = I$ for the Euclidean distance and $M = S^{-1}$ for the other two. A squared distance is $\langle d, d \rangle_M$ and the cross-validated distance is $\langle d_1, d_2 \rangle_M$.
+
+`ChannelMetric` is the signature of such an inner product, with a type of parameters indexed by the number of channels and the one operation `inner`. `Euclidean` and `Whitened` are its instances. `Euclidean` has no parameters, and `Whitened` takes the noise covariance as its parameter and solves a linear system in it. `squared_distance` is written once against the signature, and the three functions above are its values, or those of `Whitened.inner`, at the two instances.
 
 ```qvr
 export signature ChannelMetric
@@ -58,7 +60,9 @@ export define crossnobis[Channel : Nat](
 
 For $d = (2, 3)$ and $S = \operatorname{diag}(2, 3)$, the squared Euclidean distance is $4 + 9 = 13$ and the squared Mahalanobis distance is $4/2 + 9/3 = 5$. With no noise, the two estimates of the difference agree, and the cross-validated distance is also 5.
 
-The test checks the first value by exact equality and the other two to an absolute tolerance of $10^{-12}$. Since the covariance is diagonal and the two differences are equal, the test illustrates the three formulas on one input. A second test takes the correlated noise covariance $\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$ and the distinct differences $d_1 = (1, 0)$ and $d_2 = (0, 1)$. The squared Mahalanobis distance of $d_1$ is $2/3$, and the cross-validated estimate from $d_1$ and $d_2$ is $-1/3$, a negative value that only an estimate from distinct partitions can take. Both are compared to within $10^{-12}$.
+The first test checks the first value by exact equality and the other two to an absolute tolerance of $10^{-12}$. Since the covariance is diagonal and the two differences are equal, the test illustrates the three formulas on one input.
+
+The second test takes the correlated noise covariance $\begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$ and the distinct differences $d_1 = (1, 0)$ and $d_2 = (0, 1)$. The squared Mahalanobis distance of $d_1$ is $2/3$, and the cross-validated estimate from $d_1$ and $d_2$ is $-1/3$, a negative value that only an estimate from distinct partitions can take. Both are compared to within $10^{-12}$.
 
 ```qvr
 define distances() : Bool !{} =
@@ -86,14 +90,11 @@ test "a correlated noise covariance couples the channels and can give a negative
     expect correlated_distances()
 ```
 
-## References
-
-- Kriegeskorte, N., Mur, M., & Bandettini, P. A. (2008). Representational similarity analysis – connecting the branches of systems neuroscience. *Frontiers in Systems Neuroscience*, 2. [doi:10.3389/neuro.06.004.2008](https://doi.org/10.3389/neuro.06.004.2008)
-- Walther, A., Nili, H., Ejaz, N., Alink, A., Kriegeskorte, N., & Diedrichsen, J. (2016). Reliability of dissimilarity measures for multi-voxel pattern analysis. *NeuroImage*, 137, 188–200. [doi:10.1016/j.neuroimage.2015.12.012](https://doi.org/10.1016/j.neuroimage.2015.12.012)
-
 ## Laws of the distances
 
-The properties below state how the three distances relate. The Mahalanobis distance under the identity is the Euclidean one, and it is symmetric and zero only on the diagonal pair. The cross-validated distance of a difference with itself is its Mahalanobis distance from zero, and it is symmetric in the two partitions under a symmetric covariance.
+The properties below state how the three distances relate. The Mahalanobis distance under the identity covariance is the Euclidean one, and under any covariance it is symmetric in the two patterns, nonnegative, and exactly zero from a pattern to itself. The cross-validated distance of a difference with itself is its Mahalanobis distance from zero, and it is symmetric in the two partitions under a symmetric covariance.
+
+Each property draws 40 cases of patterns over three channels and a covariance $AA^{\mathsf T} + I$ for a drawn matrix $A$, which is symmetric and positive definite. The comparisons are to within $10^{-10}$ relative to the size of the distances.
 
 ```qvr
 define metric_laws(x : Real[Fin 3], y : Real[Fin 3], a : Real[Fin 3, Fin 3]) : Bool !{} =
@@ -125,6 +126,8 @@ property "the cross-validated distance agrees with the Mahalanobis distance on o
 ```
 
 The last property states the laws of an inner product once against `ChannelMetric` and checks them for both instances: symmetry, $\langle a, b \rangle = \langle b, a \rangle$, linearity in the second argument, and a squared distance that is nonnegative and zero from a pattern to itself.
+
+These laws hold of any symmetric positive semidefinite $M$, and so the property also checks a law that depends on the inverse covariance itself. With the Cholesky factorization $S = LL^{\mathsf T}$, the inner product of `Whitened` on $a$ and $b$ is that of `Euclidean` on $L^{-1}a$ and $L^{-1}b$, and at the identity covariance the two instances agree.
 
 ```qvr
 define inner_laws[Channel : Nat](module G : ChannelMetric, p : G.Parameters[Channel], a : Real[Fin Channel], b : Real[Fin Channel], c : Real[Fin Channel]) : Bool !{} =
@@ -163,3 +166,8 @@ define whitening_agrees(a : Real[Fin 3], b : Real[Fin 3], covariance : Real[Fin 
 property "each channel metric is a symmetric bilinear form with nonnegative squared distances, and the whitened one whitens" [numbers=float64, cases=40, seed=43, size=3] forall (a : Real[Fin 3], b : Real[Fin 3], c : Real[Fin 3], root : Real[Fin 3, Fin 3]) =
     expect both_metrics(a, b, c, root)
 ```
+
+## References
+
+- Kriegeskorte, N., Mur, M., & Bandettini, P. A. (2008). Representational similarity analysis – connecting the branches of systems neuroscience. *Frontiers in Systems Neuroscience*, 2. [doi:10.3389/neuro.06.004.2008](https://doi.org/10.3389/neuro.06.004.2008)
+- Walther, A., Nili, H., Ejaz, N., Alink, A., Kriegeskorte, N., & Diedrichsen, J. (2016). Reliability of dissimilarity measures for multi-voxel pattern analysis. *NeuroImage*, 137, 188–200. [doi:10.1016/j.neuroimage.2015.12.012](https://doi.org/10.1016/j.neuroimage.2015.12.012)
