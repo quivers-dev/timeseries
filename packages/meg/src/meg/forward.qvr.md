@@ -9,33 +9,19 @@ The forward model for MEG gives what each magnetic sensor records when a current
 
 Let $F$ give the response of each raw sensor to a unit current at each source, including the orientation and sensitivity of the sensor, and let $P$ map raw sensors to channels, as when a system subtracts the signal of reference sensors. For source amplitudes $J$, with a row for each time, the predicted recording is $JFP$.
 
-`magnetic` packages $F$ and $P$ as the `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md), whose `project` computes that product. `project_unmixed` computes $JF$ alone, for systems whose channels are the raw sensors. The types ensure that the dimensions of the matrices agree, and the order of the sensors in the columns of $F$ and the rows of $P$ is a precondition on the caller.
+The `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md) pairs $F$ and $P$, and its `project` computes that product. Its `raw_project` computes $JF$ alone, for systems whose channels are the raw sensors. The types ensure that the dimensions of the matrices agree, and the order of the sensors in the columns of $F$ and the rows of $P$ is a precondition on the caller.
+
+In the test below, the lead field is the identity, so the raw sensors record the currents $(3, 5)$, and a channel that subtracts the second sensor from the first records $-2$.
 
 ```qvr
 import electrophysiology.forward as F
 import meg.coils as C
 
-export define magnetic[Source : Nat, Sensor : Nat, Channel : Nat](
-    field : Real[Fin Source, Fin Sensor],
-    sensors : Real[Fin Sensor, Fin Channel],
-) : F.Field[Source, Sensor, Channel] !{} =
-    return F.Field(field, sensors)
-
-export define project_unmixed[Time : Nat, Source : Nat, Channel : Nat](
-    currents : Real[Fin Time, Fin Source], field : Real[Fin Source, Fin Channel],
-) : Real[Fin Time, Fin Channel] !{} =
-    let values <- F.raw_project[Time, Source, Channel](currents, field)
-    return values
-```
-
-In the test below, the lead field is the identity, so the raw sensors record the currents $(3, 5)$, and a channel that subtracts the second sensor from the first records $-2$.
-
-```qvr
 define field_example() : Bool !{} =
     let field = [[1.0, 0.0], [0.0, 1.0]]
     let currents = [[3.0, 5.0]]
-    let raw <- project_unmixed[1, 2, 2](currents, field)
-    let operator <- magnetic[2, 2, 1](field, [[1.0], [-1.0]])
+    let raw <- F.raw_project[1, 2, 2](currents, field)
+    let operator : F.Field[2, 2, 1] = F.Field(field, [[1.0], [-1.0]])
     let projected <- F.project[1, 2, 2, 1](currents, operator)
     return raw[0, 0] == 3.0 && raw[0, 1] == 5.0 && projected[0, 0] == -2.0
 
@@ -97,7 +83,7 @@ export define sphere_dipole(
     return (cross * denominator - sum(cross * pickup) * gradient) * (scale / (denominator * denominator))
 ```
 
-For a source at $r_0 = (1, 0, 0)$ and a sensor at $r = (0, 0, 2)$, the tangential moment $(0, 1, 0)$ gives a radial component of $1/(5\sqrt{5})$ in both conductors, with the constant set to one. The radial moment $(1, 0, 0)$ gives no field. The test checks the radial component in each conductor to within $10^{-12}$ and requires the field of the radial source to be exactly zero. A second test examines the tangential components of the field in the sphere, which are where the two conductors differ. At the same pickup the $x$ component is $-1/(10\sqrt{5})$, by Equation 25 of [Sarvas (1987)](https://doi.org/10.1088/0031-9155/32/1/004), and the $y$ component is zero. At the oblique pickup $(1, 1, 2)$ the radial component again equals that of the unbounded conductor, and the field vector matches reference values to within $10^{-10}$. The host check `checks/test_meg_reference_values.py` obtains those values by integrating the unbounded radial field along the ray and differentiating the resulting potential.
+For a source at $r_0 = (1, 0, 0)$ and a sensor at $r = (0, 0, 2)$, the tangential moment $(0, 1, 0)$ gives a radial component of $1/(5\sqrt{5})$ in both conductors, with the constant set to one. The radial moment $(1, 0, 0)$ gives no field. The test checks the radial component in each conductor to within $10^{-12}$ and requires the field of the radial source to be exactly zero. It also checks that a unit moment along $x$ at the origin gives exactly $(0, -1, 0)$ at $(0, 0, 1)$ in the unbounded conductor. A second test examines the tangential components of the field in the sphere, which are where the two conductors differ. At the same pickup the $x$ component is $-1/(10\sqrt{5})$, by Equation 25 of [Sarvas (1987)](https://doi.org/10.1088/0031-9155/32/1/004), and the $y$ component is zero. At the oblique pickup $(1, 1, 2)$ the radial component again equals that of the unbounded conductor, and the field vector matches reference values to within $10^{-10}$. The host check `checks/test_meg_reference_values.py` obtains those values by integrating the unbounded radial field along the ray and differentiating the resulting potential.
 
 ```qvr
 define sphere_example() : Bool !{} =
@@ -106,7 +92,9 @@ define sphere_example() : Bool !{} =
     let field <- sphere_dipole(origin, [0.0, 1.0, 0.0], pickup, 1.0)
     let infinite <- infinite_dipole(origin, [0.0, 1.0, 0.0], pickup, 1.0)
     let silent <- sphere_dipole(origin, [1.0, 0.0, 0.0], pickup, 1.0)
-    return abs(field[2] - 1.0 / (5.0 * sqrt(5.0))) < 1e-12 && abs(field[2] - infinite[2]) < 1e-12 && sum(abs(silent)) == 0.0
+    let crossed <- infinite_dipole([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0)
+    let along_y = abs(crossed[0]) + abs(crossed[1] + 1.0) + abs(crossed[2])
+    return abs(field[2] - 1.0 / (5.0 * sqrt(5.0))) < 1e-12 && abs(field[2] - infinite[2]) < 1e-12 && sum(abs(silent)) == 0.0 && along_y == 0.0
 
 test "the sphere preserves the radial induction and screens a radial source" [numbers=float64] =
     expect sphere_example()
@@ -129,7 +117,7 @@ test "the sphere adds return currents to the tangential field" [numbers=float64]
 
 ## Lead fields
 
-`Conductor` is the interface to a model of the head: a type of parameters and one operation, `induction`, which gives the field at a point for a source. `InfiniteMedium` and `Sphere` are its two instances, and `Sphere` subtracts its `center` from both positions before calling `sphere_dipole`. `LeadField` takes any instance and exports `values`, which computes $F$: for source $s$ and a sensor $j$ with points $x_k$, normals $n_k$, and weights $w_k$,
+A model of the head is a `FieldConductor` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the field at a point for a source. `InfiniteMedium` and `OriginSphere`, a sphere centered at the origin, are its instances here, and `Sphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the sphere's `medium`. `Coils(M)` is the sensor array whose sensors are coils, and `F.ArrayField` of it computes $F$: for source $s$ and a sensor $j$ with points $x_k$, normals $n_k$, and weights $w_k$,
 
 $$F_{sj} = \sum_k w_k\; n_k \cdot B_s(x_k),$$
 
@@ -140,23 +128,23 @@ Positions and orientations must be expressed in one coordinate frame, and [`elec
 The test places a tangential and a radial source at one position in a sphere whose center is not the origin. Two sensors at one position with opposite normals have opposite responses to the first source, so a channel that takes their difference records twice the response of either, and neither responds to the second source, whose amplitude of 5 thus leaves the channel unchanged.
 
 ```qvr
-export signature Conductor
-    family Params : Type
-    define induction(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Real[Fin 3] !{}
-
-export module InfiniteMedium : Conductor
+export module InfiniteMedium : F.FieldConductor
     export family Params : Type = {scale : Real}
+    export family Reading : Type = Real[Fin 3]
 
-    export define induction(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Real[Fin 3] !{} =
+    export define reading(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Reading !{} =
         infinite_dipole(origin, moment, point, params.scale)
 
-export module Sphere : Conductor
-    export family Params : Type = {center : Real[Fin 3], scale : Real}
+export module OriginSphere : F.FieldConductor
+    export family Params : Type = {scale : Real}
+    export family Reading : Type = Real[Fin 3]
 
-    export define induction(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Real[Fin 3] !{} =
-        sphere_dipole(origin - params.center, moment, point - params.center, params.scale)
+    export define reading(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Reading !{} =
+        sphere_dipole(origin, moment, point, params.scale)
 
-export module Coils(Medium : Conductor) : F.SensorArray
+export module Sphere = F.Centered(OriginSphere)
+
+export module Coils(Medium : F.FieldConductor) : F.SensorArray
     export family Params : Type = Medium.Params
     export family Sensors[Count : Nat, Point : Nat] : Type = {points : Real[Fin Count, Fin Point, Fin 3], normals : Real[Fin Count, Fin Point, Fin 3], weights : Real[Fin Count, Fin Point]}
 
@@ -165,7 +153,7 @@ export module Coils(Medium : Conductor) : F.SensorArray
         points : Real[Fin Point, Fin 3], normals : Real[Fin Point, Fin 3], weights : Real[Fin Point],
     ) : Real !{} =
         let indices = for k : Fin Point. int(k)
-        let field <- traverse(indices, k -> Medium.induction(params, origin, moment, points[k]))
+        let field <- traverse(indices, k -> Medium.reading(params, origin, moment, points[k]))
         C.respond[Point]({points = points, normals = normals, weights = weights}, field)
 
     export define respond[Count : Nat, Point : Nat](
@@ -178,28 +166,18 @@ export module Coils(Medium : Conductor) : F.SensorArray
         let row <- traverse(indices, j -> response(params, origin, moment, points[j], normals[j], weights[j]))
         return row
 
-export module LeadField(Medium : Conductor)
-    module Array = Coils(Medium)
-    module Shared = F.ArrayField(Array)
-
-    export define values[Source : Nat, Sensor : Nat, Point : Nat](
-        params : Medium.Params, origins : Real[Fin Source, Fin 3], moments : Real[Fin Source, Fin 3],
-        points : Real[Fin Sensor, Fin Point, Fin 3], normals : Real[Fin Sensor, Fin Point, Fin 3],
-        weights : Real[Fin Sensor, Fin Point],
-    ) : Real[Fin Source, Fin Sensor] !{} =
-        let sensors : Array.Sensors[Sensor, Point] = {points = points, normals = normals, weights = weights}
-        Shared.values[Source, Sensor, Point](params, origins, moments, sensors)
-
-module SphericalField = LeadField(Sphere)
+module SphereCoils = Coils(Sphere)
+module SphericalField = F.ArrayField(SphereCoils)
 
 define sensor_geometry_example() : Bool !{} =
-    let params : Sphere.Params = {center = [2.0, 3.0, 4.0], scale = 1.0}
+    let params : Sphere.Params = {center = [2.0, 3.0, 4.0], medium = {scale = 1.0}}
     let origins = [[3.0, 3.0, 4.0], [3.0, 3.0, 4.0]]
     let moments = [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]
     let pickups = [[[2.0, 3.0, 6.0]], [[2.0, 3.0, 6.0]]]
     let normals = [[[0.0, 0.0, 1.0]], [[0.0, 0.0, -1.0]]]
-    let field <- SphericalField.values[2, 2, 1](params, origins, moments, pickups, normals, [[1.0], [1.0]])
-    let model <- magnetic[2, 2, 1](field, [[1.0], [-1.0]])
+    let sensors : SphereCoils.Sensors[2, 1] = {points = pickups, normals = normals, weights = [[1.0], [1.0]]}
+    let field <- SphericalField.values[2, 2, 1](params, origins, moments, sensors)
+    let model : F.Field[2, 2, 1] = F.Field(field, [[1.0], [-1.0]])
     let recorded <- F.project[1, 2, 2, 1]([[1.0, 5.0]], model)
     return abs(recorded[0, 0] - 2.0 / (5.0 * sqrt(5.0))) < 1e-12 && sum(abs(field[1])) == 0.0
 
@@ -210,24 +188,22 @@ test "the same conductor evaluates signed pickups and screens the radial source"
 
 ## Linearity of the lead field
 
-The magnetic field of a current dipole is linear in its moment, and a coil's response is a weighted sum of the field at its points, so the lead field is linear in the moment as well. The property below checks this for both conductors through `superposition_gap`, written once against `SensorArray`, on generated moments and coefficients, with a gradiometer of two points.
+The magnetic field of a current dipole is linear in its moment, and a coil's response is a weighted sum of the field at its points, so the lead field is linear in the moment as well. The property below checks this for both conductors through `linear_in_moment`, written once against `SensorArray`, on generated moments and coefficients, with a gradiometer of two points.
 
 ```qvr
-module SphereCoils = Coils(Sphere)
 module UnboundedCoils = Coils(InfiniteMedium)
 
-define linear_in_moment(first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) : Bool !{} =
+define both_linear(first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) : Bool !{} =
     let origin = [0.1, 0.2, 0.3]
     let gradiometers : SphereCoils.Sensors[2, 2] = {points = [[[0.0, 0.0, 2.0], [0.0, 0.0, 2.5]], [[1.0, 1.0, 2.0], [1.2, 1.2, 2.4]]], normals = [[[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]], [[0.0, 0.6, 0.8], [0.0, 0.6, 0.8]]], weights = [[1.0, -1.0], [1.0, -1.0]]}
-    let sphere : Sphere.Params = {center = [0.0, 0.0, 0.0], scale = 1.0}
+    let sphere : Sphere.Params = {center = [0.0, 0.0, 0.0], medium = {scale = 1.0}}
     let unbounded : InfiniteMedium.Params = {scale = 1.0}
-    let spherical <- F.superposition_gap[2, 2](SphereCoils, sphere, origin, first, second, a, b, gradiometers)
-    let infinite <- F.superposition_gap[2, 2](UnboundedCoils, unbounded, origin, first, second, a, b, gradiometers)
-    let size = (1.0 + abs(a) + abs(b)) * (1.0 + sum(abs(first)) + sum(abs(second)))
-    return spherical <= 1e-10 * size && infinite <= 1e-10 * size
+    let spherical <- F.linear_in_moment[2, 2](SphereCoils, sphere, origin, first, second, a, b, gradiometers)
+    let infinite <- F.linear_in_moment[2, 2](UnboundedCoils, unbounded, origin, first, second, a, b, gradiometers)
+    return spherical && infinite
 
 property "the lead field of a combination of moments is the combination of their lead fields" [numbers=float64, cases=40, seed=67] forall (first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) =
-    expect linear_in_moment(first, second, a, b)
+    expect both_linear(first, second, a, b)
 ```
 
 ## References

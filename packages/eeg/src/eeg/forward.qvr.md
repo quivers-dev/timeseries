@@ -9,23 +9,15 @@ The forward model for EEG gives the potential that a current in the brain produc
 
 Let $F \in \mathbb{R}^{S \times E}$ give the potential at each of $E$ electrodes for a unit current at each of $S$ sources, and let $R \in \mathbb{R}^{E \times C}$ be the reference, which maps electrode potentials to $C$ channels. For source amplitudes $J \in \mathbb{R}^{T \times S}$ at $T$ times, the predicted recording is $JFR$.
 
-`electrode` packages $F$ and $R$ as the `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md), whose `project` computes that product. The types ensure that the two matrices agree on the number of electrodes. They cannot ensure that the columns of $F$ are in the electrode order that $R$ assumes, which is a precondition on the caller. The lead field may come from this module or from a numerical model of a realistic head.
-
-```qvr
-import electrophysiology.forward as F
-
-export define electrode[Source : Nat, Electrode : Nat, Channel : Nat](
-    field : Real[Fin Source, Fin Electrode],
-    reference : Real[Fin Electrode, Fin Channel],
-) : F.Field[Source, Electrode, Channel] !{} =
-    return F.Field(field, reference)
-```
+The `Field` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md), pairs $F$ and $R$, and its `project` computes that product. The types ensure that the two matrices agree on the number of electrodes. They cannot ensure that the columns of $F$ are in the electrode order that $R$ assumes, which is a precondition on the caller. The lead field may come from this module or from a numerical model of a realistic head.
 
 In the test below, the lead field is the identity and one channel records the second of two electrodes relative to the first, so that source amplitudes $(3, 5)$ give the value $2$.
 
 ```qvr
+import electrophysiology.forward as F
+
 define bipolar_prediction() : Real !{} =
-    let operator <- electrode[2, 2, 1]([[1.0, 0.0], [0.0, 1.0]], [[-1.0], [1.0]])
+    let operator : F.Field[2, 2, 1] = F.Field([[1.0, 0.0], [0.0, 1.0]], [[-1.0], [1.0]])
     let channel <- F.project[1, 2, 2, 1]([[3.0, 5.0]], operator)
     return channel[0, 0]
 
@@ -78,7 +70,7 @@ The first term in the parentheses is twice the unbounded potential, and the seco
 
 `sphere_dipole` evaluates the closed form for positions relative to the center of the sphere. It divides the electrode position by its own length, so an electrode that is off the surface is projected onto it along the line from the center. The radius and the conductivity must be positive, the dipole must lie strictly inside the sphere, and no electrode may lie at the center. None of these conditions is checked.
 
-`Conductor` is the interface to a model of the head: a type of parameters and a function `potential` from those parameters, a dipole position, a moment, and an electrode position to a potential. `InfiniteMedium` and `HomogeneousSphere` are its two instances, and the second subtracts its `center` from both positions before calling `sphere_dipole`. `LeadField` takes any instance and exports `values`, which computes $F$ by evaluating the potential for each source and electrode. Each source has a fixed moment, so a source with free orientation occupies three rows.
+A model of the head is a `PotentialConductor` of [`electrophysiology.forward`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/forward.qvr.md#sensor-arrays-and-the-shared-lead-field), whose `reading` is the potential at a point for a dipole. `InfiniteMedium` and `OriginSphere`, a sphere centered at the origin, are its instances here, and `HomogeneousSphere` is `F.Centered(OriginSphere)`, whose parameters are a `center` and the sphere's `medium`. `Electrodes(M)` is the sensor array whose sensors are electrode positions, and `F.ArrayField` of it computes $F$ by evaluating the potential for each source and electrode. Each source has a fixed moment, so a source with free orientation occupies three rows.
 
 A homogeneous sphere does not represent the low conductivity of the skull, which attenuates and blurs the potential on the scalp. A lead field from this module thus suits checks and illustrations more than the analysis of a recording.
 
@@ -96,51 +88,42 @@ export define sphere_dipole(
     let field = 2.0 * d / (squared * h) + correction
     return sum(moment * field) / (12.566370614359172 * conductivity * radius * radius)
 
-export signature Conductor
-    family Params : Type
-    define potential(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], electrode : Real[Fin 3]) : Real !{}
-
-export module InfiniteMedium : Conductor
+export module InfiniteMedium : F.PotentialConductor
     export family Params : Type = {conductivity : Real}
+    export family Reading : Type = Real
 
-    export define potential(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], electrode : Real[Fin 3]) : Real !{} =
-        infinite_dipole(origin, moment, electrode, params.conductivity)
+    export define reading(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Reading !{} =
+        infinite_dipole(origin, moment, point, params.conductivity)
 
-export module HomogeneousSphere : Conductor
-    export family Params : Type = {center : Real[Fin 3], radius : Real, conductivity : Real}
+export module OriginSphere : F.PotentialConductor
+    export family Params : Type = {radius : Real, conductivity : Real}
+    export family Reading : Type = Real
 
-    export define potential(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], electrode : Real[Fin 3]) : Real !{} =
-        sphere_dipole(origin - params.center, moment, electrode - params.center, params.radius, params.conductivity)
+    export define reading(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Reading !{} =
+        sphere_dipole(origin, moment, point, params.radius, params.conductivity)
 
-export module Electrodes(Medium : Conductor) : F.SensorArray
+export module HomogeneousSphere = F.Centered(OriginSphere)
+
+export module Electrodes(Medium : F.PotentialConductor) : F.SensorArray
     export family Params : Type = Medium.Params
     export family Sensors[Count : Nat, Point : Nat] : Type = Real[Fin Count, Fin 3]
 
     export define respond[Count : Nat, Point : Nat](
         params : Params, origin : Real[Fin 3], moment : Real[Fin 3], sensors : Sensors[Count, Point],
     ) : Real[Fin Count] !{} =
-        let row <- traverse(sensors, position -> Medium.potential(params, origin, moment, position))
+        let row <- traverse(sensors, position -> Medium.reading(params, origin, moment, position))
         return row
-
-export module LeadField(Medium : Conductor)
-    module Array = Electrodes(Medium)
-    module Shared = F.ArrayField(Array)
-
-    export define values[Source : Nat, Sensor : Nat](
-        medium : Medium.Params, origins : Real[Fin Source, Fin 3], moments : Real[Fin Source, Fin 3],
-        electrodes : Real[Fin Sensor, Fin 3],
-    ) : Real[Fin Source, Fin Sensor] !{} =
-        Shared.values[Source, Sensor, 1](medium, origins, moments, electrodes)
 ```
 
 All positions and moments must be expressed in one coordinate frame, and [`electrophysiology.frames`](https://github.com/quivers-dev/timeseries/blob/main/packages/electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames.
 
 The test first compares the centered dipole with the unbounded medium. It then places a dipole halfway between the center and an electrode, pointing along the axis that joins them, in a sphere whose center is away from the origin. That electrode has $4\pi\sigma R^2 V = 10$, the opposite one has $-14/9$, and a bipolar channel records their difference. Both values follow from the series as well as from the closed form, since $\sum_n (2n+1)\,2^{1-n}(\pm 1)^n$ is $10$ and $-14/9$.
 
-Every dipole in the test is radial, so $v$, $d$, and $q$ are parallel throughout. That test thus supports the closed form for radial dipoles at these positions. A second test takes a tangential dipole in a unit sphere, at $(0, 0, 0.5)$ with moment $(1, 0, 0)$, and an electrode at $(1, 0, 0)$, for which $4\pi\sigma R^2 V = 2/h^3 + (1 + 1/h)/(1 + h)$ with $h = \sqrt{1.25}$. It compares the potential with this value to within $10^{-12}$, and the host check `checks/test_eeg_reference_values.py` confirms the value from the Legendre series to within $10^{-9}$.
+Every dipole in the test is radial, so $v$, $d$, and $q$ are parallel throughout. That test thus supports the closed form for radial dipoles at these positions. A second test takes a tangential dipole in a unit sphere, at $(0, 0, 0.5)$ with moment $(1, 0, 0)$, and an electrode at $(1, 0, 0)$, for which $4\pi\sigma R^2 V = 2/h^3 + (1 + 1/h)/(1 + h)$ with $h = \sqrt{1.25}$. It compares the potential with this value to within $10^{-12}$, and it checks that an electrode at $(3, 0, 0)$, off the surface, gives the same potential as its projection $(1, 0, 0)$, and the host check `checks/test_eeg_reference_values.py` confirms the value from the Legendre series to within $10^{-9}$.
 
 ```qvr
-module SphericalField = LeadField(HomogeneousSphere)
+module SphereElectrodes = Electrodes(HomogeneousSphere)
+module SphericalField = F.ArrayField(SphereElectrodes)
 
 define sphere_fixture() : Bool !{} =
     let moment = [0.0, 0.0, 1.0]
@@ -148,9 +131,9 @@ define sphere_fixture() : Bool !{} =
     let zero = [0.0, 0.0, 0.0]
     let infinite <- infinite_dipole(zero, moment, north, 1.0)
     let centered <- sphere_dipole(zero, moment, north, 1.0, 1.0)
-    let medium : HomogeneousSphere.Params = {center = [2.0, 3.0, 4.0], radius = 1.0, conductivity = 1.0}
-    let field <- SphericalField.values[1, 2](medium, [[2.0, 3.0, 4.5]], [[0.0, 0.0, 1.0]], [[2.0, 3.0, 5.0], [2.0, 3.0, 3.0]])
-    let field_operator <- electrode[1, 2, 1](field, [[1.0], [-1.0]])
+    let medium : HomogeneousSphere.Params = {center = [2.0, 3.0, 4.0], medium = {radius = 1.0, conductivity = 1.0}}
+    let field <- SphericalField.values[1, 2, 1](medium, [[2.0, 3.0, 4.5]], [[0.0, 0.0, 1.0]], [[2.0, 3.0, 5.0], [2.0, 3.0, 3.0]])
+    let field_operator : F.Field[1, 2, 1] = F.Field(field, [[1.0], [-1.0]])
     let contrasted <- F.project[1, 1, 2, 1]([[1.0]], field_operator)
     let scale = 12.566370614359172
     return abs(infinite * scale - 1.0) < 1e-12 && abs(centered - 3.0 * infinite) < 1e-12 && abs(contrasted[0, 0] * scale - (10.0 + 14.0 / 9.0)) < 1e-12
@@ -162,7 +145,8 @@ define tangential_fixture() : Bool !{} =
     let potential <- sphere_dipole([0.0, 0.0, 0.5], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0], 1.0, 1.0)
     let h = sqrt(1.25)
     let expected = 2.0 / (h * h * h) + (1.0 + 1.0 / h) / (1.0 + h)
-    return abs(potential * 12.566370614359172 - expected) < 1e-12
+    let outside <- sphere_dipole([0.0, 0.0, 0.5], [1.0, 0.0, 0.0], [3.0, 0.0, 0.0], 1.0, 1.0)
+    return abs(potential * 12.566370614359172 - expected) < 1e-12 && outside == potential
 
 test "a tangential dipole gets the boundary correction perpendicular to its position" [numbers=float64] =
     expect tangential_fixture()
@@ -171,24 +155,22 @@ test "a tangential dipole gets the boundary correction perpendicular to its posi
 
 ## Linearity of the lead field
 
-A lead field is linear in the dipole moment, since the potential of a current dipole is a linear function of its moment for a fixed source position and conductor. The property below checks this law for both conductors through `superposition_gap`, written once against `SensorArray`, on generated moments and coefficients: the field of $a m_1 + b m_2$ is $a$ times the field of $m_1$ plus $b$ times the field of $m_2$.
+A lead field is linear in the dipole moment, since the potential of a current dipole is a linear function of its moment for a fixed source position and conductor. The property below checks this law for both conductors through `linear_in_moment`, written once against `SensorArray`, on generated moments and coefficients: the field of $a m_1 + b m_2$ is $a$ times the field of $m_1$ plus $b$ times the field of $m_2$.
 
 ```qvr
-module SphereElectrodes = Electrodes(HomogeneousSphere)
 module UnboundedElectrodes = Electrodes(InfiniteMedium)
 
-define linear_in_moment(first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) : Bool !{} =
+define both_linear(first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) : Bool !{} =
     let origin = [0.1, 0.2, 0.3]
     let electrodes = [[1.0, 0.0, 2.0], [0.0, -2.0, 1.0], [0.5, 1.5, -2.0]]
-    let sphere : HomogeneousSphere.Params = {center = [0.0, 0.0, 0.0], radius = 3.0, conductivity = 0.33}
+    let sphere : HomogeneousSphere.Params = {center = [0.0, 0.0, 0.0], medium = {radius = 3.0, conductivity = 0.33}}
     let unbounded : InfiniteMedium.Params = {conductivity = 0.33}
-    let spherical <- F.superposition_gap[3, 1](SphereElectrodes, sphere, origin, first, second, a, b, electrodes)
-    let infinite <- F.superposition_gap[3, 1](UnboundedElectrodes, unbounded, origin, first, second, a, b, electrodes)
-    let size = (1.0 + abs(a) + abs(b)) * (1.0 + sum(abs(first)) + sum(abs(second)))
-    return spherical <= 1e-10 * size && infinite <= 1e-10 * size
+    let spherical <- F.linear_in_moment[3, 1](SphereElectrodes, sphere, origin, first, second, a, b, electrodes)
+    let infinite <- F.linear_in_moment[3, 1](UnboundedElectrodes, unbounded, origin, first, second, a, b, electrodes)
+    return spherical && infinite
 
 property "the lead field of a combination of moments is the combination of their lead fields" [numbers=float64, cases=40, seed=61] forall (first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real) =
-    expect linear_in_moment(first, second, a, b)
+    expect both_linear(first, second, a, b)
 ```
 
 ## References

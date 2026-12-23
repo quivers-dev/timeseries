@@ -28,7 +28,7 @@ The following table lists the public modules, their exports, and the mathematics
 | Module | Provides | Mathematical content |
 |---|---|---|
 | [`meg`](src/meg.qvr.md) | re-exports the modules below and `electrophysiology` | the measurement model for magnetic sensors |
-| [`meg.forward`](src/meg/forward.qvr.md) | `magnetic`, `project_unmixed`, `infinite_dipole`, `sphere_dipole`, `Conductor`, `InfiniteMedium`, `Sphere`, `LeadField` | dipole fields in an unbounded medium and outside a spherically symmetric conductor |
+| [`meg.forward`](src/meg/forward.qvr.md) | `infinite_dipole`, `sphere_dipole`, `InfiniteMedium`, `OriginSphere`, `Sphere`, `Coils` | dipole fields in an unbounded medium and outside a spherically symmetric conductor |
 | [`meg.coils`](src/meg/coils.qvr.md) | `Coil`, `respond`, `point`, `difference` | sensors as weighted sums of normal field components |
 | [`meg.sss`](src/meg/sss.qvr.md) | `sss`, `internal_operator`, `reconstruct`, `reconstruct_at`, `tsss`, `temporal_rank`, `reject_shared`, and the types `Spatial`, `Split`, `Temporal`, `SeparationProblem` | signal-space separation and its temporal extension |
 

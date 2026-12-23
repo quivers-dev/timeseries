@@ -26,7 +26,7 @@ The following table lists the public modules, their exports, and the mathematics
 | Module | Provides | Mathematical content |
 |---|---|---|
 | [`eeg`](src/eeg.qvr.md) | re-exports `eeg.forward`, `eeg.montage`, and `electrophysiology` | the measurement model for electrodes |
-| [`eeg.forward`](src/eeg/forward.qvr.md) | `electrode`, `infinite_dipole`, `sphere_dipole`, `Conductor`, `InfiniteMedium`, `HomogeneousSphere`, `LeadField` | dipole potentials in an unbounded medium and on the surface of a homogeneous sphere with an insulating boundary |
+| [`eeg.forward`](src/eeg/forward.qvr.md) | `infinite_dipole`, `sphere_dipole`, `InfiniteMedium`, `OriginSphere`, `HomogeneousSphere`, `Electrodes` | dipole potentials in an unbounded medium and on the surface of a homogeneous sphere with an insulating boundary |
 | [`eeg.reference`](src/eeg/reference.qvr.md) | `average`, `common`, `bipolar`, `average_basis` | references as linear maps; the Helmert basis of the average reference |
 | [`eeg.montage`](src/eeg/montage.qvr.md) | `spline_kernel`, `interpolate`, `surface_laplacian`, `current_source_density` | spherical spline interpolation and its Laplacian |
 

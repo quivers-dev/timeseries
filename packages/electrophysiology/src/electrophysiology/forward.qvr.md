@@ -83,7 +83,9 @@ property "projection through composed sensor maps is projection in stages" [case
 
 ## Sensor arrays and the shared lead field
 
-EEG and MEG compute a lead field the same way: for each source, the array reads the field of a dipole with the source's position and moment at every sensor. They differ only in what a sensor reads, a potential at an electrode or a weighted flux through the points of a coil. `SensorArray` is the signature of an array: a type of conductor parameters, a type of sensor geometry indexed by the number of sensors and of points per sensor, and `respond`, which gives one reading per sensor for one dipole. `ArrayField` takes any array and stacks its responses into $F$, with a row for each source. Every array owes the law that its response is linear in the moment, and `superposition_gap` measures the departure from it, $\lvert r(a m_1 + b m_2) - a\, r(m_1) - b\, r(m_2) \rvert$ summed over sensors, so that each instance can check the law at its own geometry.
+EEG and MEG compute a lead field the same way: for each source, the array reads the field of a dipole with the source's position and moment at every sensor. They differ only in what a sensor reads, a potential at an electrode or a weighted flux through the points of a coil. `SensorArray` is the signature of an array: a type of conductor parameters, a type of sensor geometry indexed by the number of sensors and of points per sensor, and `respond`, which gives one reading per sensor for one dipole. `ArrayField` takes any array and stacks its responses into $F$, with a row for each source. Every array owes the law that its response is linear in the moment, and `superposition_gap` measures the departure from it, $\lvert r(a m_1 + b m_2) - a\, r(m_1) - b\, r(m_2) \rvert$ summed over sensors, so that each instance can check the law at its own geometry. `linear_in_moment` states the law with a tolerance of $10^{-10}$ relative to the size of the coefficients and the moments, and each package runs it at its arrays.
+
+A conductor is a model of the head that gives what a dipole produces at a point: a potential for EEG and a magnetic field for MEG. `Conductor` is its signature, with a type of parameters, a type `Reading` of what it gives, and `reading`. `PotentialConductor` and `FieldConductor` are `Conductor` with `Reading` fixed to `Real` and to `Real[Fin 3]`. `Centered(M)` is the conductor `M` moved so that its center is at `center`: it subtracts the center from the dipole position and from the point before it calls `M.reading`, so that a conductor need only be stated for a center at the origin.
 
 ```qvr
 export signature SensorArray
@@ -103,6 +105,26 @@ export module ArrayField(Array : SensorArray)
         define source_row(s : Int) : Real[Fin Count] !{} =
             Array.respond[Count, Point](params, origins[s], moments[s], sensors)
 
+export signature Conductor
+    family Params : Type
+    family Reading : Type
+    define reading(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Reading !{}
+
+export signature PotentialConductor
+    include Conductor
+    family Reading : Type = Real
+
+export signature FieldConductor
+    include Conductor
+    family Reading : Type = Real[Fin 3]
+
+export module Centered(Medium : Conductor)
+    export family Params : Type = {center : Real[Fin 3], medium : Medium.Params}
+    export family Reading : Type = Medium.Reading
+
+    export define reading(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Reading !{} =
+        Medium.reading(params.medium, origin - params.center, moment, point - params.center)
+
 export define superposition_gap[Count : Nat, Point : Nat](
     module Array : SensorArray, params : Array.Params, origin : Real[Fin 3],
     first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real, sensors : Array.Sensors[Count, Point],
@@ -112,4 +134,55 @@ export define superposition_gap[Count : Nat, Point : Nat](
     let two <- Array.respond[Count, Point](params, origin, second, sensors)
     let both <- Array.respond[Count, Point](params, origin, combined, sensors)
     return sum(abs(both - a * one - b * two))
+
+export define linear_in_moment[Count : Nat, Point : Nat](
+    module Array : SensorArray, params : Array.Params, origin : Real[Fin 3],
+    first : Real[Fin 3], second : Real[Fin 3], a : Real, b : Real, sensors : Array.Sensors[Count, Point],
+) : Bool !{} =
+    let gap <- superposition_gap[Count, Point](Array, params, origin, first, second, a, b, sensors)
+    let size = (1.0 + abs(a) + abs(b)) * (1.0 + sum(abs(first)) + sum(abs(second)))
+    return gap <= 1e-10 * size
+```
+
+The tests below use two toy conductors and arrays. `Projection` reads $q \cdot x$ at a point $x$, so `Centered(Projection)` with center $c$ reads $q \cdot (x - c)$, which the first test checks at one point. `Single` is a linear array of one sensor that reads a conductor at a fixed point, and `Squared` reads the square of that value. The second test checks that `linear_in_moment` holds for `Single` and fails for `Squared`.
+
+```qvr
+module Projection : PotentialConductor
+    export family Params : Type = Real
+    export family Reading : Type = Real
+    export define reading(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Reading !{} =
+        return params * sum(moment * point)
+
+module Moved = Centered(Projection)
+
+define centered_example() : Bool !{} =
+    let moved <- Moved.reading({center = [1.0, 2.0, 3.0], medium = 2.0}, [0.0, 0.0, 0.0], [1.0, -1.0, 0.5], [4.0, 4.0, 4.0])
+    return moved == 2.0 * (3.0 - 2.0 + 0.5)
+
+test "a centered conductor reads at the point relative to its center" [numbers=float64] =
+    expect centered_example()
+
+module Single : SensorArray
+    export family Params : Type = Real
+    export family Sensors[Count : Nat, Point : Nat] : Type = Real[Fin Count, Fin 3]
+    export define respond[Count : Nat, Point : Nat](params : Params, origin : Real[Fin 3], moment : Real[Fin 3], sensors : Sensors[Count, Point]) : Real[Fin Count] !{} =
+        return for j : Fin Count. params * sum(moment * (sensors[j] - origin))
+
+module Squared : SensorArray
+    export family Params : Type = Real
+    export family Sensors[Count : Nat, Point : Nat] : Type = Real[Fin Count, Fin 3]
+    export define respond[Count : Nat, Point : Nat](params : Params, origin : Real[Fin 3], moment : Real[Fin 3], sensors : Sensors[Count, Point]) : Real[Fin Count] !{} =
+        let linear = for j : Fin Count. params * sum(moment * (sensors[j] - origin))
+        return linear * linear
+
+define linearity_refused() : Bool !{} =
+    let sensors = [[1.0, 0.0, 2.0]]
+    let first = [1.0, 0.0, 0.0]
+    let second = [0.0, 0.0, 1.0]
+    let linear <- linear_in_moment[1, 1](Single, 1.5, [0.0, 0.0, 0.0], first, second, 2.0, -1.0, sensors)
+    let quadratic <- linear_in_moment[1, 1](Squared, 1.5, [0.0, 0.0, 0.0], first, second, 2.0, -1.0, sensors)
+    return linear && not quadratic
+
+test "the linearity law holds for a linear array and fails for a quadratic one" [numbers=float64] =
+    expect linearity_refused()
 ```

@@ -24,7 +24,7 @@ The principal abstraction is the measurement model $Y = JFR + E$, in which $J$ h
 | Module | Provides | Mathematical content |
 |---|---|---|
 | [`electrophysiology`](src/electrophysiology.qvr.md) | re-exports `forward`, `noise`, `preprocess` | the measurement model $Y = JFR + E$ |
-| [`electrophysiology.forward`](src/electrophysiology/forward.qvr.md) | `Field`, `project`, `raw_project`, `compose` | projection of currents through a lead field and a channel map |
+| [`electrophysiology.forward`](src/electrophysiology/forward.qvr.md) | `Field`, `project`, `raw_project`, `compose`, `SensorArray`, `ArrayField`, `Conductor`, `PotentialConductor`, `FieldConductor`, `Centered`, `superposition_gap`, `linear_in_moment` | projection of currents through a lead field and a channel map |
 | [`electrophysiology.noise`](src/electrophysiology/noise.qvr.md) | `referenced_gaussian`, `coordinates` | Gaussian densities on the directions that a projection retains |
 | [`electrophysiology.preprocess`](src/electrophysiology/preprocess.qvr.md) | `apply`, `pair`, `Stage`, `Recording`, `Geometry`, `Measurement`, `Problem` | one linear map applied to data, lead field, and covariance |
 | [`electrophysiology.inverse`](src/electrophysiology/inverse.qvr.md) | `posterior_mean`, `posterior_covariance` | source estimates under a Gaussian prior, including minimum norm |
