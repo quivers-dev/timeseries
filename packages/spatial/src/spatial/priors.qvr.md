@@ -248,48 +248,87 @@ property "degrees minus adjacency equal the weighted incidence form" [numbers=fl
 
 ## The family of field priors
 
-The three constructions are instances of one family: each takes the edges of a support and its own parameters to a precision on the locations. The signature `FieldPrior` states that family, with parameters indexed by the number of locations, since the masses of the SPDE prior have one entry per location. `field_log_density` is written once against the signature. It runs `field_law`, the program that observes a field under the Gaussian law with the prior's precision, and so it needs a positive definite precision: the proper and SPDE priors give one, while the intrinsic prior's precision is singular.
+The three constructions are instances of one family: each takes the edges of a support and its own parameters to a precision on the locations. The signature `FieldPrior` states that family, with parameters indexed by the number of locations, since the masses of the SPDE prior have one entry per location. `field_log_density` is written once against the signature. Each prior also states the projector onto the null space of its precision, which is zero for the proper and SPDE priors and spans the level of each connected part for the intrinsic prior. `field_log_density` runs `field_law`, which scores the field with the density that Rue and Held (2005) give for a Gaussian Markov random field whose precision may be singular: $(2\pi)^{-(n-k)/2} \lvert Q\rvert^{*1/2} \exp(-x^{\mathsf T} Q x / 2)$, where $k$ is the dimension of the null space and $\lvert Q\rvert^*$ is the product of the nonzero eigenvalues of $Q$. For a proper prior this is the Gaussian density with precision $Q$.
 
 ```qvr
 object Map : FinSet 1
 
+# The orthogonal projector onto the null space of the graph Laplacian. That
+# null space is spanned by the indicators of the parts that edges of positive
+# weight connect, so the projector's entry (u, v) is 1 / |part| when u and v
+# lie in one part and 0 otherwise. Reachability is closed by n steps along
+# linked pairs; an edge of zero weight links nothing.
+export define level_projector[n : Nat, m : Nat](edges : S.Edges[m]) : D.Result[S.Problem, Real[Fin n, Fin n]] !{} =
+    let graph <- graph_laplacian[n, m](edges)
+    case graph
+        D.Ok(laplacian) =>
+            let linked = for u : Fin n, v : Fin n. select(u == v || laplacian[u, v] < 0.0, 1.0, 0.0)
+            let steps = for k : Fin n. k
+            let reach = fold(steps, linked, r -> k -> select(matmul(r, linked) > 0.0, 1.0, 0.0))
+            let sizes = sum(reach, axis=1)
+            return D.Ok(for u : Fin n, v : Fin n. reach[u, v] / sizes[u])
+        D.Err(problem) =>
+            return D.Err(problem)
+
 export signature FieldPrior
     family Params[Location : Nat] : Type
     define precision[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{}
+    # The orthogonal projector onto the null space of the precision: the
+    # directions along which the prior leaves the field free.
+    define levels[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{}
 
 export module Intrinsic : FieldPrior
     export family Params[Location : Nat] : Type = {scale : Real}
     export define precision[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{} =
         icar_precision[Location, Edge](edges, p.scale)
+    export define levels[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{} =
+        level_projector[Location, Edge](edges)
 
 export module ProperCar : FieldPrior
     export family Params[Location : Nat] : Type = {scale : Real, correlation : Real}
     export define precision[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{} =
         proper_car_precision[Location, Edge](edges, p.scale, p.correlation)
+    export define levels[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{} =
+        return D.Ok(for u : Fin Location, v : Fin Location. 0.0)
 
 export module Spde : FieldPrior
     export family Params[Location : Nat] : Type = {mass : Real[Fin Location], kappa : Real, scale : Real}
     export define precision[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{} =
         spde_precision[Location, Edge](edges, p.mass, p.kappa, p.scale)
+    export define levels[Location : Nat, Edge : Nat](edges : S.Edges[Edge], p : Params[Location]) : D.Result[S.Problem, Real[Fin Location, Fin Location]] !{} =
+        return D.Ok(for u : Fin Location, v : Fin Location. 0.0)
 
-program field_law[Location : Nat](field : Real[Fin Location], precision : Real[Fin Location, Fin Location]) : Map -> Map
-    let origin = 0.0 * field
-    observe field <- MultivariateNormal(loc=origin, precision_matrix=precision)
-    return field
+# The density of Rue and Held (2005) for a Gaussian Markov random field of
+# precision Q whose null space has the projector P and dimension k:
+# (2 pi)^(-(n - k) / 2) |Q|*^(1/2) exp(-x' Q x / 2), with |Q|* the product of
+# the nonzero eigenvalues of Q. It is the Gaussian density with precision
+# Q + 2 pi P at the contrast x - P x: on the free directions that law has
+# variance 1 / (2 pi), whose density at zero is one, and on the rest it is the
+# prior. With P = 0 it is the Gaussian density with precision Q at x.
+program field_law[Location : Nat](contrast : Real[Fin Location], precision : Real[Fin Location, Fin Location], levels : Real[Fin Location, Fin Location]) : Map -> Map
+    let turn <- Math.tau()
+    let origin = 0.0 * contrast
+    let joined = precision + turn * levels
+    observe contrast <- MultivariateNormal(loc=origin, precision_matrix=joined)
+    return contrast
 
 export field_law
 
-define field_run[Location : Nat](field : Real[Fin Location], precision : Real[Fin Location, Fin Location]) : Real[Fin Location] * LogWeight !{} =
+define field_run[Location : Nat](contrast : Real[Fin Location], precision : Real[Fin Location, Fin Location], levels : Real[Fin Location, Fin Location]) : Real[Fin Location] * LogWeight !{} =
     handle score with weights.weigh in
-        field_law[Location](field, precision)
+        field_law[Location](contrast, precision, levels)
 
 export define field_log_density[Location : Nat, Edge : Nat](module P : FieldPrior, edges : S.Edges[Edge], p : P.Params[Location], field : Real[Fin Location]) : D.Result[S.Problem, Real] !{} =
     let built <- P.precision[Location, Edge](edges, p)
-    case built
-        D.Ok(precision) =>
-            let run <- field_run[Location](field, precision)
+    let free <- P.levels[Location, Edge](edges, p)
+    case (built, free)
+        (D.Ok(precision), D.Ok(levels)) =>
+            let contrast = field - matmul(levels, field)
+            let run <- field_run[Location](contrast, precision, levels)
             return D.Ok(weight_value(run[1]))
-        D.Err(problem) =>
+        (D.Err(problem), _) =>
+            return D.Err(problem)
+        (_, D.Err(problem)) =>
             return D.Err(problem)
 ```
 
@@ -349,6 +388,106 @@ define spde_innovations(field : Real[Fin 2], kappa : Real, scale : Real) : Bool 
 
 property "the SPDE field is a linear image of independent innovations" [numbers=float64, cases=40, seed=53] forall (field : Real[Fin 2], kappa : Real in [1/2, 1, 2, 5], scale : Real in [1/4, 1, 3]) =
     expect spde_innovations(field, kappa, scale)
+```
+
+## The intrinsic density
+
+The tests below check the intrinsic density against values computed without its precision. On a tree, $x^{\mathsf T} L x$ is the weighted sum of squared differences along the edges, and the differences of a field on a tree with $n$ locations are coordinates of the space orthogonal to the constant field in which the volume element scales by $\sqrt{n}$. The intrinsic density is thus the product of independent normal densities of the edge differences, with precisions $\tau w_e$, times $\sqrt{n}$. A graph of separate parts gives the product of the parts' densities, an isolated location contributes nothing, and an edge of zero weight joins nothing. A last test compares the density on a graph with a cycle with a value that `checks/test_intrinsic_density.py` computes from the eigenvalues of the precision.
+
+```qvr
+define star_density(field : Real[Fin 4], scale : Real) : Bool !{} =
+    let star : S.Edges[3] = {first = [0, 0, 0], second = [1, 2, 3], weight = [1.0, 2.0, 0.5]}
+    let density <- field_log_density[4, 3](Intrinsic, star, {scale = scale}, field)
+    let a = weight_value(log_prob(Normal(loc=0.0, scale=1.0 / sqrt(scale * 1.0)), field[1] - field[0]))
+    let b = weight_value(log_prob(Normal(loc=0.0, scale=1.0 / sqrt(scale * 2.0)), field[2] - field[0]))
+    let c = weight_value(log_prob(Normal(loc=0.0, scale=1.0 / sqrt(scale * 0.5)), field[3] - field[0]))
+    let expected = a + b + c + 0.5 * log(4.0)
+    case density
+        D.Ok(value) =>
+            return abs(value - expected) <= 1e-9 * (1.0 + abs(expected))
+        D.Err(_) =>
+            return false
+
+property "on a tree the intrinsic density is that of independent edge differences" [numbers=float64, cases=40, seed=59] forall (field : Real[Fin 4], scale : Real in [1/4, 1, 3]) =
+    expect star_density(field, scale)
+
+define parted_density(field : Real[Fin 5], levels : Real[Fin 3], scale : Real) : Bool !{} =
+    let parts : S.Edges[3] = {first = [0, 1, 2], second = [1, 2, 3], weight = [1.0, 0.0, 2.0]}
+    let p : Intrinsic.Params[5] = {scale = scale}
+    let moved = [field[0] + levels[0], field[1] + levels[0], field[2] + levels[1], field[3] + levels[1], field[4] + levels[2]]
+    let density <- field_log_density[5, 3](Intrinsic, parts, p, field)
+    let shifted <- field_log_density[5, 3](Intrinsic, parts, p, moved)
+    let a = weight_value(log_prob(Normal(loc=0.0, scale=1.0 / sqrt(scale * 1.0)), field[1] - field[0]))
+    let b = weight_value(log_prob(Normal(loc=0.0, scale=1.0 / sqrt(scale * 2.0)), field[3] - field[2]))
+    let expected = a + b + 0.5 * log(2.0) + 0.5 * log(2.0)
+    case (density, shifted)
+        (D.Ok(value), D.Ok(moved_value)) =>
+            return abs(value - expected) <= 1e-9 * (1.0 + abs(expected)) && abs(moved_value - expected) <= 1e-9 * (1.0 + abs(expected) + sum(abs(levels)))
+        _ =>
+            return false
+
+property "separate parts multiply, and each part's level is free" [numbers=float64, cases=40, seed=61] forall (field : Real[Fin 5], levels : Real[Fin 3], scale : Real in [1/2, 1, 5]) =
+    expect parted_density(field, levels, scale)
+
+define cycle_density() : Bool !{} =
+    let graph : S.Edges[4] = {first = [0, 1, 0, 2], second = [1, 2, 2, 3], weight = [1.0, 2.0, 3.0, 0.5]}
+    let density <- field_log_density[4, 4](Intrinsic, graph, {scale = 1.5}, [0.3, -1.2, 0.8, 2.0])
+    case density
+        D.Ok(value) =>
+            return abs(value - (-9.393096710772614)) <= 1e-12
+        D.Err(_) =>
+            return false
+
+test "the intrinsic density on a graph with a cycle matches its eigenvalue form" [numbers=float64] =
+    expect cycle_density()
+```
+
+The property below states four laws of every field prior and runs them at each instance. The precision is symmetric; the stated levels form a symmetric idempotent matrix that the precision annihilates; the precision plus the levels is positive definite, so the levels span the whole null space; and the log density does not change when the field moves along the levels.
+
+```qvr
+define prior_laws[L : Nat, E : Nat](module P : FieldPrior, edges : S.Edges[E], p : P.Params[L], field : Real[Fin L], shift : Real[Fin L]) : Bool !{} =
+    let built <- P.precision[L, E](edges, p)
+    let free <- P.levels[L, E](edges, p)
+    case (built, free)
+        (D.Ok(q), D.Ok(levels)) =>
+            let moved = field + matmul(levels, shift)
+            let before <- field_log_density[L, E](P, edges, p, field)
+            let after <- field_log_density[L, E](P, edges, p, moved)
+            let size = 1.0 + max(max(abs(q)))
+            let symmetric = max(max(abs(q - transpose(q)))) <= 1e-12 * size
+            let projector = max(max(abs(matmul(levels, levels) - levels))) <= 1e-12 && max(max(abs(levels - transpose(levels)))) <= 1e-12
+            let annihilated = max(max(abs(matmul(q, levels)))) <= 1e-12 * size
+            let completed = q + levels
+            let spectrum = eigvalsh(completed)
+            let definite = spectrum[0] > 1e-9 * size
+            case (before, after)
+                (D.Ok(a), D.Ok(b)) =>
+                    return symmetric && projector && annihilated && definite && abs(b - a) <= 1e-9 * (1.0 + abs(a) + sum(abs(shift)))
+                _ =>
+                    return false
+        _ =>
+            return false
+
+define intrinsic_laws(field : Real[Fin 5], shift : Real[Fin 5], scale : Real) : Bool !{} =
+    let parts : S.Edges[3] = {first = [0, 1, 2], second = [1, 2, 3], weight = [1.0, 0.0, 2.0]}
+    prior_laws[5, 3](Intrinsic, parts, {scale = scale}, field, shift)
+
+define proper_laws(field : Real[Fin 3], shift : Real[Fin 3], correlation : Real) : Bool !{} =
+    let path : S.Edges[2] = {first = [0, 1], second = [1, 2], weight = [1.0, 2.0]}
+    prior_laws[3, 2](ProperCar, path, {scale = 2.0, correlation = correlation}, field, shift)
+
+define spde_laws(field : Real[Fin 2], shift : Real[Fin 2], kappa : Real) : Bool !{} =
+    let edge : S.Edges[1] = {first = [0], second = [1], weight = [1.0]}
+    prior_laws[2, 1](Spde, edge, {mass = [2.0, 3.0], kappa = kappa, scale = 0.5}, field, shift)
+
+property "the intrinsic prior satisfies the field-prior laws" [numbers=float64, cases=30, seed=67] forall (field : Real[Fin 5], shift : Real[Fin 5], scale : Real in [1/2, 1, 4]) =
+    expect intrinsic_laws(field, shift, scale)
+
+property "the proper prior satisfies the field-prior laws" [numbers=float64, cases=30, seed=71] forall (field : Real[Fin 3], shift : Real[Fin 3], correlation : Real in [-9/10, 0, 1/2, 99/100]) =
+    expect proper_laws(field, shift, correlation)
+
+property "the SPDE prior satisfies the field-prior laws" [numbers=float64, cases=30, seed=73] forall (field : Real[Fin 2], shift : Real[Fin 2], kappa : Real in [1/2, 1, 2, 5]) =
+    expect spde_laws(field, shift, kappa)
 ```
 
 ## References
