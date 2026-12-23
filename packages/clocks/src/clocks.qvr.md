@@ -68,12 +68,11 @@ The modules that return these errors assign them as follows.
 
 ## Constructing and reading clocks
 
-`finite` holds of a real number that is neither infinite nor NaN, since both comparisons fail for NaN. `metric` builds a metric clock when the unit is finite and positive and returns `InvalidTime` otherwise. The remaining functions read the fields of a clock or a tick, and none of them can fail.
+`finite` holds of a real number that is neither infinite nor NaN, the numbers $x$ with $x - x = 0$; it reads no infinite value, so an exact test can call it. `metric` builds a metric clock when the unit is finite and positive and returns `InvalidTime` otherwise. The remaining functions read the fields of a clock or a tick, and none of them can fail.
 
 ```qvr
 export define finite(x : Real) : Bool !{} =
-    let inf <- Math.inf()
-    return -inf < x && x < inf
+    Math.finite(x)
 
 export define metric[C : Type](tag : C, run : Run, name : String, seconds : Real) : D.Result[Problem, Clock[C](Metric)] !{} =
     let valid <- finite(seconds)
