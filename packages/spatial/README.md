@@ -33,7 +33,7 @@ No exported function has an effect. `field_law` is a program that observes a fie
 
 The client chooses the edges and their weights, the region membership, and the parameters of each prior. The package does not derive edges from coordinates, and it does not check that the edge weights discretize a differential operator. Whether `spde_precision` approximates a continuous field thus depends on the weights the client supplies.
 
-[`patterns`](https://github.com/quivers-dev/timeseries/tree/main/packages/patterns) compares patterns of activity across locations. [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg), [`meg`](https://github.com/quivers-dev/timeseries/tree/main/packages/meg), and [`fmri`](https://github.com/quivers-dev/timeseries/tree/main/packages/fmri) relate activity at each location to a recording.
+[`patterns`](../patterns/) compares patterns of activity across locations. [`eeg`](../eeg/), [`meg`](../meg/), and [`fmri`](../fmri/) relate activity at each location to a recording.
 
 ## Examples
 
