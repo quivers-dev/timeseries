@@ -202,7 +202,9 @@ export define shift[C0 : Type](clock : C.Clock[C0](C.Metric), by : Real) : Clock
 
 ## Examples
 
-The test first builds an affine map from a clock in milliseconds to a clock in seconds with a slope of $0.001$, an offset of $0.25$, and a tolerance of zero, and checks that $500$ maps to $0.75$ to within $10^{-12}$. It then checks that each of four invalid maps is refused with its own problem: a slope of $1$ between the same clocks under the zero tolerance (`UnitMismatch`), a negative slope (`InvalidClockMap`), a target in another run (`WrongRun`), and two knots with equal source coordinates (`NonIncreasingKnots`).
+The first test builds an affine map from a clock in milliseconds to a clock in seconds with a slope of $0.001$, an offset of $0.25$, and a tolerance of zero, and checks that $500$ maps to $0.75$ to within $10^{-12}$. It then checks that each of four invalid maps is refused with its own problem: a slope of $1$ between the same clocks under the zero tolerance (`UnitMismatch`), a negative slope (`InvalidClockMap`), a target in another run (`WrongRun`), and two knots with equal source coordinates (`NonIncreasingKnots`).
+
+The second test evaluates a piecewise map with the knots $0, 1, 3$ and values $0, 2, 3$ inside and beyond its knots, giving $-2$ at $-1$, $1$ at $0.5$, $2.5$ at $2$, and $4$ at $5$. It accepts the map under a drift bound of $1.5$ and refuses it under $0.6$ with `UnitMismatch`, and it requires `InvalidClockMap` for an infinite knot. It also checks `validate`, which refuses target knots that decrease, a negative affine slope, and a shift by infinity, and which accepts a shift of $0.5$ seconds, under which $1$ maps to $1.5$.
 
 ```qvr
 family Presentation : Type
@@ -259,11 +261,13 @@ test "piecewise maps evaluate inside and beyond their knots, and validation refu
     expect piecewise_tests()
 ```
 
-The last test evaluates a piecewise map with the knots $0, 1, 3$ and values $0, 2, 3$ inside and beyond its knots, giving $-2$ at $-1$, $1$ at $0.5$, $2.5$ at $2$, and $4$ at $5$. It accepts the map under a drift bound of $1.5$ and refuses it under $0.6$ with `UnitMismatch`, and it requires `InvalidClockMap` for an infinite knot. It also checks `validate`, which refuses target knots that decrease, a negative affine slope, and a shift by infinity, and which accepts a shift of $0.5$ seconds. No test in this module uses a prefix shorter than its columns. The tests in [`clocks.composition`](composition.qvr.md) and [`clocks.sync`](sync.qvr.md) do so: the former module composes and compares maps, and the latter estimates maps from matched readings of two clocks.
+No test in this module uses a prefix shorter than its columns. The tests in [`clocks.composition`](composition.qvr.md) and [`clocks.sync`](sync.qvr.md) do so: the former module composes and compares maps, and the latter estimates maps from matched readings of two clocks.
 
 ## Laws
 
-The two properties below check that `invert` gives the inverse of a map. For an affine map, applying the map and then its inverse returns the original time, and inverting twice gives back a map with the original values, both to within $10^{-12}$ relative to the size of the times. For a piecewise map through three knots, the round trip returns the original time at points before the first knot, between the knots and beyond the last one, where the map extends its first and last segments.
+The two properties below check that `invert` gives the inverse of a map at listed slopes, offsets, knots, and times. For an affine map, applying the map and then its inverse returns the original time, and inverting twice gives back a map with the original values, both to within $10^{-12}$ relative to the size of the times. The property runs at five slopes, three offsets, and four times (60 assignments).
+
+For a piecewise map through three knots, the round trip returns the original time at points before the first knot, between the knots, and beyond the last one, where the map extends its first and last segments. This property runs at three values of each source gap, two of each target gap, and five times (180 assignments).
 
 ```qvr
 define affine_round_trip(scale : Real, offset : Real, time : Real) : Bool !{} =
