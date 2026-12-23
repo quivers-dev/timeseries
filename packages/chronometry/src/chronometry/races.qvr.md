@@ -9,11 +9,15 @@ Let clock $j$ have density $f_j$ and survival function $S_j(t) = P(T_j > t)$. If
 
 $$p(i, t) = f_i(t) \prod_{j \neq i} S_j(t).$$
 
-If no clock has finished by a deadline $d$, the probability is $\prod_j S_j(d)$. Integrating $p(i, t)$ over $t \leq d$, summing over $i$, and adding this probability gives one, a property of the formulas that the test below does not check. The formulas assume that the $T_j$ are continuous, so that ties have probability zero.
+If no clock has finished by a deadline $d$, the probability is $\prod_j S_j(d)$. Integrating $p(i, t)$ over $t \leq d$, summing over $i$, and adding this probability gives one, a property of the formulas that no test on this page checks. The formulas assume that the $T_j$ are continuous, so that ties have probability zero.
 
 `Finish(i, t)` records the winning clock, counted from zero, and its time, and `Deadline(d)` records that no clock had finished by $d$. The laws of a race need not belong to one family. An accumulator can race against an exponential clock that represents lapses of attention, for instance.
 
-Since the laws may differ in family, `score` takes them as a list of distributions and not as a vector of parameters, and so it does not validate their parameters. It folds over this list once, carrying the position of the current clock, and at each clock runs the program `clock`, which observes the recorded time under that clock's law: exactly for the winner and right-censored for every other clock. A race with no clocks is reported as `NoAlternatives`, before the observation is examined. A winner beyond the last clock, a negative winner, or a time that is not positive and finite is an `InvalidObservation`.
+Since the laws may differ in family, `score` takes them as a list of distributions, and so it does not validate their parameters. A race with no clocks is reported as `NoAlternatives`, before the observation is examined. A winner beyond the last clock, a negative winner, or a time that is not positive and finite is an `InvalidObservation`.
+
+The program `clock` observes the recorded time under one clock's law, exactly for the winner and right-censored for every other clock, so that the winner contributes $\log f_i(t)$ and each other clock $\log S_j(t)$. The program `clocks` runs `clock` at every law of the list through the private `each`, a left fold whose state is the position of the current clock. `score` returns the weight of `clocks`, read by the private `clocks_run`, with a winner of $-1$ for a deadline, so that every clock is then right-censored.
+
+The functor `Race` states the race of several clocks that share one latency law and one parameter value. Its program `race` is a plate over the clocks, which observes a vector of times under the law with a vector of censoring codes, and its `run` returns the times with the weight of the plate. Neither `race` nor `run` checks the parameters, the times or the codes. The last section compares this plate with `score`.
 
 ```qvr
 import chronometry as C
@@ -144,6 +148,8 @@ test "an empty race and an invalid record are refused, and laws of two families 
 ```
 
 ## A race of identical clocks as a plate
+
+When every clock has the same law, the fold over a list and the plate of `Race` score the same record. The property below checks this for three gamma clocks with shape 2 and rate 3 and for three Weibull clocks with shape $1.5$ and scale $0.8$. At three times and four outcomes, a deadline and a win by each clock (12 assignments), the weight of `run` with code 0 for the winner and 1 for the others equals the result of `score` on a list of three copies of the law, to within $10^{-12}$ relative to one plus its magnitude.
 
 ```qvr
 module GammaRace = Race(L.GammaLaw)
