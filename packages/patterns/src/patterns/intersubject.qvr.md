@@ -13,7 +13,7 @@ In the leave-one-out version of the analysis, $y$ is the average of the other pa
 
 `correlation[Time](first, second)` returns `Some(r)` when the denominator is positive and `None` otherwise, which is the case when either series is constant. The function assumes that the two series are already aligned sample by sample. It returns only the coefficient: successive values of a brain recording are not independent, so the usual test of a correlation, which assumes that they are, does not apply to $r$.
 
-The block below defines the function and a first test. The test expects a correlation of exactly one between the series $(1, 2, 3)$ and itself, and `None` when the second series is the constant $(2, 2, 2)$.
+The block below defines the function and a first test. The test expects a correlation of exactly one between the series $(1, 2, 3)$ and itself, $1/2$ with $(1, 3, 2)$, $-1$ with the reversed series $(3, 2, 1)$, and `None` when the second series is the constant $(2, 2, 2)$.
 
 ```qvr
 import std.data as D
@@ -44,7 +44,7 @@ test "identical nonconstant responses correlate perfectly" [numbers=float64] =
     expect correlation_fixture()
 ```
 
-A correlation lies between $-1$ and $1$, and it does not change when either response is multiplied by a positive number or shifted by a constant. The property below checks both statements in floating point on 80 generated pairs of four-sample responses, with the second response multiplied by a generated factor of at least one and shifted by a generated constant. It allows $|r|$ to exceed one by $10^{-12}$ and the two correlations to differ by $10^{-9}$.
+A correlation lies between $-1$ and $1$, it does not change when either response is multiplied by a positive number or shifted by a constant, and it changes sign when one response is multiplied by a negative number. The property below checks the three statements in floating point on 80 generated pairs of four-sample responses, with the second response multiplied by a generated factor of at least one, or by its negative, and shifted by a generated constant. It allows $|r|$ to exceed one by $10^{-12}$ and the correlations to differ from $r$ and $-r$ by $10^{-9}$.
 
 The property also requires that the two calls agree on whether a correlation exists. A constant response thus remains without a correlation after the change, since its centered values stay zero.
 
@@ -54,10 +54,11 @@ define affine_invariant(first : Real[Fin 4], second : Real[Fin 4], scale : Real,
     let original <- correlation[4](first, second)
     let moved = positive_scale * second + shift
     let changed <- correlation[4](first, moved)
-    case (original, changed)
-        (D.Some(r), D.Some(s)) =>
-            return abs(r) <= 1.0 + 1e-12 && abs(r - s) <= 1e-9
-        (D.None, D.None) =>
+    let flipped <- correlation[4](first, shift - positive_scale * second)
+    case (original, changed, flipped)
+        (D.Some(r), D.Some(s), D.Some(f)) =>
+            return abs(r) <= 1.0 + 1e-12 && abs(r - s) <= 1e-9 && abs(r + f) <= 1e-9
+        (D.None, D.None, D.None) =>
             return true
         _ =>
             return false

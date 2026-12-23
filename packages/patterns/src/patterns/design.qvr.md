@@ -35,7 +35,7 @@ Forming the products squares the condition number and so loses precision. In dou
 
 The function returns `Err(InvalidTolerance)`, the one constructor of this module's `Problem`, when the tolerance is not positive, when its square is not finite, or when its square underflows to zero. It does not check that the predictors are finite.
 
-The block below ends with a worked example in which every model includes an intercept. The predictor $(3, 1, 1)$ equals $1 + 2\,(1, 0, 0)$, so it spans the same space as $(1, 0, 0)$ once the intercept is included, while $(0, 1, 0)$ does not. With a tolerance of $10^{-6}$, the test expects the first comparison to be equivalent with joint rank 2 and the second not to be, with joint rank 3.
+The block below ends with a worked example in which every model includes an intercept. The predictor $(3, 1, 1)$ equals $1 + 2\,(1, 0, 0)$, so it spans the same space as $(1, 0, 0)$ once the intercept is included, while $(0, 1, 0)$ does not. With a tolerance of $10^{-6}$, the test expects the first comparison to be equivalent with joint rank 2 and the second not to be, with joint rank 3. A later test nests one design in the other: with an intercept, $(1, 0, 0, 0)$ spans a subspace of the two columns $(1, 0, 0, 0)$ and $(0, 1, 0, 0)$, so the comparison has ranks 2, 3 and 3 and is not equivalent, and with the two designs swapped it has ranks 3, 2 and 3 and is again not equivalent.
 
 ```qvr
 import std.data as D
@@ -99,10 +99,11 @@ define refusals_and_ranks() : Bool !{} =
     let tolerances = [0.0, -1.0, undefined, infinity, 1e-200]
     let refused <- traverse(tolerances, t -> refuses(controls, left, right, t))
     let nested <- linear_means[4, 1, 1, 2](controls, left, right, 1e-6)
-    case nested
-        D.Ok(c) =>
-            return sum(select(refused, 0, 1)) == 0 && c.left_rank == 2 && c.right_rank == 3 && c.joint_rank == 3 && not c.equivalent
-        D.Err(_) =>
+    let swapped <- linear_means[4, 1, 2, 1](controls, right, left, 1e-6)
+    case (nested, swapped)
+        (D.Ok(c), D.Ok(d)) =>
+            return sum(select(refused, 0, 1)) == 0 && c.left_rank == 2 && c.right_rank == 3 && c.joint_rank == 3 && not c.equivalent && d.left_rank == 3 && d.right_rank == 2 && d.joint_rank == 3 && not d.equivalent
+        _ =>
             return false
 where
     define refuses(controls : Real[Fin 4, Fin 1], left : Real[Fin 4, Fin 1], right : Real[Fin 4, Fin 2], tolerance : Real) : Bool !{} =
