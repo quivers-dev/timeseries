@@ -21,9 +21,13 @@ A `Duration` says what is known about a latency $T$. The table gives, for each c
 
 ## Latency laws
 
-A `LatencyLaw` is a module with a type `Params` of parameters, a function `law` from parameters to a distribution on the real line, and a check `valid` that the parameters define that distribution. A scorer calls `valid` before `law`. [`chronometry.laws`](chronometry/laws.qvr.md) gives five such modules, and [`chronometry.events`](chronometry/events.qvr.md) scores any duration under any law.
+A `LatencyLaw` is a module with a type `Params` of parameters, a function `law` from parameters to a distribution on the real line, and a check `valid` that the parameters define that distribution. A scorer calls `valid` before `law`.
 
-The block below defines the record, the signature and the two functions.
+A `RecordedLatency` is a latency law together with the operation `record`, which scores one recorded time under the law. Its argument `code` is the censoring code of the table above, and `upper` is the closing bound of an interval record, which the other codes do not read. `record` has the score effect, so its result is read by handling that effect.
+
+The functor `Recorded` gives every `LatencyLaw` its `record`. It keeps the parameters, `law` and `valid` of its argument, and its `record` runs a program that observes the time under `L.law(p)` with the censoring that the code selects. [`chronometry.laws`](chronometry/laws.qvr.md) gives five latency laws with their recordings, and [`chronometry.events`](chronometry/events.qvr.md) scores any duration under any recorded law.
+
+The block below defines the family `Duration`, the two signatures, the functor and the functions `positive` and `status`.
 
 ```qvr
 import std.data as D
@@ -108,7 +112,9 @@ test "only recorded durations have censoring codes" =
 
 ## The law of a recorded latency
 
-Every `Recorded(L)` owes one law: the weight of `record` is the log density of `L.law(p)` at an exact time, and the log mass of the law above, below or between the recorded bounds for the three censoring codes. `record_laws` states it once against `RecordedLatency`, reading each mass with `log_mass` of the law restricted to the event, and the modules that apply `Recorded` run it at every application. Each comparison allows $10^{-9}$ relative to the size of the value.
+The `record` of a `RecordedLatency` must agree with its `law`. The weight of `record` is the log density of the law at an exact time, and it is the log mass of the law above, below or between the recorded bounds for the three censoring codes.
+
+`record_laws` states this condition once against the signature. It reads the weight of `record` at each of the four codes through the private `recorded_run` and `recorded_weight`, and it compares the three censored weights with `log_mass` of the law restricted to the event. Each comparison allows $10^{-9}$ relative to one plus the magnitude of the value. The modules that apply `Recorded` run `record_laws` at every application.
 
 ```qvr
 define recorded_run(module R : RecordedLatency, p : R.Params, time : Real, upper : Real, code : Int) : Real * LogWeight !{} =
@@ -137,7 +143,7 @@ export define record_laws(module R : RecordedLatency, p : R.Params, time : Real,
     return exact_ok && right_ok && left_ok && interval_ok
 ```
 
-The test below checks that `record_laws` refuses a recording that scores one censoring code as another. `Misrecorded` scores the code named by its parameter `flaw` as a different code: an exact time as a right-censored one, and any censored time as an exact one. The law holds when `flaw` names no code and fails for each of the four codes.
+The test below checks that `record_laws` refuses a recording that scores one censoring code as another. The module `Misrecorded` is a standard log-normal law whose `record` scores the code given by its parameter `flaw` as a different code: an exact time as a right-censored one, and any censored time as an exact one. At the time $0.7$ and upper bound $1.2$, `record_laws` holds when `flaw` is 3, which is no code, and fails when `flaw` is each of the four codes.
 
 ```qvr
 module Misrecorded : RecordedLatency
