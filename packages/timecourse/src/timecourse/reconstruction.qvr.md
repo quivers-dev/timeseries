@@ -152,7 +152,7 @@ export define interpolate[C0 : Type, n : Nat](source : T.Stream[Real, C0, T.Samp
 
 ## Examples
 
-The test below holds the samples $(0.25, 2)$ and $(0.5, 4)$ until 1.0, which gives the value 2 on $[0.25, 0.5)$ and the value 4 on $[0.5, 1.0)$. It checks that an end of 0.5, which equals the last sample time, is refused with `InvalidInterval`. It then interpolates the line through $(0, 0)$ and $(1, 2)$ at 0.25 and compares the result with 0.5 to within $10^{-12}$, a tolerance small enough that only rounding error could pass.
+The test below holds the samples $(0.25, 2)$ and $(0.5, 4)$ until 1.0, which gives the value 2 on $[0.25, 0.5)$ and the value 4 on $[0.5, 1.0)$. It checks that an end of 0.5, which equals the last sample time, is refused with `InvalidInterval`. It then interpolates the line through $(0, 0)$ and $(1, 2)$ at 0.25 and compares the result with 0.5 to within $10^{-12}$, a tolerance small enough that only rounding error could pass. On the samples $(0, 0)$, $(1, 1)$ and $(2, 0)$, which are not collinear, it requires $1/2$ at both 0.5 and 1.5, so that each time takes its value from the segment that contains it and a later segment does not overwrite it.
 
 A second test covers `held` and the refusals. `held` closes the last interval at the bound of a declared extent and refuses an undeclared one with `UndeclaredExtent`. Samples at 0.5 and then 0.25 are refused with `NonIncreasingSamples` by both `hold` and `interpolate`, and a time of 1.5 on samples at 0 and 1 is refused with `OutsideSeries`. The interpolant takes the sample values exactly at the knots, and a single sample has its value at its own time and no value elsewhere.
 
@@ -165,12 +165,14 @@ define reconstruction_tests() : Bool !{} =
     let clock = C.MetricClock(Recording, run, "recording", 1.0)
     let samples = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.25, 2.0), D.Cons(T.Sample(0.5, 4.0), D.Nil)))
     let line = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.0, 0.0), D.Cons(T.Sample(1.0, 2.0), D.Nil)))
+    let peak = T.Stream(clock, T.Undeclared, D.Cons(T.Sample(0.0, 0.0), D.Cons(T.Sample(1.0, 1.0), D.Cons(T.Sample(2.0, 0.0), D.Nil))))
     let good <- hold[Real, Recording](samples, 1.0)
     let bad <- hold[Real, Recording](samples, 0.5)
     let value <- interpolate[Recording, 1](line, G.Times(clock, [0.25]))
-    case (good, bad, value)
-        (D.Ok(T.Stream(_, _, D.Cons(T.Held(a, b, u), D.Cons(T.Held(c, d, v), D.Nil)))), D.Err(T.InvalidInterval), D.Ok(estimate)) =>
-            return abs(estimate[0] - 0.5) < 1.0e-12 && a == 0.25 && b == 0.5 && u == 2.0 && c == 0.5 && d == 1.0 && v == 4.0
+    let bent <- interpolate[Recording, 2](peak, G.Times(clock, [0.5, 1.5]))
+    case (good, bad, value, bent)
+        (D.Ok(T.Stream(_, _, D.Cons(T.Held(a, b, u), D.Cons(T.Held(c, d, v), D.Nil)))), D.Err(T.InvalidInterval), D.Ok(estimate), D.Ok(sides)) =>
+            return abs(estimate[0] - 0.5) < 1.0e-12 && a == 0.25 && b == 0.5 && u == 2.0 && c == 0.5 && d == 1.0 && v == 4.0 && abs(sides[0] - 0.5) < 1.0e-12 && abs(sides[1] - 0.5) < 1.0e-12
         _ =>
             return false
 
