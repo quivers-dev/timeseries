@@ -25,7 +25,7 @@ The nonzero eigenvalues of $DD^{\mathsf T}$ are the squares of the singular valu
 
 $$CC^{\mathsf T} + XX^{\mathsf T}, \qquad CC^{\mathsf T} + YY^{\mathsf T}, \qquad CC^{\mathsf T} + XX^{\mathsf T} + YY^{\mathsf T}$$
 
-that strictly exceed the square of `tolerance`. The tolerance is an absolute bound on the singular values, so its appropriate value depends on the scale of the predictors.
+that exceed the square of `tolerance` times the largest eigenvalue, with the builtin `matrix_rank`. A singular value of a design thus counts when it exceeds `tolerance` times the largest, so the tolerance is relative and does not depend on the scale of the predictors.
 
 Forming the products squares the condition number and so loses precision. In double precision, singular values smaller than about $10^{-8}$ times the largest cannot be told from zero, and a tolerance below that level counts rounding error as rank.
 
@@ -46,10 +46,6 @@ export family Problem : Type deriving (Eq)
 
 export record Comparison {left_rank : Int, right_rank : Int, joint_rank : Int, equivalent : Bool}
 
-define gram_rank[n : Nat](gram : Real[Fin n, Fin n], threshold : Real) : Int !{} =
-    let spectrum = eigvalsh(gram)
-    return sum(select(spectrum > threshold, 1, 0))
-
 export define linear_means[n : Nat, c : Nat, a : Nat, b : Nat](controls : Real[Fin n, Fin c], left : Real[Fin n, Fin a], right : Real[Fin n, Fin b], tolerance : Real) : D.Result[Problem, Comparison] !{} =
     let cutoff = tolerance * tolerance
     let valid <- Math.finite(cutoff)
@@ -59,9 +55,9 @@ export define linear_means[n : Nat, c : Nat, a : Nat, b : Nat](controls : Real[F
         let shared = matmul(controls, transpose(controls))
         let first = matmul(left, transpose(left))
         let second = matmul(right, transpose(right))
-        let x <- gram_rank[n](shared + first, cutoff)
-        let y <- gram_rank[n](shared + second, cutoff)
-        let joint <- gram_rank[n](shared + first + second, cutoff)
+        let x = matrix_rank(shared + first, cutoff)
+        let y = matrix_rank(shared + second, cutoff)
+        let joint = matrix_rank(shared + first + second, cutoff)
         return D.Ok({left_rank = x, right_rank = y, joint_rank = joint, equivalent = x == joint && y == joint})
 
 define compares() : Bool !{} =
@@ -79,4 +75,44 @@ define compares() : Bool !{} =
 
 test "reparameterizing a link preserves its fitted means under shared controls" [numbers=float64] =
     expect compares()
+
+define scale_free() : Bool !{} =
+    let controls = [[1e-9], [1e-9], [1e-9]]
+    let first = [[1e-9], [0.0], [0.0]]
+    let different = [[0.0], [1e-9], [0.0]]
+    let small <- linear_means[3, 1, 1, 1](controls, first, different, 1e-6)
+    case small
+        D.Ok(c) =>
+            return c.left_rank == 2 && c.right_rank == 2 && c.joint_rank == 3 && not c.equivalent
+        D.Err(_) =>
+            return false
+
+test "the ranks of a design do not change when every predictor is scaled down" [numbers=float64] =
+    expect scale_free()
+
+define refusals_and_ranks() : Bool !{} =
+    let controls = [[1.0], [1.0], [1.0], [1.0]]
+    let left = [[1.0], [0.0], [0.0], [0.0]]
+    let right = [[1.0, 0.0], [0.0, 1.0], [0.0, 0.0], [0.0, 0.0]]
+    let undefined <- Math.nan()
+    let infinity <- Math.inf()
+    let tolerances = [0.0, -1.0, undefined, infinity, 1e-200]
+    let refused <- traverse(tolerances, t -> refuses(controls, left, right, t))
+    let nested <- linear_means[4, 1, 1, 2](controls, left, right, 1e-6)
+    case nested
+        D.Ok(c) =>
+            return sum(select(refused, 0, 1)) == 0 && c.left_rank == 2 && c.right_rank == 3 && c.joint_rank == 3 && not c.equivalent
+        D.Err(_) =>
+            return false
+where
+    define refuses(controls : Real[Fin 4, Fin 1], left : Real[Fin 4, Fin 1], right : Real[Fin 4, Fin 2], tolerance : Real) : Bool !{} =
+        let result <- linear_means[4, 1, 1, 2](controls, left, right, tolerance)
+        case result
+            D.Err(InvalidTolerance) =>
+                return true
+            D.Ok(_) =>
+                return false
+
+test "a tolerance that is not positive or whose square is not a positive finite number is refused, and nested designs differ in rank" [numbers=float64] =
+    expect refusals_and_ranks()
 ```

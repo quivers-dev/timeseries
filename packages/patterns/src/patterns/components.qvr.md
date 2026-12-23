@@ -32,7 +32,7 @@ export define marginal_covariance[Observation : Nat, Component : Nat](
 object Channel : FinSet 1
 
 program pattern_marginal[Observation : Nat, Component : Nat](centered : Real[Fin Observation], design : Real[Fin Observation, Fin Component], components : Real[Fin Component, Fin Component], noise : Real[Fin Observation, Fin Observation]) : Channel -> Channel
-    let covariance = matmul(matmul(design, components), transpose(design)) + noise
+    let covariance <- marginal_covariance[Observation, Component](design, components, noise)
     let origin = 0.0 * centered
     observe centered <- MultivariateNormal(loc=origin, covariance_matrix=covariance)
     return centered

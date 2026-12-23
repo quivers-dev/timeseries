@@ -32,9 +32,11 @@ export define correlation[Time : Nat](
 define correlation_fixture() : Bool !{} =
     let same <- correlation[3]([1.0, 2.0, 3.0], [1.0, 2.0, 3.0])
     let constant <- correlation[3]([1.0, 2.0, 3.0], [2.0, 2.0, 2.0])
-    case (same, constant)
-        (D.Some(score), D.None) =>
-            return score == 1.0
+    let half <- correlation[3]([1.0, 2.0, 3.0], [1.0, 3.0, 2.0])
+    let reversed <- correlation[3]([1.0, 2.0, 3.0], [3.0, 2.0, 1.0])
+    case (same, constant, half, reversed)
+        (D.Some(score), D.None, D.Some(partial), D.Some(opposite)) =>
+            return score == 1.0 && abs(partial - 0.5) <= 1e-12 && abs(opposite + 1.0) <= 1e-12
         _ =>
             return false
 
