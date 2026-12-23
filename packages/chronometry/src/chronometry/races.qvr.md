@@ -13,7 +13,7 @@ If no clock has finished by a deadline $d$, the probability is $\prod_j S_j(d)$.
 
 `Finish(i, t)` records the winning clock, counted from zero, and its time, and `Deadline(d)` records that no clock had finished by $d$. The laws of a race need not belong to one family. An accumulator can race against an exponential clock that represents lapses of attention, for instance.
 
-Since the laws may differ in family, `score` takes them as a list of distributions and not as a vector of parameters, and so it does not validate their parameters. It folds over this list once, carrying the position of the current clock and the running log score. A clock adds its log density if it is the winner and its log survival otherwise. A race with no clocks is reported as `NoAlternatives`, before the observation is examined. A winner beyond the last clock, a negative winner, or a time that is not positive and finite is an `InvalidObservation`.
+Since the laws may differ in family, `score` takes them as a list of distributions and not as a vector of parameters, and so it does not validate their parameters. It folds over this list once, carrying the position of the current clock, and at each clock runs the program `clock`, which observes the recorded time under that clock's law: exactly for the winner and right-censored for every other clock. A race with no clocks is reported as `NoAlternatives`, before the observation is examined. A winner beyond the last clock, a negative winner, or a time that is not positive and finite is an `InvalidObservation`.
 
 ```qvr
 import chronometry as C
@@ -27,29 +27,30 @@ export family Record : Type
     constructor Finish : Int * Real -> Record
     constructor Deadline : Real -> Record
 
-record RaceState {position : Int, time : Real, winner : Int}
-
 instance score : Score
 
 object Trial : FinSet 1
 
-# A clock adds its log density if it won and its log survival otherwise.
-define add_clock(race : RaceState, law : Sampleable[Real]) : RaceState !{score} =
-    let upper <- M.inf()
-    if race.position == race.winner then
-        perform score.add(log_prob(law, race.time))
-        return {position = race.position + 1, time = race.time, winner = race.winner}
-    else
-        perform score.add(log_mass(Restrict(base=law, low=race.time, high=upper)))
-        return {position = race.position + 1, time = race.time, winner = race.winner}
+# One clock observed at the recorded time: code 0 marks the winner, whose time
+# is exact, and 1 a clock still running, whose time is right-censored.
+program clock(law : Sampleable[Real], time : Real, code : Int) : Trial -> Trial
+    observe time <- law [cens=code]
+    return time
 
-define opening(time : Real, winner : Int) : RaceState !{} =
-    return {position = 0, time = time, winner = winner}
+export clock
+
+# The fold of std.data over the clocks; the step runs `clock` at the position
+# it carries and returns the next position.
+define each(laws : D.List[Sampleable[Real]], time : Real, winner : Int) : Int !{score} =
+    D.fold_left[Sampleable[Real], Int](advance, 0, laws)
+where
+    define advance(position : Int, law : Sampleable[Real]) : Int !{score} =
+        let observed <- clock(law, time, select(position == winner, 0, 1))
+        return position + 1
 
 # winner is the position of the winning clock, or -1 when the deadline passed.
 program clocks(laws : D.List[Sampleable[Real]], time : Real, winner : Int) : Trial -> Trial
-    let start <- opening(time, winner)
-    let finished <- D.fold_left[Sampleable[Real], RaceState](add_clock, start, laws)
+    let count <- each(laws, time, winner)
     return time
 
 export clocks
