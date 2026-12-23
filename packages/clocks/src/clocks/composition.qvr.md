@@ -3,7 +3,7 @@ title: "Composing and comparing clock maps"
 description: "Composes affine and piecewise affine clock maps through a shared intermediate clock, and checks whether two maps agree at given readings."
 ---
 
-A reading must sometimes be carried between two devices that were never calibrated against each other. A study often relates more than two clocks: a presentation computer, an amplifier, and an eye tracker may each be calibrated against a session clock, and a reading on one device's clock then reaches another's through the session. This module composes [clock maps](maps.qvr.md) along such a chain and compares two maps at chosen readings.
+A reading must sometimes be converted between two devices that were never calibrated against each other. A study often relates more than two clocks: a presentation computer, an amplifier, and an eye tracker may each be calibrated against a session clock, and a reading on one device's clock is then converted to another's through the session clock. This module composes [clock maps](maps.qvr.md) along such a chain and compares two maps at chosen readings.
 
 ## Composition
 
@@ -101,9 +101,11 @@ where
 
 ## Examples
 
-The first test composes two affine maps, $t \mapsto 2t + 1$ followed by $t \mapsto 0.5t + 0.25$, and checks the composite $t \mapsto t + 0.75$ exactly at two readings. It also inverts a map $f$ with three knots and checks that $f \circ f^{-1}$ agrees with the identity to within $10^{-12}$ at readings inside and outside the knots.
+The first test composes two affine maps, $t \mapsto 2t + 1$ followed by $t \mapsto 0.5t + 0.25$, and checks the composite $t \mapsto t + 0.75$ exactly at two readings. It also inverts a map $f$ with the knots $0, 1, 3$ and values $0, 2, 3$, checks that $f$ gives exactly $4$ at $5$ and that $f^{-1}$ gives exactly $2$ at $2.5$, and checks that $f \circ f^{-1}$ agrees with the identity to within $10^{-12}$ at readings inside and outside the knots. The same test requires `agree` to fail for the maps $t \mapsto t$ and $t \mapsto t + 1$ at the reading $0$ under a tolerance of $0.5$ and to hold under a tolerance of $2$.
 
-The second test composes two piecewise maps whose candidate knots partly coincide. The composite has the four distinct knots $0, 1, 2, 3$ in a column of capacity six, and at two readings it agrees to within $10^{-12}$ with applying the two maps in turn, whose values are also compared with the constants $0.9$ and $2.5$ that the knots give. The coincident knots in this test are exactly equal. The third test bears on knots that differ by rounding: $f$ has the knots $0, 1, 3$ with values $0, 0.9, 2.5$, and $g$ has a knot at $0.7 + 0.2$, whose preimage $0.9999999999999999$ and the knot $1$ both have the composite value $2$. The composite must have three knots and the values $1$ at $0.5$ and $3$ at $2$ to within $10^{-12}$.
+The second test composes two piecewise maps whose candidate knots partly coincide. The composite has the four distinct knots $0, 1, 2, 3$ in a column of capacity six, and at two readings it agrees to within $10^{-12}$ with applying the two maps in turn, whose values are also compared with the constants $0.9$ and $2.5$ that the knots give. The coincident knots in this test are exactly equal.
+
+The third test bears on knots that differ by rounding. In it $f$ has the knots $0, 1, 3$ with values $0, 0.9, 2.5$, and $g$ has a knot at $0.7 + 0.2$, whose preimage $0.9999999999999999$ and the knot $1$ both have the composite value $2$. The composite must have three knots and the values $1$ at $0.5$ and $3$ at $2$ to within $10^{-12}$.
 
 ```qvr
 family Acquisition : Type
@@ -195,7 +197,9 @@ test "a preimage that differs from a knot by rounding is merged with it" [number
 
 ## Laws
 
-The property below checks two laws of `compose` for an affine map $f$, a piecewise map $g$ through three knots and the affine map $h$ with the reciprocal scale and the negated offset. The first is that the composite applies its maps in turn, $(g \circ f)(t) = g(f(t))$, at times inside, at and beyond the knots, to within $10^{-12}$ relative to the value. The second is associativity, $h \circ (g \circ f) = (h \circ g) \circ f$, checked with `agree` at the same time to within $10^{-9}$ relative to it.
+The property below checks two laws of `compose` for an affine map $f$, a piecewise map $g$ through three knots, and the affine map $h$ with the reciprocal scale and the negated offset. The first is that the composite applies its maps in turn, $(g \circ f)(t) = g(f(t))$, at times inside, at and beyond the knots, to within $10^{-12}$ relative to the value. The second is associativity, $h \circ (g \circ f) = (h \circ g) \circ f$, checked with `agree` at the same time to within $10^{-9}$ relative to it.
+
+The property runs at three scales, three offsets, two positions of the middle knot, two of its values, and five times (180 assignments). It supports the two laws at these listed maps and times only.
 
 ```qvr
 define in_turn(scale : Real, offset : Real, first : Real, rise : Real, time : Real) : Bool !{} =
