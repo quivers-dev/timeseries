@@ -35,7 +35,11 @@ Forming the products squares the condition number and so loses precision. In dou
 
 The function returns `Err(InvalidTolerance)`, the one constructor of this module's `Problem`, when the tolerance is not positive, when its square is not finite, or when its square underflows to zero. It does not check that the predictors are finite.
 
-The block below ends with a worked example in which every model includes an intercept. The predictor $(3, 1, 1)$ equals $1 + 2\,(1, 0, 0)$, so it spans the same space as $(1, 0, 0)$ once the intercept is included, while $(0, 1, 0)$ does not. With a tolerance of $10^{-6}$, the test expects the first comparison to be equivalent with joint rank 2 and the second not to be, with joint rank 3. A later test nests one design in the other: with an intercept, $(1, 0, 0, 0)$ spans a subspace of the two columns $(1, 0, 0, 0)$ and $(0, 1, 0, 0)$, so the comparison has ranks 2, 3 and 3 and is not equivalent, and with the two designs swapped it has ranks 3, 2 and 3 and is again not equivalent.
+The block below defines the function and three tests, in each of which every model includes an intercept. In the first, the predictor $(3, 1, 1)$ equals $1 + 2\,(1, 0, 0)$, so it spans the same space as $(1, 0, 0)$ once the intercept is included, while $(0, 1, 0)$ does not. With a tolerance of $10^{-6}$, the test expects the first comparison to be equivalent with joint rank 2 and the second not to be, with joint rank 3.
+
+The second test multiplies the intercept and the predictors $(1, 0, 0)$ and $(0, 1, 0)$ by $10^{-9}$. With the same tolerance of $10^{-6}$ it expects the ranks 2, 2 and 3 and a comparison that is not equivalent, as for the unscaled design.
+
+The third test requires `InvalidTolerance` for the tolerances $0$, $-1$, a value that is not a number, $+\infty$, and $10^{-200}$, whose square underflows to zero. It also nests one design in the other. With an intercept, $(1, 0, 0, 0)$ spans a subspace of the two columns $(1, 0, 0, 0)$ and $(0, 1, 0, 0)$, so the comparison has ranks 2, 3 and 3 and is not equivalent, and with the two designs swapped it has ranks 3, 2 and 3 and is again not equivalent.
 
 ```qvr
 import std.data as D
