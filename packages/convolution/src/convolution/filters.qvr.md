@@ -15,7 +15,7 @@ where $s(i)$ is the first row of the segment that contains row $i$. The restrict
 
 If $F$ is the matrix of this operation, then the zero-phase version returns $F^{\mathsf T} F x$. Since $F^{\mathsf T}$ applies the same taps backward in time within each segment, the delays of the two passes cancel. Away from the ends of a segment, the result has the squared magnitude response of the taps.
 
-`filtered` applies either version to one channel. It does not check its inputs. No taps give an output of zeros, and an omitted term is never multiplied by a tap, so an infinite sample on one side of a break leaves the other side finite.
+`filtered` applies either version to one channel with the builtin `segmented_fir`. It does not check its inputs. No taps give an output of zeros, and an omitted term is never multiplied by a tap, so an infinite sample on one side of a break leaves the other side finite.
 
 ```qvr
 import clocks as C
@@ -41,7 +41,7 @@ export define filtered[n : Nat, q : Nat](taps : Real[Fin q], phase : S.Phase, x 
 
 Two steps are refused. A filter with a tap that is not finite gives `InvalidParameters`. A resampling step gives `Unreproducible`, whatever its method, since repeating it would require the prediction on the original grid. An analysis can avoid this by predicting the signal at its original rate and reducing the rate of both. Once a step has been refused, the later steps are not applied.
 
-A recorded filter stores its taps as a list. Taps beyond the first $n$, for a series of $n$ rows, are dropped, which changes nothing, since tap $j$ only ever multiplies a sample $j$ rows after the start of a segment.
+A recorded filter holds its taps as an array of any length $q$, and `conditioned` passes that array to the builtin as it is. A filter may thus have more taps than the series has rows, in which case the taps beyond the first $n$, for a series of $n$ rows, have no effect, since tap $j$ only ever multiplies a sample $j$ rows after the start of a segment.
 
 ```qvr
 define filter_channels[n : Nat, k : Nat, q : Nat](taps : Real[Fin q], phase : S.Phase, x : Real[Fin n, Fin k], first : Bool[Fin n]) : Real[Fin n, Fin k] !{} =
@@ -85,7 +85,9 @@ export define conditioned[C0 : Type, n : Nat, k : Nat](reference : S.Series[C0, 
 
 The tests compare filtered values with exact values worked out by hand, so each fails on any difference at the rows it checks. The first filters the samples $(2, 4, 6)$ with the taps $(0.5, 0.5)$. Without a restart the causal output is $(1, 3, 5)$, and with a restart at the third sample the last output is 3 and the zero-phase output is $(2, 1.5, 1.5)$. The same example runs in exact rational arithmetic.
 
-The second test applies a causal and then a zero-phase recorded filter to two channels in two segments. Its expected values distinguish the order of the two steps, and it runs the same series through recorded filters with equal taps and with the unequal taps $(0.25, 0.75)$, of which only the second can distinguish the order of the taps within a recorded filter. The third uses the taps $(1, 2, 3)$ through `filtered` and an infinite first sample, and requires the outputs after the break to be 3 and 13. The remaining tests check that empty time and tap axes are preserved and that a resampling step is refused.
+The second test applies a causal and then a zero-phase recorded filter, both with the taps $(0.5, 0.5)$, to two channels in two segments, and its expected values distinguish the order of the two steps. Since equal taps cannot distinguish the order of the taps within a filter, the test also runs the same series through one causal and one zero-phase recorded filter with the unequal taps $(0.25, 0.75)$. The causal output of the first channel is $(0.5, 2.5, 4.5, 2, 8.5)$, that of the second channel is five times as large, and the zero-phase output of the first channel is $(2, 4, 1.125, 6.875, 2.125)$.
+
+The third test uses the taps $(1, 2, 3)$ through `filtered` and an infinite first sample, and requires the outputs after the break to be 3 and 13. The fourth checks that empty time and tap axes are preserved. The last requires `Unreproducible` for a resampling step and `InvalidParameters` for a recorded filter with an infinite tap.
 
 ```qvr
 define causal_examples() : Bool !{} =
@@ -189,7 +191,7 @@ test "conditioning refuses an unreproducible resampling step" [numbers=float64] 
 
 ## Laws of the recorded steps
 
-Two laws relate the recorded steps to one another. First, filters compose by convolving their taps: within a segment, a causal filter with taps $a$ followed by one with taps $b$ is the causal filter with taps $a * b$, since the omitted terms of both passes reach before the start of the segment. Second, a zero-phase filter is a causal filter followed by the same filter run backward in time: on a single segment, $F^{\mathsf T} = J F J$ for the reversal $J$, because $F$ is constant along its diagonals. The first property checks the composition through `conditioned` on a recorded history of two causal steps, on two channels in two segments, and the second checks the zero-phase identity through `filtered`, both to within $10^{-12}$ relative to the size of the samples.
+Two laws relate the recorded steps to one another. First, filters compose by convolving their taps: within a segment, a causal filter with taps $a$ followed by one with taps $b$ is the causal filter with taps $a * b$, since the omitted terms of both passes reach before the start of the segment. Second, a zero-phase filter is a causal filter followed by the same filter run backward in time: on a single segment, $F^{\mathsf T} = J F J$ for the reversal $J$, because $F$ is constant along its diagonals. The first property checks the composition through `conditioned` on a recorded history of two causal steps, on two channels in two segments. The second checks the zero-phase identity through `filtered` on a single segment of six samples. Each draws 40 cases of taps and samples and compares to within $10^{-12}$ relative to the size of the samples and the taps.
 
 ```qvr
 define composed(a : Real[Fin 2], b : Real[Fin 2], x : Real[Fin 5, Fin 2]) : Bool !{} =
