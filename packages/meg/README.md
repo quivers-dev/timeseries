@@ -6,9 +6,11 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers >=0.97 with its `layers` extra. The package is used here from a checkout: in a local project, set the `meg` dependency to the path of this package and then run `qvr lock`. Import `meg` in a QVR module to obtain all three submodules and the shared measurement model. The [first worked example](src/meg/examples/coil_response.qvr.md) is a runnable QVR test that evaluates the response of a point coil.
+A model of an MEG recording needs the magnetic field that a current in the brain produces outside the head, the response of each sensor to that field, and a way to set aside the much larger field of the surroundings. The package provides these for conductors with closed-form solutions. It does not read instrument files, construct harmonic bases, or calibrate sensors.
 
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the `qvr.toml` of the project.
+Use Quivers >=0.97 with its `layers` extra and Python 3.14 or later. In a checkout, set the `meg` dependency of a local project to the path of this package and then run `qvr lock`. Import `meg` in a QVR module to obtain all three submodules and the shared measurement model. The [first worked example](src/meg/examples/coil_response.qvr.md) is a runnable QVR test that evaluates the response of a point coil.
+
+For a project that resolves the package from the registry, install Quivers and run `qvr add` from the directory that contains the project's `qvr.toml`. No version of `meg` has been published, so this route applies only once a release exists.
 
 ```sh
 python -m pip install 'quivers[layers]>=0.97'
@@ -21,16 +23,16 @@ A sensor is a `Coil`, that is, a set of points, normals, and weights, and its re
 
 The client chooses the conductor model, the constant $\mu_0/4\pi$ and thus the units, the integration points of each coil, the harmonic bases given to the separation, and its rank and correlation cutoffs. The package does not construct the harmonic bases or calibrate sensors.
 
-The forward and coil functions do not validate their arguments, and the module pages state their preconditions beside each definition. The separation functions `sss` and `tsss` return a `Result`, with an error for an empty axis, a cutoff outside its range, a nonfinite input, or a pair of bases whose joint fit is rank deficient.
+The forward functions and the coil functions `respond` and `point` do not validate their arguments, and the module pages state their preconditions beside each definition. `difference` returns `InvalidParameters`, the error of `electrophysiology.preprocess`, for a separation that is zero or not finite. The separation functions `sss` and `tsss` return a `Result`, with a `SeparationProblem` for an empty axis, a cutoff outside its range, a nonfinite input, or a pair of bases whose joint fit is rank deficient.
 
 The following table lists the public modules, their exports, and the mathematics that each one implements.
 
 | Module | Provides | Mathematical content |
 |---|---|---|
 | [`meg`](src/meg.qvr.md) | re-exports the modules below and `electrophysiology` | the measurement model for magnetic sensors |
-| [`meg.forward`](src/meg/forward.qvr.md) | `infinite_dipole`, `sphere_dipole`, `InfiniteMedium`, `OriginSphere`, `Sphere`, `Coils` | dipole fields in an unbounded medium and outside a spherically symmetric conductor |
 | [`meg.coils`](src/meg/coils.qvr.md) | `Coil`, `respond`, `point`, `difference` | sensors as weighted sums of normal field components |
-| [`meg.sss`](src/meg/sss.qvr.md) | `sss`, `internal_operator`, `reconstruct`, `reconstruct_at`, `tsss`, `temporal_rank`, `reject_shared`, and the types `Spatial`, `Split`, `Temporal`, `SeparationProblem` | signal-space separation and its temporal extension |
+| [`meg.forward`](src/meg/forward.qvr.md) | `infinite_dipole`, `sphere_dipole`, `InfiniteMedium`, `OriginSphere`, `Sphere`, `Coils` | dipole fields in an unbounded medium and outside a spherically symmetric conductor |
+| [`meg.sss`](src/meg/sss.qvr.md) | `sss`, `internal_operator`, `reconstruct`, `reconstruct_at`, `tsss`, `temporal_rank`, `reject_shared`, the types `Spatial`, `Split`, `Temporal`, `SeparationProblem`, and the signature `Projector` with `ObliqueProjection`, `SharedRejection`, `projection_gap` | signal-space separation and its temporal extension, each as a projection |
 
 [`electrophysiology`](https://github.com/quivers-dev/timeseries/tree/main/packages/electrophysiology) provides the noise models, source estimates, and connectivity measures that this package shares with [`eeg`](https://github.com/quivers-dev/timeseries/tree/main/packages/eeg).
 
@@ -42,12 +44,16 @@ The following table lists the public modules, their exports, and the mathematics
 
 Run `qvr ci source --member meg` at the workspace root to stage the dependencies and check this package. With a lockfile in this package directory, `qvr test --no-cache src` runs the literate checks alone.
 
-The forward and separation checks compare hand-computed values in `float64` at an absolute tolerance of $10^{-12}$, and they require exact zeros where a response vanishes identically. Two properties in `meg.coils`, each with 50 generated cases in exact arithmetic, check that a coil's response is linear in the field and that a difference coil gives no response to a uniform field. `python -m pytest -q checks` runs a host check, `checks/test_meg_reference_values.py`, which recomputes the reference field of a tangential dipole in the sphere by integrating the unbounded radial field along the ray and differentiating the resulting potential.
+The forward and separation tests compare hand-computed values in `float64` at an absolute tolerance of $10^{-12}$, and they require exact zeros where a response vanishes identically. Further tests check the refusals of `difference`, `sss`, and `tsss`.
+
+Five properties run on generated cases. Two in `meg.coils`, each with 50 cases in exact arithmetic, check that a coil's response is linear in the field and that a difference coil gives no response to a uniform field. One in `meg.forward` checks on 40 cases that the lead fields of both conductors are linear in the dipole moment. Two in `meg.sss`, each with 40 cases, check that rejecting shared waveforms is idempotent and that the internal operator is an idempotent projection that keeps internal and removes external responses.
+
+`python -m pytest -q checks`, run from the package directory, runs a host check, `checks/test_meg_reference_values.py`. It recomputes the field of a tangential dipole in the sphere at two pickups, to within $10^{-11}$, by integrating the unbounded radial field along the ray and differentiating the resulting potential. The check holds its own copies of the expected values and does not read them from the pages.
 
 ## Versions
 
-The manifest identifies version 0.1.0, which requires Quivers >=0.97. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.1.0 and requires Quivers >=0.97. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 
-The package is distributed under the MIT license. The [package license](LICENSE) gives the full terms and the copyright notice.
+The package is distributed under the MIT License. The [license file](LICENSE) names Aaron Steven White as the copyright holder.
