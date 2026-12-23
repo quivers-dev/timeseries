@@ -7,7 +7,7 @@ A prediction for fMRI needs the time at which each measurement in a run was take
 
 ## Volumes, units, and microtime bins
 
-An `Acquisition` names a metric clock, the start $t_0$ of the first volume in units of that clock, and the volume rate as a [rate](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md) $p/q$ in volumes per clock unit, so that the repetition time is $T_R = q/p$. A repetition time of 2 seconds on a clock in seconds is the rate $1/2$, and one of 720 milliseconds on a clock in milliseconds is the rate $1/720$. The volumes are then the sampling grid of `clocks.grids` with origin $t_0$ and that rate, and `volumes` returns it. Its times are
+An `Acquisition` holds a metric clock, the start $t_0$ of the first volume in units of that clock, and the volume rate as a [rate](https://github.com/quivers-dev/timeseries/blob/main/packages/clocks/src/clocks/grids.qvr.md) $p/q$ in volumes per clock unit, so that the repetition time is $T_R = q/p$. A repetition time of 2 seconds on a clock in seconds is the rate $1/2$, and one of 720 milliseconds on a clock in milliseconds is the rate $1/720$. The volumes are then the sampling grid of `clocks.grids` with origin $t_0$ and that rate, and `volumes` returns it. Its times are
 
 $$t_j = t_0 + j\, T_R.$$
 
@@ -57,7 +57,9 @@ export define retained[C0 : Type](acquisition : Acquisition[C0], dropped : Int) 
 
 ## Examples
 
-A run of 362 volumes that starts at 20 seconds with a repetition time of 2 seconds has its last volume at $20 + 361 \times 2 = 742$ seconds. A slice measured half a second into that volume is at 742.5 seconds, and on a grid with 16 bins per volume, the volume is bin $361 \times 16 = 5776$. Discarding two volumes moves the start to 24 seconds, and discarding none leaves it at 20. The first test checks these values by exact comparison, which is possible because each is a small integer or half-integer in `float64`. It also checks that `G.subgrid` places the volume grid in the microtime grid with stride 16 from index 0. The second test checks that a rate with a zero term, a negative number of dropped volumes and a start that is not finite are refused with `OffGrid`.
+A run of 362 volumes that starts at 20 seconds with a repetition time of 2 seconds has its last volume at $20 + 361 \times 2 = 742$ seconds. A slice measured half a second into that volume is at 742.5 seconds, and on a grid with 16 bins per volume, the volume is bin $361 \times 16 = 5776$. Discarding two volumes moves the start to 24 seconds, and discarding none leaves it at 20.
+
+The first test checks these values by exact comparison, which is possible because each is a small integer or half-integer in `float64`. It also checks that `G.subgrid` places the volume grid in the microtime grid with stride 16 from index 0. The second test checks that `volumes` refuses a rate with a zero numerator, and that `retained` refuses a negative number of dropped volumes and a start that is not finite, each with `OffGrid`.
 
 ```qvr
 family Scanner : Type
