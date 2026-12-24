@@ -205,7 +205,7 @@ def test_gaussian_ar1_matches_the_dense_covariance(entries, mask, flags, coeffic
     for a, b, variable in zip(got_gradients, expected_gradients, (x, sd, rho), strict=True):
         a = torch.zeros_like(variable) if a is None else a
         b = torch.zeros_like(variable) if b is None else b
-        torch.testing.assert_close(torch.nan_to_num(a), torch.nan_to_num(b), atol=1e-12, rtol=1e-12)
+        torch.testing.assert_close(a, b, atol=1e-12, rtol=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -235,4 +235,4 @@ def test_gaussian_ar1_with_a_mean_matches_the_dense_covariance(entries, mask, fl
     for a, b, variable in zip(got_gradients, expected_gradients, variables, strict=True):
         a = torch.zeros_like(variable) if a is None else a
         b = torch.zeros_like(variable) if b is None else b
-        torch.testing.assert_close(torch.nan_to_num(a), torch.nan_to_num(b), atol=1e-12, rtol=1e-12)
+        torch.testing.assert_close(a, b, atol=1e-12, rtol=1e-12)
