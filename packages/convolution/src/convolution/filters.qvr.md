@@ -185,7 +185,7 @@ define unknown_resampling() : Bool !{} =
         _ =>
             return false
 
-test "conditioning refuses an unreproducible resampling step" [numbers=float64] =
+test "conditioning refuses an unreproducible resampling step and a nonfinite filter tap" [numbers=float64] =
     expect unknown_resampling()
 ```
 

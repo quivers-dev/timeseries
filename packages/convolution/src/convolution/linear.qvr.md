@@ -134,7 +134,7 @@ define numbered_example() : Bool !{} =
         D.Err(_) =>
             return false
 
-test "the one-state system matches its closed form and differentiates to its kernel" [numbers=float64] =
+test "a basis from the one-state system has its closed-form kernel and integral and a lower bound of zero" [numbers=float64] =
     expect numbered_example()
 
 define singular_numbered() : Bool !{} =
