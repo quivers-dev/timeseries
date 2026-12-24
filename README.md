@@ -48,7 +48,7 @@ The [Process models](https://github.com/aaronstevenwhite/process-models) workspa
 
 ## Development
 
-The members are in `packages/` and the external client is in `examples/`. `qvr-workspace.toml` lists the members in dependency order, and `.github/qvr-ci.toml` registers the client and names the two systems, Linux and macOS, on which the checks run.
+The members are in `packages/` and the external client is in `examples/`. `qvr-workspace.toml` lists the members in dependency order, and `.github/qvr-ci.toml` registers the client and names the system, Linux, on which the checks run.
 
 Run `qvr ci layout` at the workspace root to check the layout, and `qvr ci source --member MEMBER` for each member and for the registered client. The source check stages sibling dependencies by path and runs the literate tests. Reusable libraries resolve their dependencies afresh, and so `qvr.lock` is not tracked. `observation` also has a host-side check in `packages/observation/checks`, which its README describes.
 
@@ -64,7 +64,7 @@ The workspace must be in the public `quivers-dev/timeseries` repository that `.g
 
 ### Checks before a release
 
-On pull requests and pushes to `main`, the layout job checks the member manifests. The source job builds each member against its path-linked siblings and runs its literate checks on Linux and macOS. The setup action names the released Quivers version.
+On pull requests and pushes to `main`, the layout job checks the member manifests. The source job builds each member against its path-linked siblings and runs its literate checks on Linux. The setup action names the released Quivers version.
 
 ### Publishing a release
 
