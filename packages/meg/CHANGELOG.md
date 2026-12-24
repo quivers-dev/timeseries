@@ -13,4 +13,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Lineage
 
-- Pending, unreleased. Package derivation that splits `@aaronstevenwhite.io/response_models` 0.1.0 among seven packages of this workspace, each at 0.1.0: `@quivers.dev/meg` and `convolution`, `observation`, `chronometry`, `electrophysiology`, `eeg`, `fmri`. The claim is declared with the first release of the workspace and no record exists yet, so this entry does not map the modules of `response_models` to their destinations. The [workspace changelog](../../CHANGELOG.md#lineage) lists the related claims.
+- Pending, unreleased. Package derivation that splits `@aaronstevenwhite.io/response_models` 0.1.0 among seven packages of this workspace, each at 0.1.0: `@quivers.dev/meg` and `convolution`, `observation`, `chronometry`, `electrophysiology`, `eeg`, `fmri`. The claim is declared with the first release of the workspace and no record exists yet, so this entry does not map the modules of `response_models` to their destinations. The [workspace changelog](https://github.com/quivers-dev/timeseries/blob/v0.1.0/CHANGELOG.md#lineage) lists the related claims.
