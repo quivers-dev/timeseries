@@ -33,7 +33,7 @@ Two functions report failure in their result. `correlation` returns `None` when 
 
 The client also chooses how the data are partitioned for the cross-validated distance, how the observations are centered for the likelihood, and the tolerance for the rank comparison, which is relative to the largest singular value.
 
-[`eeg`](../eeg/), [`meg`](../meg/), and [`fmri`](../fmri/) model the recordings from which patterns are estimated, and [`spatial`](../spatial/) the arrangement of their channels.
+[`eeg`](../eeg/README.md), [`meg`](../meg/README.md), and [`fmri`](../fmri/README.md) model the recordings from which patterns are estimated, and [`spatial`](../spatial/README.md) the arrangement of their channels.
 
 ## Examples
 

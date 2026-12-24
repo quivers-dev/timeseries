@@ -6,7 +6,7 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package requires Quivers 0.97 or later with its `layers` extra, and it depends on its sibling [`observation`](../observation/) for the `Problem` type. In a checkout of this workspace, set the `chronometry` dependency of your project to the path of this package and run `qvr lock`. `qvr add chronometry` resolves the package from the index only once a workspace release that contains it has been published.
+The package requires Quivers 0.97 or later with its `layers` extra, and it depends on its sibling [`observation`](../observation/README.md) for the `Problem` type. In a checkout of this workspace, set the `chronometry` dependency of your project to the path of this package and run `qvr lock`. `qvr add chronometry` resolves the package from the index only once a workspace release that contains it has been published.
 
 A module then imports the records with `import chronometry as C` and a scorer with, for instance, `import chronometry.events as E`. The [first worked example](src/chronometry/examples/duration_support.qvr.md) is a runnable test of the check that a duration is positive.
 
@@ -38,7 +38,7 @@ The table lists the public modules, in manifest order, with their exports and th
 | [`chronometry.races`](src/chronometry/races.qvr.md) | `score`, `Record`, `Finish`, `Deadline`, `clock`, `clocks`, `Race` | the joint law $f_i(t) \prod_{j \neq i} S_j(t)$ of an independent race |
 | [`chronometry.composition`](src/chronometry/composition.qvr.md) | `Shifted`, `Selected`, `Contaminated` | nondecision delay, conditioning on a window, and lapse mixtures |
 
-[`observation`](../observation/) combines these likelihoods in mixtures. In the Process models workspace, `accumulators` scores choices and latencies under diffusion and linear ballistic accumulator models, and `reading` applies the likelihoods of this package to fixations and self-paced reading.
+[`observation`](../observation/README.md) combines these likelihoods in mixtures. In the Process models workspace, `accumulators` scores choices and latencies under diffusion and linear ballistic accumulator models, and `reading` applies the likelihoods of this package to fixations and self-paced reading.
 
 ## Examples
 

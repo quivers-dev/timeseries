@@ -34,7 +34,7 @@ The following table lists the public modules, their exports, and the mathematics
 | [`eeg.reference`](src/eeg/reference.qvr.md) | `average`, `common`, `bipolar`, `average_basis`, `Reference`, `Average`, `Common`, `Bipolar`, `rereference` | references as linear maps and as instances of one signature; the Helmert basis of the average reference |
 | [`eeg.montage`](src/eeg/montage.qvr.md) | `spline_kernel`, `interpolate`, `surface_laplacian`, `current_source_density`, `MontageProblem` | spherical spline interpolation and its Laplacian |
 
-[`electrophysiology`](../electrophysiology/) provides the noise models, source estimates, and connectivity measures that this package shares with [`meg`](../meg/).
+[`electrophysiology`](../electrophysiology/README.md) provides the noise models, source estimates, and connectivity measures that this package shares with [`meg`](../meg/README.md).
 
 ## Examples
 

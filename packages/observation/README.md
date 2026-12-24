@@ -37,7 +37,7 @@ The table lists the public modules with their exports and the quantity that each
 | [`observation.series.student`](src/observation/series/student.qvr.md) | `Student`, `student_law` | a Student law on the standardized prediction errors of a Gaussian model, around its one-step predictions |
 | [`observation.series.arma`](src/observation/series/arma.qvr.md) | `Ar`, `Arma11`, `ArModel`, `ar_law`, `arma_law`, `arma_entries` | stationary AR(p) noise scored by a Kalman filter over a companion state, and ARMA(1,1) noise scored as a marginalized chain over the residual and its innovation |
 
-Related packages cover the rest of a model of a recording. [`convolution`](../convolution/) computes predicted responses, [`fmri`](../fmri/) and [`electrophysiology`](../electrophysiology/) provide noise models for particular recordings, and [`chronometry`](../chronometry/) scores choices and durations.
+Related packages cover the rest of a model of a recording. [`convolution`](../convolution/README.md) computes predicted responses, [`fmri`](../fmri/README.md) and [`electrophysiology`](../electrophysiology/README.md) provide noise models for particular recordings, and [`chronometry`](../chronometry/README.md) scores choices and durations.
 
 ## Examples
 

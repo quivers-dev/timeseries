@@ -32,7 +32,7 @@ The client chooses the clock domains, the tolerance on drift that a map must mee
 | [`clocks.grids`](src/clocks/grids.qvr.md) | `Rate`, `Grid`, `Times`, `Placement`, `grid`, `times`, `channel_times`, `nearest`, `ratio`, `subgrid`, `placement`, `placed`, `cumulative` | rational-rate grids $t_i = t_0 + iq/p$; order-preserving placements of ordinal ticks held as columns of ticks and times |
 | [`clocks.timelines`](src/clocks/timelines.qvr.md) | `Timeline`, `Order`, `MetricRun`, `MetricTimeline`, `MetricTimes`, `OrdinalRun`, `OrdinalTimeline`, `OrdinalTicks` | types of times ordered as a total preorder, with the count of failures of that law; the times of one metric clock and the ticks of one ordinal clock in one run as instances |
 
-[`timecourse`](../timecourse/) places events, intervals, and samples on these clocks.
+[`timecourse`](../timecourse/README.md) places events, intervals, and samples on these clocks.
 
 ## Examples
 

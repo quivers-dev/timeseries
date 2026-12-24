@@ -33,7 +33,7 @@ No exported function has an effect. `field_law` is a program that observes a fie
 
 The client chooses the edges and their weights, the region membership, and the parameters of each prior. The package does not derive edges from coordinates, and it does not check that the edge weights discretize a differential operator. Whether `spde_precision` approximates a continuous field thus depends on the weights the client supplies.
 
-[`patterns`](../patterns/) compares patterns of activity across locations. [`eeg`](../eeg/), [`meg`](../meg/), and [`fmri`](../fmri/) relate activity at each location to a recording.
+[`patterns`](../patterns/README.md) compares patterns of activity across locations. [`eeg`](../eeg/README.md), [`meg`](../meg/README.md), and [`fmri`](../fmri/README.md) relate activity at each location to a recording.
 
 ## Examples
 

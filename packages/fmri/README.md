@@ -44,7 +44,7 @@ The table below lists every public module with its principal exports and the mat
 
 The package does not read scanner or BIDS files, preprocess images, or fit models. It supplies the means and likelihoods that a fitting procedure evaluates.
 
-[`convolution`](../convolution/) computes predicted signals from events and response functions, [`observation`](../observation/) provides the noise models, and `neurodynamics`, in the Process models workspace, provides models of neural activity.
+[`convolution`](../convolution/README.md) computes predicted signals from events and response functions, [`observation`](../observation/README.md) provides the noise models, and `neurodynamics`, in the Process models workspace, provides models of neural activity.
 
 ## Examples
 

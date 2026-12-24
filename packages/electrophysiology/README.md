@@ -38,7 +38,7 @@ The functions of `forward`, `inverse`, `beamformer`, and `frames` do not check t
 
 The client chooses the lead field and the sensor map, the basis of retained directions, the prior and noise covariances, any regularization of a covariance, and the names and digests that identify preprocessing steps.
 
-[`eeg`](../eeg/) and [`meg`](../meg/) compute lead fields and sensor maps for the two instruments. [`observation`](../observation/) provides models of noise that is correlated over time, and [`convolution`](../convolution/) relates the currents to events in an experiment.
+[`eeg`](../eeg/README.md) and [`meg`](../meg/README.md) compute lead fields and sensor maps for the two instruments. [`observation`](../observation/README.md) provides models of noise that is correlated over time, and [`convolution`](../convolution/README.md) relates the currents to events in an experiment.
 
 ## Examples
 

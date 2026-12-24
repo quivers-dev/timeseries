@@ -11,7 +11,7 @@ $$Z_{tc} = \sum_i v_i\, h_c(t - u_i)
 \qquad\text{and}\qquad
 Z_{tc} = \sum_i v_i\,\big[H_c(t - a_i) - H_c(t - b_i)\big].$$
 
-A response with weights $\beta_c$ on the components is then $\sum_c \beta_c Z_{tc}$. Times are in the units of a clock from [`clocks`](../../../clocks/), and each difference of times is multiplied by the clock's number of seconds per unit before a kernel is evaluated.
+A response with weights $\beta_c$ on the components is then $\sum_c \beta_c Z_{tc}$. Times are in the units of a clock from [`clocks`](../../../clocks/README.md), and each difference of times is multiplied by the clock's number of seconds per unit before a kernel is evaluated.
 
 Only entries whose lags fall within the bounds $[\ell_{\min}, \ell_{\max}]$ of the basis contribute, and for a long recording these are few. The encoder stores the entries in a balanced binary tree, each of whose branches records the earliest start and the latest end beneath it, and it skips a branch whose entries all lie outside the bounds. For a stream in order of time, the work at each prediction time is thus proportional to the number of entries that contribute, plus a term that grows with the logarithm of the length of the stream. A stream in another order gives the same predictors, though fewer branches can be skipped.
 
