@@ -3,7 +3,7 @@ title: "Correlations of aligned measurements"
 description: "Pearson correlation between two participants' responses to the same stimulus, as used in leave-one-out intersubject correlation analysis."
 ---
 
-Part of a response is driven by the stimulus even when there is no model of the stimulus from which to predict it. When people watch the same film or listen to the same story, [Hasson et al. (2004)](https://doi.org/10.1126/science.1089506) use one person's response to predict another's, an analysis known as intersubject correlation. Activity that follows the stimulus is shared between people, while activity unrelated to it is not.
+Part of a response is driven by the stimulus even when there is no model of the stimulus from which to predict it. When people watch the same film, [Hasson et al. (2004)](https://doi.org/10.1126/science.1089506) use one person's response to predict another's, an analysis known as intersubject correlation. Activity that follows the stimulus is shared between people, while activity unrelated to it is not.
 
 For two series $x$ and $y$ on the same time axis, the intersubject correlation is the Pearson correlation
 
@@ -40,7 +40,7 @@ define correlation_fixture() : Bool !{} =
         _ =>
             return false
 
-test "identical nonconstant responses correlate perfectly" [numbers=float64] =
+test "a response correlates one with itself, one half with a permutation and minus one with its reversal, and not at all with a constant" [numbers=float64] =
     expect correlation_fixture()
 ```
 
@@ -63,7 +63,7 @@ define affine_invariant(first : Real[Fin 4], second : Real[Fin 4], scale : Real,
         _ =>
             return false
 
-property "a correlation is bounded and unchanged by a positive affine change of one response" [numbers=float64, cases=80, seed=29] forall (first : Real[Fin 4], second : Real[Fin 4], scale : Real, shift : Real) =
+property "a correlation is bounded, unchanged by a positive affine change of one response and negated by a negative one" [numbers=float64, cases=80, seed=29] forall (first : Real[Fin 4], second : Real[Fin 4], scale : Real, shift : Real) =
     expect affine_invariant(first, second, scale, shift)
 ```
 
