@@ -3,7 +3,7 @@ title: "Autoregressive noise with independent measurement error"
 description: "Scores fMRI residuals under AR(1) plus white noise as a marginalized Gaussian chain, relates it to the equivalent ARMA(1,1) process, and whitens any noise covariance."
 ---
 
-The residuals of a regression must be scored under noise that is partly correlated over time and partly not. Noise in fMRI has at least two sources: slow drifts and physiological fluctuations are correlated from one volume to the next, while thermal noise in the scanner is not. A first-order autoregression alone cannot represent their sum, since it forces the correlation to decay geometrically from lag zero ([Purdon & Weisskoff, 1998](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)). This module scores a series under the sum.
+The residuals of a regression must be scored under noise that is partly correlated over time and partly not. Noise in fMRI has at least two sources: slow drifts and physiological fluctuations are correlated from one volume to the next, while thermal noise in the scanner is not. A first-order autoregression alone cannot represent their sum, since it forces the correlation to decay geometrically from lag zero ([Purdon and Weisskoff, 1998](https://doi.org/10.1002/%28SICI%291097-0193%281998%296:4%3C239::AID-HBM4%3E3.0.CO;2-4)). This module scores a series under the sum.
 
 ## The model and its equivalent ARMA process
 
@@ -34,6 +34,7 @@ When either standard deviation is zero, the model is the remaining component alo
 ```qvr
 import observation.series as S
 import observation.series.arma as Arma
+import std.data as D
 import std.math as Math
 
 object NoiseEntry : Real 3
@@ -160,7 +161,11 @@ define conditional_example() : Bool !{} =
     let variance = 19.0 / 12.0
     let covariance = 1.0 / 3.0
     let expected <- S.normal(2.0, covariance * 0.5 / variance, sqrt(variance - covariance * covariance / variance))
-    return abs(score - expected) < 1e-12
+    case score
+        D.Ok(value) =>
+            return abs(value - expected) < 1e-12
+        D.Err(_) =>
+            return false
 
 test "conditional AR plus white noise agrees with the dense covariance through a gap" [numbers=float64] =
     expect conditional_example()

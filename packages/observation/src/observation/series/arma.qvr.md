@@ -46,6 +46,7 @@ The model is scored as a marginalized chain over this state. `arma_cell` draws t
 The block below defines the stationarity check, the state space matrices, the two laws and the two models.
 
 ```qvr
+import observation as O
 import observation.series as S
 import observation.series.interface as I
 import std.data as D
@@ -259,7 +260,7 @@ define stationary_examples() : Bool !{} =
 test "AR two and ARMA one-one start from their stationary autocovariances" [numbers=float64] =
     expect stationary_examples()
 
-define conditional_score(module E : I.GaussianSeriesNoise, p : E.Parameters) : Real !{} =
+define conditional_score(module E : I.GaussianSeriesNoise, p : E.Parameters) : D.Result[O.Problem, Real] !{} =
     I.conditional_log_density[3](E, p, [2.0, 5.0, 0.5], [false, false, true], [true, false, false], [true, false, false])
 
 define backward_prediction() : Bool !{} =
@@ -272,7 +273,11 @@ define backward_prediction() : Bool !{} =
     let arma_covariance = 0.5 * 1.125
     let ar_expected <- S.normal(2.0, 0.5 * ar_correlation, sqrt(ar_variance * (1.0 - ar_correlation * ar_correlation)))
     let arma_expected <- S.normal(2.0, 0.5 * arma_covariance / 1.75, sqrt(1.75 - arma_covariance * arma_covariance / 1.75))
-    return abs(ar_score - ar_expected) < 1e-12 && abs(arma_score - arma_expected) < 1e-12
+    case (ar_score, arma_score)
+        (D.Ok(ar_value), D.Ok(arma_value)) =>
+            return abs(ar_value - ar_expected) < 1e-12 && abs(arma_value - arma_expected) < 1e-12
+        _ =>
+            return false
 
 test "higher-order Gaussian scores condition on a later observation across a gap" [numbers=float64] =
     expect backward_prediction()
@@ -294,6 +299,13 @@ define stationarity_examples() : Bool !{} =
 test "stationarity is checked at every order" [numbers=float64] =
     expect stationarity_examples()
 
+define invalid_parameters(result : D.Result[O.Problem, Real]) : Bool !{} =
+    case result
+        D.Err(O.InvalidParameters) =>
+            return true
+        _ =>
+            return false
+
 define refused_densities() : Bool !{} =
     let residual = [0.3, -1.2, 0.8]
     let observed = [true, true, true]
@@ -311,9 +323,10 @@ define refused_densities() : Bool !{} =
     let held <- I.conditional_log_density[3](Ar, explosive, residual, [true, false, false], [false, false, true], first)
     let infinity <- Math.inf()
     let refused = 0.0 - infinity
-    return not explosive_valid && ar_score == refused && ar_gapped == refused && arma_score == refused && ar1_score == refused && iid_score == refused && held == refused
+    let held_refused <- invalid_parameters(held)
+    return not explosive_valid && ar_score == refused && ar_gapped == refused && arma_score == refused && ar1_score == refused && iid_score == refused && held_refused
 
-test "the log density is minus infinity at parameters that valid refuses" [numbers=float64] =
+test "the log density is minus infinity and the conditional score is refused at parameters that valid refuses" [numbers=float64] =
     expect refused_densities()
 ```
 

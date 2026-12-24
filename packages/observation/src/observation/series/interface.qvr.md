@@ -32,6 +32,8 @@ A `GaussianSeriesNoise` must satisfy two conditions, and each is an exported fun
 `Ar1`, which [`observation.series`](../series.qvr.md#the-series-noise-interface) defines, takes `innovation_sd` and `rho`. The block below defines everything that this page has introduced. `Iid` is declared without an ascription, and the type checker establishes that it implements `GaussianSeriesNoise` wherever it is passed as one.
 
 ```qvr
+import observation as O
+import std.data as D
 import std.math as Math
 import std.statespace as SS
 import std.weights as weights
@@ -74,13 +76,18 @@ export define log_density[n : Nat](module E : SeriesNoise, p : E.Parameters, res
     return weight_value(run[1])
 
 # The joint log density of the held-out residuals given the conditioning
-# ones: the difference of two masked densities of one joint law.
-export define conditional_log_density[n : Nat](module E : GaussianSeriesNoise, p : E.Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : Real !{} =
-    let together = for i : Fin n. conditioning[i] || held_out[i]
+# ones: the difference of two masked densities of one joint law. Parameters
+# that `valid` refuses define no law, so the quotient of the two densities is
+# undefined there and the call is refused with `InvalidParameters`.
+export define conditional_log_density[n : Nat](module E : GaussianSeriesNoise, p : E.Parameters, residual : Real[Fin n], conditioning : Bool[Fin n], held_out : Bool[Fin n], first : Bool[Fin n]) : D.Result[O.Problem, Real] !{} =
     let valid <- E.valid(p)
-    let joint <- log_density[n](E, p, select(together, residual, 0.0), together, first)
-    let given <- log_density[n](E, p, select(conditioning, residual, 0.0), conditioning, first)
-    return select(valid, joint - given, joint)
+    if valid then
+        let together = for i : Fin n. conditioning[i] || held_out[i]
+        let joint <- log_density[n](E, p, select(together, residual, 0.0), together, first)
+        let given <- log_density[n](E, p, select(conditioning, residual, 0.0), conditioning, first)
+        return D.Ok(joint - given)
+    else
+        return D.Err(O.InvalidParameters)
 
 # The Kalman filter of a linear Gaussian state space model whose matrices
 # change with the position: the arguments and the start are those of

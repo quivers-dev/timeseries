@@ -117,12 +117,16 @@ export module ConditionalSeries(Noise : S.GaussianSeriesNoise)
                 let residual <- observed_residuals[n](response - mean, together)
                 case residual
                     D.Ok(present) =>
-                        let joint <- S.conditional_log_density[n](Noise, p, present, conditioning, held_out, first)
-                        let score = joint / count
-                        if score == score then
-                            return D.Ok(score)
-                        else
-                            return D.Err(O.InvalidObservation)
+                        let conditional <- S.conditional_log_density[n](Noise, p, present, conditioning, held_out, first)
+                        case conditional
+                            D.Ok(joint) =>
+                                let score = joint / count
+                                if score == score then
+                                    return D.Ok(score)
+                                else
+                                    return D.Err(O.InvalidObservation)
+                            D.Err(problem) =>
+                                return D.Err(problem)
                     D.Err(problem) =>
                         return D.Err(problem)
 ```
