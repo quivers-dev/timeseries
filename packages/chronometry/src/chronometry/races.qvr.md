@@ -75,6 +75,19 @@ export module Race(Law : C.LatencyLaw)
         handle score with weights.weigh in
             race[Clock](p, time, code)
 
+# Clocks of one law, each with its own parameter value: the law of clock i is
+# Law.law(p[i]). Code 0 marks the winner and 1 a clock still running at the
+# recorded time.
+export module Races(Law : C.LatencyLaw)
+    program race[Clock : Nat](p : Law.Params[Fin Clock], time : Real[Fin Clock], code : Int[Fin Clock]) : Clock -> Clock
+        let law <- traverse(p, q -> Law.law(q))
+        observe time : Clock <- law [cens=code]
+        return time
+    export race
+    export define run[Clock : Nat](p : Law.Params[Fin Clock], time : Real[Fin Clock], code : Int[Fin Clock]) : Real[Fin Clock] * LogWeight !{} =
+        handle score with weights.weigh in
+            race[Clock](p, time, code)
+
 export define score(
     laws : D.List[Sampleable[Real]], observation : Record,
 ) : D.Result[O.Problem, Real] !{} =
@@ -185,4 +198,68 @@ define plate_agrees(t : Real, winner : Int) : Bool !{} =
 
 property "a race of identical clocks is the plate of its censored clocks" [numbers=float64] forall (t : Real in [1/4, 7/10, 2], winner : Int in [-1, 0, 1, 2]) =
     expect plate_agrees(t, winner)
+
+module GammaRaces = Races(L.GammaLaw)
+module WeibullRaces = Races(L.WeibullLaw)
+
+# Three gamma clocks and three Weibull clocks, each with its own parameters:
+# the plate of Races against score on the list of their laws.
+define distinct_agree(t : Real, winner : Int) : Bool !{} =
+    let codes = [select(winner == 0, 0, 1), select(winner == 1, 0, 1), select(winner == 2, 0, 1)]
+    let times = [t, t, t]
+    let gamma_p : L.GammaLaw.Params[Fin 3] = [{shape = 2.0, rate = 3.0}, {shape = 1.0, rate = 0.5}, {shape = 4.5, rate = 6.0}]
+    let weibull_p : L.WeibullLaw.Params[Fin 3] = [{shape = 1.5, scale = 0.8}, {shape = 0.7, scale = 2.0}, {shape = 3.0, scale = 1.1}]
+    let gamma <- GammaRaces.run[3](gamma_p, times, codes)
+    let weibull <- WeibullRaces.run[3](weibull_p, times, codes)
+    let gamma_laws <- traverse(gamma_p, q -> L.GammaLaw.law(q))
+    let weibull_laws <- traverse(weibull_p, q -> L.WeibullLaw.law(q))
+    let gammas : D.List[Sampleable[Real]] = D.Cons(gamma_laws[0], D.Cons(gamma_laws[1], D.Cons(gamma_laws[2], D.Nil)))
+    let weibulls : D.List[Sampleable[Real]] = D.Cons(weibull_laws[0], D.Cons(weibull_laws[1], D.Cons(weibull_laws[2], D.Nil)))
+    let record <- record_of(t, winner)
+    let listed_gamma <- score(gammas, record)
+    let listed_weibull <- score(weibulls, record)
+    case (listed_gamma, listed_weibull)
+        (D.Ok(a), D.Ok(b)) =>
+            let plated_a = weight_value(gamma[1])
+            let plated_b = weight_value(weibull[1])
+            return abs(plated_a - a) <= 1e-12 * (1.0 + abs(a)) && abs(plated_b - b) <= 1e-12 * (1.0 + abs(b))
+        _ =>
+            return false
+
+property "a race of clocks with their own parameters is the plate of its censored clocks" [numbers=float64] forall (t : Real in [1/4, 7/10, 2], winner : Int in [-1, 0, 1, 2]) =
+    expect distinct_agree(t, winner)
+
+# Races at a constant parameter tensor is Race at that parameter.
+define constant_agrees(t : Real, winner : Int) : Bool !{} =
+    let codes = [select(winner == 0, 0, 1), select(winner == 1, 0, 1), select(winner == 2, 0, 1)]
+    let times = [t, 2.0 * t, t]
+    let gamma_p : L.GammaLaw.Params = {shape = 2.0, rate = 3.0}
+    let shared <- GammaRace.run[3](gamma_p, times, codes)
+    let each <- GammaRaces.run[3]([gamma_p, gamma_p, gamma_p], times, codes)
+    let a = weight_value(shared[1])
+    let b = weight_value(each[1])
+    return abs(a - b) <= 1e-12 * (1.0 + abs(a))
+
+property "a race of clocks with one parameter value is the race of one law" [numbers=float64] forall (t : Real in [1/4, 7/10, 2], winner : Int in [-1, 0, 1, 2]) =
+    expect constant_agrees(t, winner)
+
+# 400 exponential clocks, gamma laws of shape 1 with rates 1 + i/100: clock 7
+# winning at 0.3 scores log(1.07) - 0.3 times the sum of the rates, and a
+# deadline at 0.3 scores -0.3 times that sum.
+define many_clocks() : Bool !{} =
+    let p : L.GammaLaw.Params[Fin 400] = for i : Fin 400. {shape = 1.0, rate = 1.0 + real(i) / 100.0}
+    let time = for i : Fin 400. 0.3
+    let won = for i : Fin 400. select(int(i) == 7, 0, 1)
+    let running = for i : Fin 400. 1
+    let finish <- GammaRaces.run[400](p, time, won)
+    let deadline <- GammaRaces.run[400](p, time, running)
+    let total = sum(for i : Fin 400. 1.0 + real(i) / 100.0)
+    let expected_finish = log(1.07) - 0.3 * total
+    let expected_deadline = 0.0 - 0.3 * total
+    let a = weight_value(finish[1])
+    let b = weight_value(deadline[1])
+    return abs(a - expected_finish) <= 1e-10 * (1.0 + abs(expected_finish)) && abs(b - expected_deadline) <= 1e-10 * (1.0 + abs(expected_deadline))
+
+test "400 exponential clocks with their own rates score a win and a deadline" [numbers=float64] =
+    expect many_clocks()
 ```
