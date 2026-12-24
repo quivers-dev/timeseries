@@ -3,7 +3,7 @@ title: "Timelines"
 description: "Types of times ordered as a total preorder, a functor counting failures of that law, and the times of one metric clock and the ticks of one ordinal clock as instances."
 ---
 
-A program that only orders times, such as one that cuts a history at a time or checks that inputs arrive in order, needs less than a clock: it needs a type of times and a way to say whether one time is at or before another. This module states that requirement as the signature `Timeline` and shows that the times of one clock of this package, in one run, meet it.
+A program that only orders times, such as one that cuts a history at a time or checks that inputs arrive in order, does not need a clock. It needs a type of times and a way to say whether one time is at or before another. This module states that requirement as the signature `Timeline` and shows that the times of one clock of this package, in one run, meet it.
 
 ## Timelines and their law
 
