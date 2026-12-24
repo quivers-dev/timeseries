@@ -283,7 +283,7 @@ test "higher-order Gaussian scores condition on a later observation across a gap
     expect backward_prediction()
 ```
 
-The stationarity check must reach the lowest order. The AR(2) coefficients $(1/2, 3/5)$ have reflection coefficient $3/5$ at order two, but lowering gives $1.25$ at order one, so $\phi_1 + \phi_2 > 1$ is detected there. The coefficients $(3/2, -3/5)$ give $-3/5$ and then $0.9375$, a stationary process, and a reflection coefficient of one at the top order is refused at once. The test below checks the three decisions. The test after it scores three residuals under parameters that `valid` refuses, an explosive AR(1) with coefficient $3/2$ (with and without a missing sample, and as a conditional score), an ARMA(1,1) with $\phi = 1$, an `Ar1` with $\rho = 3/2$ and an `Iid` scale of zero, and requires $-\infty$ for each.
+The stationarity check must reach the lowest order. The AR(2) coefficients $(1/2, 3/5)$ have reflection coefficient $3/5$ at order two, but lowering gives $1.25$ at order one, so $\phi_1 + \phi_2 > 1$ is detected there. The coefficients $(3/2, -3/5)$ give $-3/5$ and then $0.9375$, a stationary process, and a reflection coefficient of one at the top order is refused at once. The test below checks the three decisions. The test after it scores three residuals under parameters that `valid` refuses, an explosive AR(1) with coefficient $3/2$ (with and without a missing sample), an ARMA(1,1) with $\phi = 1$, an `Ar1` with $\rho = 3/2$ and an `Iid` scale of zero, and requires $-\infty$ for each. It also requires the conditional score under the explosive AR(1) to be refused with `InvalidParameters`.
 
 ```qvr
 define validity(coefficients : Real[Fin 2]) : Bool !{} =

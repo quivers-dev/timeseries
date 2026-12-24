@@ -38,7 +38,7 @@ The table lists the public modules, in manifest order, with their exports and th
 | [`chronometry.races`](src/chronometry/races.qvr.md) | `score`, `Record`, `Finish`, `Deadline`, `clock`, `clocks`, `Race` | the joint law $f_i(t) \prod_{j \neq i} S_j(t)$ of an independent race |
 | [`chronometry.composition`](src/chronometry/composition.qvr.md) | `Shifted`, `Selected`, `Contaminated` | nondecision delay, conditioning on a window, and lapse mixtures |
 
-[`observation`](../observation/) combines these likelihoods in mixtures. [`accumulators`](https://github.com/aaronstevenwhite/process-models/tree/v0.1.0/packages/accumulators) scores choices and latencies under diffusion and linear ballistic accumulator models, and [`reading`](https://github.com/aaronstevenwhite/process-models/tree/v0.1.0/packages/reading) applies the likelihoods of this package to fixations and self-paced reading.
+[`observation`](../observation/) combines these likelihoods in mixtures. In the Process models workspace, `accumulators` scores choices and latencies under diffusion and linear ballistic accumulator models, and `reading` applies the likelihoods of this package to fixations and self-paced reading.
 
 ## Examples
 

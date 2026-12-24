@@ -36,7 +36,7 @@ The table lists the public modules with their exports and the quantity that each
 | [`population.frequencies`](src/population/frequencies.qvr.md) | `marginal`, `score`, `cohort` | $\sum_s \log \sum_m r_m e^{\ell_{sm}}$ |
 | [`population.thresholds`](src/population/thresholds.qvr.md) | `benjamini_hochberg` | control of the false discovery rate |
 
-[`observation`](../observation/) provides the mixture likelihood that `population.frequencies` applies to each participant. The estimates and log evidences can come from any model, including those of [`eeg`](../eeg/), [`meg`](../meg/), [`fmri`](../fmri/), and [`reading`](https://github.com/aaronstevenwhite/process-models/tree/v0.1.0/packages/reading).
+[`observation`](../observation/) provides the mixture likelihood that `population.frequencies` applies to each participant. The estimates and log evidences can come from any model, including those of [`eeg`](../eeg/), [`meg`](../meg/), [`fmri`](../fmri/), and `reading` in the Process models workspace.
 
 ## Examples
 
