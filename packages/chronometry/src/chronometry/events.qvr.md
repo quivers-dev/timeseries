@@ -34,6 +34,7 @@ import chronometry as C
 import chronometry.laws as L
 import observation as O
 import std.data as D
+import std.math as M
 import std.weights as weights
 
 object Trial : FinSet 1
@@ -50,36 +51,15 @@ define censored_weight(module R : C.RecordedLatency, p : R.Params, time : Real, 
 export define score(module R : C.RecordedLatency, p : R.Params, duration : C.Duration) : D.Result[O.Problem, Real] !{} =
     let valid <- R.valid(p)
     if valid then
-        case duration
-            C.Missing =>
+        let recorded <- C.censoring(duration)
+        case recorded
+            D.None =>
                 return D.Ok(0.0)
-            C.Time(time) =>
-                let admissible <- C.positive(time)
+            D.Some(c) =>
+                let admissible <- C.admissible(c)
                 if admissible then
-                    let exact <- censored_weight(R, p, time, 0.0, 0)
-                    return D.Ok(exact)
-                else
-                    return D.Err(O.InvalidObservation)
-            C.AtLeast(time) =>
-                let admissible <- C.positive(time)
-                if admissible then
-                    let mass <- censored_weight(R, p, time, 0.0, 1)
-                    return D.Ok(mass)
-                else
-                    return D.Err(O.InvalidObservation)
-            C.AtMost(time) =>
-                let admissible <- C.positive(time)
-                if admissible then
-                    let mass <- censored_weight(R, p, time, 0.0, -1)
-                    return D.Ok(mass)
-                else
-                    return D.Err(O.InvalidObservation)
-            C.Between(low, high) =>
-                let positive_low <- C.positive(low)
-                let positive_high <- C.positive(high)
-                if positive_low && positive_high && high > low then
-                    let mass <- censored_weight(R, p, low, high, 2)
-                    return D.Ok(mass)
+                    let weight <- censored_weight(R, p, c.time, c.upper, c.code)
+                    return D.Ok(weight)
                 else
                     return D.Err(O.InvalidObservation)
     else
@@ -129,6 +109,52 @@ define score_example() : Bool !{} =
 
 test "censoring uses tail probabilities and exact times use measure densities" [numbers=float64] =
     expect score_example()
+
+define recorded_case(kind : Int, low : Real, width : Real) : C.Duration !{} =
+    if kind == 0 then
+        return C.Time(low)
+    else
+        if kind == 1 then
+            return C.AtLeast(low)
+        else
+            if kind == 2 then
+                return C.AtMost(low)
+            else
+                if kind == 3 then
+                    return C.Between(low, low + width)
+                else
+                    return C.Missing
+
+# The log mass or density of the standard log-normal law that a censoring's
+# code names.
+define closed_form(c : C.Censoring) : Real !{} =
+    let law = LogNormal(loc=0.0, scale=1.0)
+    let infinity <- M.inf()
+    let density = weight_value(log_prob(law, c.time))
+    let above = weight_value(log_mass(Restrict(base=law, low=c.time, high=infinity)))
+    let below = weight_value(log_mass(Restrict(base=law, low=0.0 - infinity, high=c.time)))
+    let between = weight_value(log_mass(Restrict(base=law, low=c.time, high=c.upper)))
+    return select(c.code == 0, density, select(c.code == 1, above, select(c.code == -1, below, between)))
+
+define scored_as_censored(kind : Int, low : Real, width : Real) : Bool !{} =
+    let duration <- recorded_case(kind, low, width)
+    let recorded <- C.censoring(duration)
+    let scored <- lognormal(duration, 0.0, 1.0)
+    case (recorded, scored)
+        (D.None, D.Ok(value)) =>
+            return value == 0.0
+        (D.Some(c), D.Err(O.InvalidObservation)) =>
+            let admissible <- C.admissible(c)
+            return not admissible
+        (D.Some(c), D.Ok(value)) =>
+            let admissible <- C.admissible(c)
+            let expected <- closed_form(c)
+            return admissible && abs(value - expected) <= 1e-12 * (1.0 + abs(expected))
+        _ =>
+            return false
+
+property "score refuses exactly the inadmissible censorings and weighs the rest by their code" [numbers=float64] forall (kind : Int in [0, 1, 2, 3, 4], low : Real in [-1, 0, 1/2, 3], width : Real in [-1, 0, 2]) =
+    expect scored_as_censored(kind, low, width)
 ```
 
 ## The censored observation and the distribution function

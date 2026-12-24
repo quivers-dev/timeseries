@@ -77,17 +77,37 @@ export define positive(value : Real) : Bool !{} =
     let valid <- M.finite(value)
     return valid && value > 0.0
 
-export define status(duration : Duration) : D.Option[Int] !{} =
+# The arguments with which a recorded duration is observed under a law: the
+# time (the lower end of an interval), the upper end (read for intervals
+# only, 0.0 otherwise) and the censoring code.
+export record Censoring {time : Real, upper : Real, code : Int}
+
+export define censoring(duration : Duration) : D.Option[Censoring] !{} =
     case duration
-        Time(_) =>
-            return D.Some(0)
-        AtLeast(_) =>
-            return D.Some(1)
-        AtMost(_) =>
-            return D.Some(-1)
-        Between(_, _) =>
-            return D.Some(2)
+        Time(time) =>
+            return D.Some({time = time, upper = 0.0, code = 0})
+        AtLeast(time) =>
+            return D.Some({time = time, upper = 0.0, code = 1})
+        AtMost(time) =>
+            return D.Some({time = time, upper = 0.0, code = -1})
+        Between(low, high) =>
+            return D.Some({time = low, upper = high, code = 2})
         Missing =>
+            return D.None
+
+# Whether a censoring can be scored: its time is positive and finite, and an
+# interval's upper end is positive, finite and above its time.
+export define admissible(recorded : Censoring) : Bool !{} =
+    let time_ok <- positive(recorded.time)
+    let upper_ok <- positive(recorded.upper)
+    return time_ok && (recorded.code != 2 || (upper_ok && recorded.upper > recorded.time))
+
+export define status(duration : Duration) : D.Option[Int] !{} =
+    let recorded <- censoring(duration)
+    case recorded
+        D.Some(c) =>
+            return D.Some(c.code)
+        D.None =>
             return D.None
 ```
 
@@ -108,6 +128,86 @@ define codes() : Bool !{} =
 
 test "only recorded durations have censoring codes" =
     expect codes()
+
+define arguments() : Bool !{} =
+    let point <- censoring(Time(1.5))
+    let right <- censoring(AtLeast(2.0))
+    let left <- censoring(AtMost(0.25))
+    let interval <- censoring(Between(1.0, 2.5))
+    let missing <- censoring(Missing)
+    case (point, right, left, interval, missing)
+        (D.Some(a), D.Some(b), D.Some(c), D.Some(d), D.None) =>
+            let exact = a.time == 1.5 && a.upper == 0.0 && a.code == 0
+            let above = b.time == 2.0 && b.upper == 0.0 && b.code == 1
+            let below = c.time == 0.25 && c.upper == 0.0 && c.code == -1
+            let between = d.time == 1.0 && d.upper == 2.5 && d.code == 2
+            return exact && above && below && between
+        _ =>
+            return false
+
+test "each recorded duration has its time, upper end and code, and a missing one has none" =
+    expect arguments()
+
+define admitted(duration : Duration) : Bool !{} =
+    let recorded <- censoring(duration)
+    case recorded
+        D.Some(c) =>
+            admissible(c)
+        D.None =>
+            return false
+
+define refusals() : Bool !{} =
+    let infinity <- M.inf()
+    let not_a_number <- M.nan()
+    let point <- admitted(Time(1.5))
+    let right <- admitted(AtLeast(2.0))
+    let left <- admitted(AtMost(0.25))
+    let interval <- admitted(Between(1.0, 2.5))
+    let zero <- admitted(Time(0.0))
+    let negative <- admitted(AtLeast(-1.0))
+    let endless <- admitted(AtMost(infinity))
+    let undefined <- admitted(Time(not_a_number))
+    let reversed <- admitted(Between(2.5, 1.0))
+    let empty <- admitted(Between(1.0, 1.0))
+    let below_zero <- admitted(Between(-1.0, 2.0))
+    let unbounded <- admitted(Between(1.0, infinity))
+    let accepted = point && right && left && interval
+    let refused = zero || negative || endless || undefined || reversed || empty || below_zero || unbounded
+    return accepted && not refused
+
+test "only positive finite times and intervals that close above their time are admissible" [numbers=float64] =
+    expect refusals()
+
+define recorded_case(kind : Int, low : Real, width : Real) : Duration !{} =
+    if kind == 0 then
+        return Time(low)
+    else
+        if kind == 1 then
+            return AtLeast(low)
+        else
+            if kind == 2 then
+                return AtMost(low)
+            else
+                if kind == 3 then
+                    return Between(low, low + width)
+                else
+                    return Missing
+
+define projected(kind : Int, low : Real, width : Real) : Bool !{} =
+    let duration <- recorded_case(kind, low, width)
+    let code <- status(duration)
+    let recorded <- censoring(duration)
+    case (code, recorded)
+        (D.Some(a), D.Some(c)) =>
+            let upper = select(kind == 3, low + width, 0.0)
+            return a == c.code && c.time == low && c.upper == upper
+        (D.None, D.None) =>
+            return kind == 4
+        _ =>
+            return false
+
+property "status is the code of censoring, which keeps the recorded bounds" [numbers=float64] forall (kind : Int in [0, 1, 2, 3, 4], low : Real in [-1, 0, 1/2, 3], width : Real in [-1, 0, 2]) =
+    expect projected(kind, low, width)
 ```
 
 ## The law of a recorded latency
