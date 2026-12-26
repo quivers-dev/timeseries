@@ -123,7 +123,7 @@ define check_knots[k : Nat](used : Int, xs : Real[Fin k], ys : Real[Fin k], sour
         if sum(code) == 0 then
             return D.Ok(true)
         else
-            let first = argmax(for j : Fin k. real(int(code[j] > 0)))
+            let first = argmax(for j : Fin k. int(code[j] > 0))
             if code[first] == 2 then
                 return D.Err(C.NonIncreasingKnots)
             else

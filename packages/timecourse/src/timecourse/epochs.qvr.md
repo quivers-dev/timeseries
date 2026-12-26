@@ -56,7 +56,7 @@ define window_checks[e : Nat](centers : Int[Fin e], errors : Real[Fin e], size :
     if sum(code) == 0 then
         return D.Ok(true)
     else
-        let failing = for i : Fin e. real(int(code[i] > 0))
+        let failing = for i : Fin e. int(code[i] > 0)
         let first = argmax(failing)
         if code[first] == 1 then
             return D.Err(T.TimeProblem(C.OffGrid))

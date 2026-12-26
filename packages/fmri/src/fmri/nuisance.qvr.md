@@ -53,11 +53,11 @@ The expansion is motivated by the observation of [Friston et al. (1996)](https:/
 ```qvr
 export define motion_twelve[n : Nat](motion : Real[Fin n, Fin 6]) : Real[Fin n, Fin 12] !{} =
     let differences = for t : Fin n, j : Fin 6. motion[t, j] - motion[max(0, int(t) - 1), j]
-    return concat(motion, differences)
+    return reindex_axis[Fin 12](concat(motion, differences))
 
 export define motion_twenty_four[n : Nat](motion : Real[Fin n, Fin 6]) : Real[Fin n, Fin 24] !{} =
     let twelve <- motion_twelve[n](motion)
-    return concat(twelve, twelve * twelve)
+    return reindex_axis[Fin 24](concat(twelve, twelve * twelve))
 
 export define spikes[n : Nat, k : Nat](frames : Int[Fin k]) : D.Option[Real[Fin n, Fin k]] !{} =
     let times = for t : Fin n. int(t)

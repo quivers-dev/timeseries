@@ -19,6 +19,8 @@ The program `clock` observes the recorded time under one clock's law, exactly fo
 
 The functor `Race` states the race of several clocks that share one latency law and one parameter value. Its program `race` is a plate over the clocks, which observes a vector of times under the law with a vector of censoring codes, and its `run` returns the times with the weight of the plate. Neither `race` nor `run` checks the parameters, the times or the codes. The last section compares this plate with `score`.
 
+Suppose instead that each clock has its own parameters. The functor `Races` takes any `LatencyLaw` and calls its `law` on each parameter record. If the family can construct all the laws at once, `PlatedRaces` lets us use that construction directly.
+
 ```qvr
 import chronometry as C
 import observation as O
@@ -87,7 +89,53 @@ export module Races(Law : C.LatencyLaw)
     export define run[Clock : Nat](p : Law.Params[Fin Clock], time : Real[Fin Clock], code : Int[Fin Clock]) : Real[Fin Clock] * LogWeight !{} =
         handle score with weights.weigh in
             race[Clock](p, time, code)
+```
 
+## A law for each clock
+
+The signature `PlatedLatency` asks for one operation. Given $n$ parameter records, `plate` returns one distribution on the real line for each clock. The index `Fin n` lies outside `Sampleable[Real]` because each clock has its own censoring code. In `PlatedRaces`, the same `Clock` indexes the parameters, the resulting laws, the times and the codes.
+
+`GammaPlate` and `WeibullPlate` take the same records as the [corresponding scalar laws](laws.qvr.md). For instance, `GammaPlate` collects the shapes in one vector and the rates in another and passes both vectors to `Gamma`. Thus we can change how we construct the laws while keeping the observations fixed.
+
+```qvr
+signature PlatedLatency
+    family Params : Type
+    define plate[n : Nat](p : Params[Fin n]) : (Sampleable[Real])[Fin n] !{}
+
+export PlatedLatency
+
+module GammaPlate : PlatedLatency
+    export family Params : Type = L.GammaLaw.Params
+    export define plate[n : Nat](p : Params[Fin n]) : (Sampleable[Real])[Fin n] !{} =
+        let shape = for i : Fin n. p[i].shape
+        let rate = for i : Fin n. p[i].rate
+        return Gamma(concentration=shape, rate=rate)
+
+module WeibullPlate : PlatedLatency
+    export family Params : Type = L.WeibullLaw.Params
+    export define plate[n : Nat](p : Params[Fin n]) : (Sampleable[Real])[Fin n] !{} =
+        let shape = for i : Fin n. p[i].shape
+        let scale = for i : Fin n. p[i].scale
+        return Weibull(concentration=shape, scale=scale)
+
+export GammaPlate
+export WeibullPlate
+
+export module PlatedRaces(Law : PlatedLatency)
+    program race[Clock : Nat](p : Law.Params[Fin Clock], time : Real[Fin Clock], code : Int[Fin Clock]) : Clock -> Clock
+        observe time : Clock <- Law.plate[Clock](p) [cens=code]
+        return time
+    export race
+    export define run[Clock : Nat](p : Law.Params[Fin Clock], time : Real[Fin Clock], code : Int[Fin Clock]) : Real[Fin Clock] * LogWeight !{} =
+        handle score with weights.weigh in
+            race[Clock](p, time, code)
+```
+
+## A race of different families
+
+When the clocks may differ in family, `score` checks the record and runs the fold over the list of laws.
+
+```qvr
 export define score(
     laws : D.List[Sampleable[Real]], observation : Record,
 ) : D.Result[O.Problem, Real] !{} =
@@ -198,12 +246,21 @@ define plate_agrees(t : Real, winner : Int) : Bool !{} =
 
 property "a race of identical clocks is the plate of its censored clocks" [numbers=float64] forall (t : Real in [1/4, 7/10, 2], winner : Int in [-1, 0, 1, 2]) =
     expect plate_agrees(t, winner)
+```
 
+## A race with separate parameters
+
+We compare `Races` and `PlatedRaces` with `score` at the same three times and four outcomes. Within each family the three clocks now differ in their parameters. If instead we repeat one parameter record three times, both constructions should agree with `Race` even if the censoring times differ. Finally, we check a race of 400 exponential clocks against its closed form, both when clock 7 wins and when all clocks are still running at the deadline.
+
+```qvr
 module GammaRaces = Races(L.GammaLaw)
 module WeibullRaces = Races(L.WeibullLaw)
+module BatchedGamma = PlatedRaces(GammaPlate)
+module BatchedWeibull = PlatedRaces(WeibullPlate)
 
-# Three gamma clocks and three Weibull clocks, each with its own parameters:
-# the plate of Races against score on the list of their laws.
+define agrees_with(actual : LogWeight, reference : Real) : Bool !{} =
+    return abs(weight_value(actual) - reference) <= 1e-12 * (1.0 + abs(reference))
+
 define distinct_agree(t : Real, winner : Int) : Bool !{} =
     let codes = [select(winner == 0, 0, 1), select(winner == 1, 0, 1), select(winner == 2, 0, 1)]
     let times = [t, t, t]
@@ -211,6 +268,8 @@ define distinct_agree(t : Real, winner : Int) : Bool !{} =
     let weibull_p : L.WeibullLaw.Params[Fin 3] = [{shape = 1.5, scale = 0.8}, {shape = 0.7, scale = 2.0}, {shape = 3.0, scale = 1.1}]
     let gamma <- GammaRaces.run[3](gamma_p, times, codes)
     let weibull <- WeibullRaces.run[3](weibull_p, times, codes)
+    let batched_gamma <- BatchedGamma.run[3](gamma_p, times, codes)
+    let batched_weibull <- BatchedWeibull.run[3](weibull_p, times, codes)
     let gamma_laws <- traverse(gamma_p, q -> L.GammaLaw.law(q))
     let weibull_laws <- traverse(weibull_p, q -> L.WeibullLaw.law(q))
     let gammas : D.List[Sampleable[Real]] = D.Cons(gamma_laws[0], D.Cons(gamma_laws[1], D.Cons(gamma_laws[2], D.Nil)))
@@ -220,25 +279,28 @@ define distinct_agree(t : Real, winner : Int) : Bool !{} =
     let listed_weibull <- score(weibulls, record)
     case (listed_gamma, listed_weibull)
         (D.Ok(a), D.Ok(b)) =>
-            let plated_a = weight_value(gamma[1])
-            let plated_b = weight_value(weibull[1])
-            return abs(plated_a - a) <= 1e-12 * (1.0 + abs(a)) && abs(plated_b - b) <= 1e-12 * (1.0 + abs(b))
+            let gamma_ok <- agrees_with(gamma[1], a)
+            let weibull_ok <- agrees_with(weibull[1], b)
+            let batched_gamma_ok <- agrees_with(batched_gamma[1], a)
+            let batched_weibull_ok <- agrees_with(batched_weibull[1], b)
+            return gamma_ok && weibull_ok && batched_gamma_ok && batched_weibull_ok
         _ =>
             return false
 
 property "a race of clocks with their own parameters is the plate of its censored clocks" [numbers=float64] forall (t : Real in [1/4, 7/10, 2], winner : Int in [-1, 0, 1, 2]) =
     expect distinct_agree(t, winner)
 
-# Races at a constant parameter tensor is Race at that parameter.
 define constant_agrees(t : Real, winner : Int) : Bool !{} =
     let codes = [select(winner == 0, 0, 1), select(winner == 1, 0, 1), select(winner == 2, 0, 1)]
     let times = [t, 2.0 * t, t]
     let gamma_p : L.GammaLaw.Params = {shape = 2.0, rate = 3.0}
     let shared <- GammaRace.run[3](gamma_p, times, codes)
-    let each <- GammaRaces.run[3]([gamma_p, gamma_p, gamma_p], times, codes)
-    let a = weight_value(shared[1])
-    let b = weight_value(each[1])
-    return abs(a - b) <= 1e-12 * (1.0 + abs(a))
+    let records = [gamma_p, gamma_p, gamma_p]
+    let each <- GammaRaces.run[3](records, times, codes)
+    let batched <- BatchedGamma.run[3](records, times, codes)
+    let each_ok <- agrees_with(each[1], weight_value(shared[1]))
+    let batched_ok <- agrees_with(batched[1], weight_value(shared[1]))
+    return each_ok && batched_ok
 
 property "a race of clocks with one parameter value is the race of one law" [numbers=float64] forall (t : Real in [1/4, 7/10, 2], winner : Int in [-1, 0, 1, 2]) =
     expect constant_agrees(t, winner)
@@ -253,12 +315,16 @@ define many_clocks() : Bool !{} =
     let running = for i : Fin 400. 1
     let finish <- GammaRaces.run[400](p, time, won)
     let deadline <- GammaRaces.run[400](p, time, running)
+    let batched_finish <- BatchedGamma.run[400](p, time, won)
+    let batched_deadline <- BatchedGamma.run[400](p, time, running)
     let total = sum(for i : Fin 400. 1.0 + real(int(i)) / 100.0)
     let expected_finish = log(1.07) - 0.3 * total
     let expected_deadline = 0.0 - 0.3 * total
-    let a = weight_value(finish[1])
-    let b = weight_value(deadline[1])
-    return abs(a - expected_finish) <= 1e-10 * (1.0 + abs(expected_finish)) && abs(b - expected_deadline) <= 1e-10 * (1.0 + abs(expected_deadline))
+    let finish_ok <- agrees_with(finish[1], expected_finish)
+    let deadline_ok <- agrees_with(deadline[1], expected_deadline)
+    let batched_finish_ok <- agrees_with(batched_finish[1], expected_finish)
+    let batched_deadline_ok <- agrees_with(batched_deadline[1], expected_deadline)
+    return finish_ok && deadline_ok && batched_finish_ok && batched_deadline_ok
 
 test "400 exponential clocks with their own rates score a win and a deadline" [numbers=float64] =
     expect many_clocks()

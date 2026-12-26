@@ -357,6 +357,22 @@ define direct_design() : Bool !{} =
         D.Err(_) =>
             return false
 
+#! The constant kernel's antiderivative extends past both ends of
+#! the support. Clipping is the interval contribution's responsibility.
+define unit_height(lag : Real) : Real[Fin 1] !{} =
+    return [1.0]
+
+define primitive(lag : Real) : Real[Fin 1] !{} =
+    return [lag]
+
+define across_boundary() : Real !{} =
+    let basis : Cv.Basis[1] = {values = unit_height, integrals = primitive, low = 1.0, high = 3.0}
+    let result <- Intervals.add[1](basis, 4.0, 0.5, 2.0, [1.0])
+    return result[0]
+
+test "an interval clips both limits to the support before evaluating the integral" [numbers=float64] =
+    expect across_boundary() == 5.0 within 1e-12
+
 test "impulse and held inputs use kernel values and differences of integrals" [numbers=float64] =
     expect point_and_span()
 

@@ -78,13 +78,9 @@ $$a = \operatorname*{med}_i\ \operatorname*{med}_{j\,:\,x_j \neq x_i} \frac{y_j 
 
 Pairs with equal source readings have no slope and are left out of the inner median, which the builtin `pairwise_slope_medians` computes for every $i$, averaging the two central slopes of a row with an even number of them ([*Axes, order statistics, and compaction*, "Order statistics"](https://github.com/quivers-dev/quivers/blob/5779580e843978c196310c2edd26d91f0152b86e/docs/reference/qvr/axes-and-order-statistics.md#order-statistics)).
 
-The outer medians sort their $n$ values and average the two central ones, which coincide when $n$ is odd. The private function `sorted_median` does this in place of the builtin `median`, which has no exact rational evaluation, since a perfect fit must preserve exact readings. `repeated_median` refuses its input in the same order as `least_squares`.
+The outer medians sort their $n$ values and average the two central ones, which coincide when $n$ is odd. The builtin `median` computes this average exactly for rational readings. `repeated_median` refuses its input in the same order as `least_squares`.
 
 ```qvr
-# The axis builtin `median` has no exact rational evaluation, and a perfect fit must preserve exact readings.
-define sorted_median[n : Nat](entries : Real[Fin n], size : Int) : Real !{} =
-    return 0.5 * entries[(size - 1) / 2] + 0.5 * entries[size / 2]
-
 export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Result[C.Problem, Fit] !{} =
     let size <- G.count[n]()
     let valid_x <- finite_vector[n](x)
@@ -99,8 +95,8 @@ export define repeated_median[n : Nat](x : Real[Fin n], y : Real[Fin n]) : D.Res
                 return D.Err(C.TooFewPairs)
             else
                 let medians = pairwise_slope_medians(x, y)
-                let scale <- sorted_median[n](sort(medians), size)
-                let offset <- sorted_median[n](sort(y - scale * x), size)
+                let scale = median(medians)
+                let offset = median(y - scale * x)
                 summarize[n](x, y, scale, offset)
 ```
 
