@@ -233,8 +233,8 @@ export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.
                 let intercept = for s : Fin n. mean_y[s] - slope[s] * mean_x[s]
                 let x0 = for s : Fin n. select(present[s], x[int(select(present[s], firsts[s], 0.0))], 0.0)
                 let x1 = for s : Fin n. select(present[s], x[int(select(present[s], lasts[s], 0.0))], 0.0)
-                let xs = flatten(for s : Fin n. [x0[s], x1[s]])
-                let ys = flatten(for s : Fin n. [slope[s] * x0[s] + intercept[s], slope[s] * x1[s] + intercept[s]])
+                let xs = reindex_axis[Fin nat_mul(n, 2)](flatten(for s : Fin n. [x0[s], x1[s]]))
+                let ys = reindex_axis[Fin nat_mul(n, 2)](flatten(for s : Fin n. [slope[s] * x0[s] + intercept[s], slope[s] * x1[s] + intercept[s]]))
                 let knots <- M.piecewise_prefix[C0, C1, nat_mul(n, 2)](source, target, 2 * segments, xs, ys, D.None)
                 let source_unit <- C.seconds_per_unit[C0](source)
                 let target_unit <- C.seconds_per_unit[C1](target)

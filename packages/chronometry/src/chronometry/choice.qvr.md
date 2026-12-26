@@ -26,18 +26,21 @@ import std.math as M
 import std.weights as weights
 
 object Trial : FinSet 1
+object Position : Int
+object Flags : Bool
 
-program chosen[Alternative : Nat](logits : Real[Fin Alternative], selected : Int) : Trial -> Trial
+program chosen[Alternative : Nat](logits : Real[Fin Alternative], selected : Fin Alternative) : Trial -> Position
     observe selected <- Categorical(logits=logits)
-    return selected
+    let position = int(selected)
+    return position
 
 export chosen
 
 define chosen_run[Alternative : Nat](logits : Real[Fin Alternative], selected : Int) : Int * LogWeight !{} =
     handle score with weights.weigh in
-        chosen[Alternative](logits, selected)
+        chosen[Alternative](logits, from_int[Fin Alternative](selected))
 
-program binary_outcomes[Row : Nat](y : Bool[Fin Row], center : Real[Fin Row]) : Row -> Row
+program binary_outcomes[Row : Nat](y : Bool[Fin Row], center : Real[Fin Row]) : Row -> Flags
     observe y : Row <- Bernoulli(logits=center)
     return y
 

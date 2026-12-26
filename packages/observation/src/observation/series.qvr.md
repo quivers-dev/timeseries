@@ -78,7 +78,7 @@ program ar1_cell(entry, previous) : Ar1Entry * Ar1Level -> Ar1Level
 
 define ar1_chain = scan(ar1_cell, init=start)
 
-program ar1_law(start : Real) : Ar1Entry -> Ar1Level
+program ar1_law(start : Real[Fin 1]) : Ar1Entry -> Ar1Level
     let path <- apply ar1_chain [start]
     return start
 
@@ -108,7 +108,7 @@ export module Ar1
         if ok then
             let entries <- ar1_entries[n](observed, first, p.innovation_sd, p.rho)
             let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
-            let level <- ar1_law(entries, 0.0, present)
+            let level <- ar1_law(entries, [0.0], present)
             return residual
         else
             refused_law[n](residual)
