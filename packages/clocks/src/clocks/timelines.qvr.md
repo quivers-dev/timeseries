@@ -121,7 +121,7 @@ export module MetricTimes(R : MetricRun) :> MetricTimeline
         if length(times) == 0 then
             return D.None
         else
-            return D.Some(argmin(values))
+            return D.Some(int(argmin(values)))
 
 #! The times of one metric clock and a time that never comes: a metric
 #! timeline whose `at` also accepts the reading +inf, which is `never()`.
@@ -198,7 +198,7 @@ export module ExtendedMetricTimes(R : MetricRun) :> ExtendedMetricTimeline
         if length(times) == 0 then
             return D.None
         else
-            return D.Some(argmin(values))
+            return D.Some(int(argmin(values)))
 
 #! One ordinal clock of one run.
 export signature OrdinalRun
