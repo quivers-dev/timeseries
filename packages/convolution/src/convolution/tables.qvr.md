@@ -161,6 +161,35 @@ where
 test "an event table applies bounded responses in event order and checks provenance" [numbers=float64] =
     expect ordered_event_table()
 
+define same_columns(time : Real[Fin 2], weights : Real[Fin 2]) : Bool !{} =
+    let base <- clock("shared", 0.5)
+    let queries : G.Times[Acquisition, 3] = G.Times(base, [time[1], time[0], time[0] + 1.0])
+    let basis : Cv.Basis[1] = {values = height, integrals = area, low = 0.0, high = 1.0}
+    let stops = for j : Fin 2. time[j] + 0.5
+    let events = D.Cons(T.Event(time[0], weights[0]), D.Cons(T.Event(time[1], weights[1]), D.Nil))
+    let intervals = D.Cons(T.Held(time[0], stops[0], weights[0]), D.Cons(T.Held(time[1], stops[1], weights[1]), D.Nil))
+    let x : T.Stream[Real, Acquisition, T.Point] = T.Stream(base, T.Undeclared, events)
+    let y : T.Stream[Real, Acquisition, T.Interval] = T.Stream(base, T.Undeclared, intervals)
+    let points : EventTable[Acquisition, 2] = PointRows(base, T.Undeclared, time, weights)
+    let held : EventTable[Acquisition, 2] = HeldRows(base, T.Undeclared, time, stops, weights)
+    let a <- E.encode_stream[Acquisition, 3, 1](E.Points, basis, x, queries)
+    let b <- encode_table[Acquisition, 2, 3, 1](basis, points, queries)
+    let c <- E.encode_stream[Acquisition, 3, 1](E.Intervals, basis, y, queries)
+    let d <- encode_table[Acquisition, 2, 3, 1](basis, held, queries)
+    case (a, b, c, d)
+        (D.Ok(p), D.Ok(q), D.Ok(r), D.Ok(s)) =>
+            return p[0, 0] == q[0, 0] && p[1, 0] == q[1, 0] && p[2, 0] == q[2, 0] && r[0, 0] == s[0, 0] && r[1, 0] == s[1, 0] && r[2, 0] == s[2, 0]
+        _ =>
+            return false
+where
+    define height(lag : Real) : Real[Fin 1] !{} =
+        return [1.0 + lag]
+    define area(lag : Real) : Real[Fin 1] !{} =
+        return [lag + 0.5 * lag * lag]
+
+property "stream and table encodings agree for generated points and intervals" [numbers=float64, cases=24, seed=281, size=3] forall (time : Real[Fin 2], weights : Real[Fin 2]) =
+    expect same_columns(time, weights)
+
 define extent_edges() : Bool !{} =
     let base <- clock("first", 1.0)
     let schedule : G.Times[Acquisition, 1] = G.Times(base, [0.5])

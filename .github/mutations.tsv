@@ -37,11 +37,11 @@ FW4	packages/eeg/src/eeg/forward.qvr.md	0	        sphere_dipole(origin, moment, 
 FW5	packages/meg/src/meg/forward.qvr.md	0	        sphere_dipole(origin, moment, point, params.scale)	        sphere_dipole(origin, moment, point, 1.0)
 EN1	packages/convolution/src/convolution/encode.qvr.md	0	        if upper >= basis.low && upper <= basis.high then	        if upper > basis.low && upper <= basis.high then
 EN2	packages/convolution/src/convolution/encode.qvr.md	0	            let begin <- basis.integrals(max(lower, basis.low))	            let begin <- basis.integrals(lower)
-EN3	packages/convolution/src/convolution/encode.qvr.md	0	add((at - start) * seconds, (at - stop) * seconds, value, total)	add((at - stop) * seconds, (at - start) * seconds, value, total)
+EN3	packages/convolution/src/convolution/encode.qvr.md	0	b.start, b.stop, b.value, times	b.stop, b.start, b.value, times
 EN4	packages/convolution/src/convolution/encode.qvr.md	0	        return for j : Fin e. starts[j] < low || starts[j] >= high	        return for j : Fin e. starts[j] < low || starts[j] > high	packages/convolution/src/convolution/tables.qvr.md
 EN5	packages/convolution/src/convolution/encode.qvr.md	0	        return T.InvalidInterval	        return T.InvalidTime	packages/convolution/src/convolution/tables.qvr.md
 EN6	packages/convolution/src/convolution/tables.qvr.md	0	        let outside = for j : Fin e. declared && placed[j]	        let outside = for j : Fin e. placed[j]
-EN7	packages/convolution/src/convolution/encode.qvr.md	0	            if (at - earliest) * seconds < basis.low || (at - latest) * seconds > basis.high then	            if (at - earliest) * seconds < basis.low then	packages/convolution/src/convolution/history.qvr.md
+EN7	packages/convolution/src/convolution/encode.qvr.md	0	b.value, times, basis, seconds, rows)	b.value, times, basis, seconds, for q : Fin n. for k : Fin K. 0.0)
 RO1	packages/fmri/src/fmri/vascular/readout.qvr.md	0	k3 = 2.0 * b.extraction - 0.2}	k3 = 2.0 * b.extraction}
 RO2	packages/fmri/src/fmri/vascular/readout.qvr.md	0	volume = b.resting_volume * (k.k2 - k.k3)	volume = b.resting_volume * (k.k2 + k.k3)
 RO3	packages/fmri/src/fmri/vascular/readout.qvr.md	0	k3 = 1.0 - p.ratio}	k3 = 1.0}

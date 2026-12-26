@@ -32,9 +32,11 @@ export define marginal[Models : Nat](
 ) : D.Result[O.Problem, Real] !{} =
     O.mixture[Models](log_frequency, log_evidence)
 
+family LogFrequencies[Models : Nat] : Type = Real[Fin Models]
+
 program cohort[Participants : Nat, Models : Nat](
     log_frequency : Real[Fin Models], log_evidence : Real[Fin Participants, Fin Models],
-) : Unit -> Unit
+) : Unit -> LogFrequencies[Models]
     let terms <- traverse(log_evidence, row -> O.mixture_law(log_frequency, row))
     return log_frequency
 

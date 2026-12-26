@@ -13,9 +13,7 @@ Z_{tc} = \sum_i v_i\,\big[H_c(t - a_i) - H_c(t - b_i)\big].$$
 
 A response with weights $\beta_c$ on the components is then $\sum_c \beta_c Z_{tc}$. Times are in the units of a clock from [`clocks`](../../../clocks/README.md), and each difference of times is multiplied by the clock's number of seconds per unit before a kernel is evaluated.
 
-Only entries whose lags fall within the bounds $[\ell_{\min}, \ell_{\max}]$ of the basis contribute, and for a long recording these are few. The encoder stores the entries in a balanced binary tree, each of whose branches records the earliest start and the latest end beneath it, and it skips a branch whose entries all lie outside the bounds. For a stream in order of time, the work at each prediction time is thus proportional to the number of entries that contribute, plus a term that grows with the logarithm of the length of the stream. A stream in another order gives the same predictors, though fewer branches can be skipped.
-
-The tree is built and searched by explicit recursion, where [`convolution.tables`](tables.qvr.md) calls the builtin `ordered_window_sum`. A stream is a list whose length is not part of its type, and so its columns cannot be passed as the arrays of fixed extent that the builtin takes. The tree also lets each prediction time skip whole branches. The tree and the builtin both add the entries in list order.
+A stream may have any number of entries. We take up to 64 at a time, collecting their starts, stops and amplitudes in three columns. `ordered_window_sum` visits the entries in each prediction time's lag window. For the next batch we start each row with the sum so far, so changing the batch size preserves the order of addition. In a short final batch we repeat the last pair of times with amplitude zero. An empty stream gives a row of zeros at each prediction time.
 
 The same predictors can be computed from events stored as columns with [`convolution.tables`](tables.qvr.md), and [`convolution.history`](history.qvr.md) lets the contribution of an event depend on the events before it. `clock_mismatch` and `checked_rows` are exported for those modules, which check their inputs in the same way and share the finiteness test `finite_array` of the [root module](../convolution.qvr.md).
 
@@ -23,7 +21,7 @@ The same predictors can be computed from events stored as columns with [`convolu
 
 What an entry contributes depends only on the support of its stream, and `Contribution` is the signature of that contribution. Its type `Input` is the type of the streams. `checked` validates a stream and returns its clock with its entries as `Entry` records of a start, a stop, and a value, in which an event has its time as both start and stop. `add` adds one entry to a row of predictors, given the lags in seconds from the entry's start and stop to the prediction time.
 
-The remaining members are the reduction and the checks that [`convolution.tables`](tables.qvr.md) applies to columns. `reduce` computes the predictors from columns of starts, stops, and amplitudes with `ordered_window_sum`. `invalid_rows` marks the rows whose times are invalid, `outside_rows` marks the rows that fall outside an extent, and `invalid_row` is the problem that an invalid row reports.
+The remaining members are the reduction and the checks that [`convolution.tables`](tables.qvr.md) applies to columns. `reduce` computes the predictors from columns of starts, stops, and amplitudes with `ordered_window_sum`. `accumulate` takes the previous rows as an additional argument. `invalid_rows` marks the rows whose times are invalid, `outside_rows` marks the rows that fall outside an extent, and `invalid_row` is the problem that an invalid row reports.
 
 `Points` and `Intervals` are the two instances. `encode_stream` takes an instance, a basis with $K$ components, a stream of that instance's `Input`, and $n$ prediction times of type `Times` from [`clocks.grids`](../../../clocks/src/clocks/grids.qvr.md), and it returns the $n \times K$ array $Z$.
 
@@ -62,6 +60,7 @@ export signature Contribution
     define checked[C0 : Type](x : Input[C0]) : D.Result[T.Problem, Entries[C0]] !{}
     define add[K : Nat](basis : Cv.Basis[K], upper : Real, lower : Real, value : Real, total : Real[Fin K]) : Real[Fin K] !{}
     define reduce[e : Nat, n : Nat, K : Nat](starts : Real[Fin e], stops : Real[Fin e], amplitudes : Real[Fin e], queries : Real[Fin n], basis : Cv.Basis[K], seconds : Real) : Real[Fin n, Fin K] !{}
+    define accumulate[e : Nat, n : Nat, K : Nat](starts : Real[Fin e], stops : Real[Fin e], amplitudes : Real[Fin e], queries : Real[Fin n], basis : Cv.Basis[K], seconds : Real, rows : Real[Fin n, Fin K]) : Real[Fin n, Fin K] !{}
     define invalid_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e]) : Bool[Fin e] !{}
     define outside_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e], low : Real, high : Real) : Bool[Fin e] !{}
     define invalid_row() : T.Problem !{}
@@ -131,6 +130,9 @@ export module Points : Contribution
         let zero = for k : Fin K. 0.0
         return ordered_window_sum(starts, stops, amplitudes, queries, seconds, basis.low, basis.high, false, zero, basis.values)
 
+    export define accumulate[e : Nat, n : Nat, K : Nat](starts : Real[Fin e], stops : Real[Fin e], amplitudes : Real[Fin e], queries : Real[Fin n], basis : Cv.Basis[K], seconds : Real, rows : Real[Fin n, Fin K]) : Real[Fin n, Fin K] !{} =
+        return ordered_window_sum(starts, stops, amplitudes, queries, seconds, basis.low, basis.high, false, rows, basis.values)
+
     export define invalid_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e]) : Bool[Fin e] !{} =
         return for j : Fin e. starts[j] - starts[j] != 0.0
 
@@ -158,6 +160,9 @@ export module Intervals : Contribution
         let zero = for k : Fin K. 0.0
         return ordered_window_sum(starts, stops, amplitudes, queries, seconds, basis.low, basis.high, true, zero, basis.integrals)
 
+    export define accumulate[e : Nat, n : Nat, K : Nat](starts : Real[Fin e], stops : Real[Fin e], amplitudes : Real[Fin e], queries : Real[Fin n], basis : Cv.Basis[K], seconds : Real, rows : Real[Fin n, Fin K]) : Real[Fin n, Fin K] !{} =
+        return ordered_window_sum(starts, stops, amplitudes, queries, seconds, basis.low, basis.high, true, rows, basis.integrals)
+
     export define invalid_rows[e : Nat](starts : Real[Fin e], stops : Real[Fin e]) : Bool[Fin e] !{} =
         return for j : Fin e. starts[j] - starts[j] != 0.0 || stops[j] - stops[j] != 0.0 || starts[j] >= stops[j]
 
@@ -167,45 +172,34 @@ export module Intervals : Contribution
     export define invalid_row() : T.Problem !{} =
         return T.InvalidInterval
 
-family SupportTree : Type
-    constructor EmptySupport : SupportTree
-    constructor SupportEntry : Real, Real, Real -> SupportTree
-    constructor SupportBranch : Real, Real, SupportTree, SupportTree -> SupportTree
+family Batch : Type = {rest : D.List[Entry], start : Real[Fin 64], stop : Real[Fin 64], value : Real[Fin 64]}
 
-family SupportSplit : Type = {earliest : Real, latest : Real, tree : SupportTree, rest : D.List[Entry]}
-
-define build_support(entries : D.List[Entry], count : Int) : SupportSplit !{} =
-    if count > 1 then
-        let middle = int(floor(real(count) / 2.0))
-        let first <- build_support(entries, middle)
-        let second <- build_support(first.rest, count - middle)
-        let earliest = min(first.earliest, second.earliest)
-        let latest = max(first.latest, second.latest)
-        return {earliest = earliest, latest = latest, tree = SupportBranch(earliest, latest, first.tree, second.tree), rest = second.rest}
-    else
-        case entries
+define batch(entries : D.List[Entry], first : Entry) : Batch !{} =
+    let start = for i : Fin 64. first.start
+    let stop = for i : Fin 64. first.stop
+    let zero = for i : Fin 64. 0.0
+    let init : Batch = {rest = entries, start = start, stop = stop, value = zero}
+    let indices = for i : Fin 64. int(i)
+    fold(indices, init, b -> i -> place(b, i))
+where
+    define place(b : Batch, i : Int) : Batch !{} =
+        case b.rest
             D.Nil =>
-                return {earliest = 0.0, latest = 0.0, tree = EmptySupport, rest = D.Nil}
-            D.Cons(entry, rest) =>
-                return {earliest = entry.start, latest = entry.stop, tree = SupportEntry(entry.start, entry.stop, entry.value), rest = rest}
+                return b
+            D.Cons(x, rest) =>
+                let starts = for j : Fin 64. select(int(j) >= i, x.start, b.start[j])
+                let stops = for j : Fin 64. select(int(j) >= i, x.stop, b.stop[j])
+                let values = for j : Fin 64. select(int(j) == i, x.value, b.value[j])
+                return {rest = rest, start = starts, stop = stops, value = values}
 
-define support_tree(entries : D.List[Entry]) : SupportTree !{} =
-    let count <- D.length[Entry](entries)
-    let built <- build_support(entries, count)
-    return built.tree
-
-define window_row[K : Nat](add : Real * Real * Real * Real[Fin K] -> Real[Fin K] !{}, basis : Cv.Basis[K], tree : SupportTree, at : Real, seconds : Real, total : Real[Fin K]) : Real[Fin K] !{} =
-    case tree
-        EmptySupport =>
-            return total
-        SupportEntry(start, stop, value) =>
-            add((at - start) * seconds, (at - stop) * seconds, value, total)
-        SupportBranch(earliest, latest, first, second) =>
-            if (at - earliest) * seconds < basis.low || (at - latest) * seconds > basis.high then
-                return total
-            else
-                let before <- window_row[K](add, basis, first, at, seconds, total)
-                window_row[K](add, basis, second, at, seconds, before)
+define batches[n : Nat, K : Nat](module A : Contribution, entries : D.List[Entry], times : Real[Fin n], basis : Cv.Basis[K], seconds : Real, rows : Real[Fin n, Fin K]) : Real[Fin n, Fin K] !{} =
+    case entries
+        D.Nil =>
+            return rows
+        D.Cons(first, _) =>
+            let b <- batch(entries, first)
+            let next <- A.accumulate[64, n, K](b.start, b.stop, b.value, times, basis, seconds, rows)
+            batches[n, K](A, b.rest, times, basis, seconds, next)
 
 # Why two clocks that are not interchangeable differ.
 export define clock_mismatch[C0 : Type](a : C.Clock[C0](C.Metric), b : C.Clock[C0](C.Metric)) : Cv.Problem !{} =
@@ -233,22 +227,11 @@ export define encode_stream[C0 : Type, n : Nat, K : Nat](module A : Contribution
                 else
                     if values_ok then
                         let seconds <- C.seconds_per_unit[C0](stream.clock)
-                        let tree <- support_tree(stream.entries)
-                        let zero = for k : Fin K. 0.0
-                        let rows <- traverse(times, time -> row(tree, time, seconds, zero))
+                        let zero = for t : Fin n. for k : Fin K. 0.0
+                        let rows <- batches[n, K](A, stream.entries, times, basis, seconds, zero)
                         checked_rows[n, K](rows)
                     else
                         return D.Err(Cv.NonFinite)
-where
-    define contribute(upper : Real, lower : Real, value : Real, total : Real[Fin K]) : Real[Fin K] !{} =
-        A.add[K](basis, upper, lower, value, total)
-    # The traverse calls `row`, and `window_row` takes `contribute` as a
-    # function value in place of the module `A`: inside a traverse function
-    # value, a call with static arguments is refused, and so is passing it a
-    # module; a local definition without static arguments is accepted.
-    define row(tree : SupportTree, time : Real, seconds : Real, total : Real[Fin K]) : Real[Fin K] !{} =
-        window_row[K](contribute, basis, tree, time, seconds, total)
-
 export define encode[C0 : Type, n : Nat, K : Nat](basis : Cv.Basis[K], x : Predictor[C0], at : G.Times[C0, n]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
     case x
         Impulses(points) =>
@@ -365,6 +348,14 @@ define unit_height(lag : Real) : Real[Fin 1] !{} =
 define primitive(lag : Real) : Real[Fin 1] !{} =
     return [lag]
 
+define at_boundary() : Real !{} =
+    let basis : Cv.Basis[1] = {values = unit_height, integrals = primitive, low = 1.0, high = 3.0}
+    let result <- Points.add[1](basis, 1.0, 1.0, 2.0, [1.0])
+    return result[0]
+
+test "a point at the lower bound contributes" [numbers=float64] =
+    expect at_boundary() == 3.0 within 0.0
+
 define across_boundary() : Real !{} =
     let basis : Cv.Basis[1] = {values = unit_height, integrals = primitive, low = 1.0, high = 3.0}
     let result <- Intervals.add[1](basis, 4.0, 0.5, 2.0, [1.0])
@@ -419,27 +410,20 @@ where
 test "sampling a kernel adds the contributions of every event" [numbers=float64] =
     expect sampled_points()
 
-# Counting visits distinguishes a pruned branch from a visited branch
-# whose kernel happens to vanish at every leaf.
-define support_visits() : Bool !{} =
-    let taps <- Cv.fir[2](0.0, 1.0)
-    let first = SupportEntry(1.0, 1.0, 1.0)
-    let last = SupportEntry(2.0, 2.0, 1.0)
-    let tree = SupportBranch(1.0, 2.0, first, last)
-    case taps
-        D.Ok(b) =>
-            let early <- window_row[2](visit, b, tree, 0.0, 1.0, [0.0, 0.0])
-            let live <- window_row[2](visit, b, tree, 2.0, 1.0, [0.0, 0.0])
-            let late <- window_row[2](visit, b, tree, 6.0, 1.0, [0.0, 0.0])
-            return early[0] == 0.0 && live[0] == 2.0 && late[0] == 0.0
-        D.Err(_) =>
-            return false
+define batch_order() : Bool !{} =
+    let indices = for j : Fin 66. int(j)
+    let empty : D.List[Entry] = D.Nil
+    let entries <- fold(indices, empty, xs -> i -> prepend(xs, i))
+    let basis : Cv.Basis[1] = {values = unit_height, integrals = primitive, low = 0.0, high = 1.0}
+    let rows <- batches[3, 1](Points, entries, [-1.0, 0.0, 2.0], basis, 1.0, [[0.0], [0.0], [0.0]])
+    return rows[0, 0] == 0.0 && rows[1, 0] == 3.0 && rows[2, 0] == 0.0
 where
-    define visit(start : Real, stop : Real, value : Real, total : Real[Fin 2]) : Real[Fin 2] !{} =
-        return [total[0] + value, total[1]]
+    define prepend(xs : D.List[Entry], i : Int) : D.List[Entry] !{} =
+        let v = select(i == 0, 3.0, select(i == 1, -1e20, select(i == 2, 1e20, 0.0)))
+        return D.Cons({start = 0.0, stop = 0.0, value = v}, xs)
 
-test "a support branch skips both leaves before and after the kernel window" [numbers=float64] =
-    expect support_visits()
+test "a short final batch continues each row in input order" [numbers=float64] =
+    expect batch_order()
 
 define design_refusals() : Bool !{} =
     let base <- clock("first", 1.0)
