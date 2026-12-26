@@ -1,0 +1,10 @@
+[package]
+name = "duration_support"
+version = "0.1.0"
+quivers = ">=0.99"
+source = "src"
+modules = ["duration_support"]
+
+[dependencies]
+chronometry = { path = "../../packages/chronometry" }
+clocks = { path = "../../packages/clocks" }

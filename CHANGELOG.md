@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this workspace are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and each package keeps its own changelog under [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- The workspace has twelve members: [`clocks`](packages/clocks/CHANGELOG.md), [`electrophysiology`](packages/electrophysiology/CHANGELOG.md), [`eeg`](packages/eeg/CHANGELOG.md), [`meg`](packages/meg/CHANGELOG.md), [`observation`](packages/observation/CHANGELOG.md), [`chronometry`](packages/chronometry/CHANGELOG.md), [`patterns`](packages/patterns/CHANGELOG.md), [`population`](packages/population/CHANGELOG.md), [`spatial`](packages/spatial/CHANGELOG.md), [`timecourse`](packages/timecourse/CHANGELOG.md), [`convolution`](packages/convolution/CHANGELOG.md) and [`fmri`](packages/fmri/CHANGELOG.md). `timecourse` is at 0.2.0, and every other member is at 0.1.0, its first release. Each link leads to the member's changelog, which records its interface.
+- Every member requires Quivers 0.97 or later, and members name their siblings by publisher-qualified name.
+- The external client [`duration_support`](examples/duration_support/src/duration_support.qvr.md) under `examples/` imports `chronometry` and `clocks` by path.
+
+### Changed
+
+- **Breaking.** `timecourse` 0.2.0 changes the stream and mark types of 0.1.0, and its clock definitions and affine calibration are in `clocks`. A client of `timecourse` 0.1.0 adds `clocks` as a dependency and follows the migration notes in the [`timecourse` changelog](packages/timecourse/CHANGELOG.md). See [Lineage](#lineage).
+
+## Lineage
+
+- Pending, unreleased. Factored workspace derivation of `@quivers.dev/timeseries` 0.1.0 from `@aaronstevenwhite.io/parser_linking` 0.1.0. The claim cites the two package derivations and the succession below as witnesses, and it names `patterns`, `population` and `spatial` as members with no source package. It is declared with the first release of this workspace, and no record exists yet.
+- Pending, unreleased. Package derivation that splits `@aaronstevenwhite.io/response_models` 0.1.0 among `@quivers.dev/convolution`, `observation`, `chronometry`, `electrophysiology`, `eeg`, `meg` and `fmri`, each at 0.1.0. The fixation likelihood of `response_models` continues in `@aaronstevenwhite.io/reading` of the [Process models](https://github.com/aaronstevenwhite/process-models) workspace under a separate pending claim. The claim is declared with the first release of this workspace, and no record exists yet. Each of the seven changelogs has the corresponding entry.
+- Pending, unreleased. Package derivation of `@quivers.dev/clocks` 0.1.0 from `@aaronstevenwhite.io/timecourse` 0.1.0, whose clock record, problems, finiteness check and affine calibration `clocks` holds. The claim is declared with the first release of this workspace, and no record exists yet. See the [`clocks`](packages/clocks/CHANGELOG.md#lineage) and [`timecourse`](packages/timecourse/CHANGELOG.md#lineage) entries.
+- 2026-12-17. Succession, established. `timecourse` moved from `@aaronstevenwhite.io/timecourse` to `@quivers.dev/timecourse` under the same name. The last release under the first account is 0.1.0, which `quivers.dev` republished with identical content, and the first release that only `quivers.dev` publishes is 0.2.0. The record is `at://did:plc:f5ikyd5ukm7tugfwrqb5mbpq/dev.quivers.package.succession/3n4tbz7jlllyu`, with CID `bafyreigaeqqjwkuydcsauszxg7wymggcpkalz6ily2rj24lu7qffrjvp64`. See the [`timecourse`](packages/timecourse/CHANGELOG.md#lineage) entry.

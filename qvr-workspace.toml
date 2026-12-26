@@ -1,17 +1,15 @@
 [workspace]
 members = [
     "packages/clocks",
-    "packages/timecourse",
-    "packages/convolution",
-    "packages/observation",
     "packages/electrophysiology",
     "packages/eeg",
     "packages/meg",
-    "packages/fmri",
-    "packages/neurodynamics",
+    "packages/observation",
+    "packages/chronometry",
     "packages/patterns",
     "packages/population",
     "packages/spatial",
-    "packages/chronometry",
-    "packages/reading",
+    "packages/timecourse",
+    "packages/convolution",
+    "packages/fmri",
 ]

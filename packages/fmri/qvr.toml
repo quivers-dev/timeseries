@@ -1,26 +1,13 @@
 [package]
 name = "fmri"
 version = "0.1.0"
-quivers = ">=0.90"
-modules = [
-    "fmri",
-    "fmri.acquisition",
-    "fmri.response",
-    "fmri.resting",
-    "fmri.design",
-    "fmri.dcm",
-    "fmri.connectivity",
-    "fmri.glm",
-    "fmri.nuisance",
-    "fmri.noise",
-    "fmri.vascular",
-    "fmri.vascular.interfaces",
-    "fmri.vascular.coupling",
-    "fmri.vascular.balloon",
-    "fmri.vascular.readout",
-]
+quivers = ">=0.99"
+modules = ["fmri", "fmri.acquisition", "fmri.response", "fmri.resting", "fmri.design", "fmri.connectivity", "fmri.glm", "fmri.nuisance", "fmri.noise", "fmri.vascular", "fmri.vascular.interfaces", "fmri.vascular.coupling", "fmri.vascular.balloon", "fmri.vascular.readout"]
+description = "Hemodynamic, acquisition, and noise models that turn neural activity into a BOLD series, plus the usual regression tools."
+source = "src"
+examples = ["classic_vascular", "spm_response"]
 
 [dependencies]
+clocks = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/clocks" }
 convolution = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/convolution" }
 observation = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/observation" }
-neurodynamics = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/neurodynamics" }

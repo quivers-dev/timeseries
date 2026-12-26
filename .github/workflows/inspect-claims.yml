@@ -1,0 +1,31 @@
+name: Inspect published interfaces
+
+on:
+  push:
+    branches: [feat/reusable-model-components]
+    paths: [.github/workflows/inspect-claims.yml, .github/actions/setup-qvr/action.yml, .github/review/**]
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+    env:
+      OMP_NUM_THREADS: "1"
+      GIT_TERMINAL_PROMPT: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-qvr
+      - name: Check proposed claims against both package interfaces
+        run: python .github/review/verify_claims.py .github/review/*.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: reviewed-claims
+          path: ${{ runner.temp }}/qvr-review
+          retention-days: 7
+          if-no-files-found: error
