@@ -66,7 +66,7 @@ export define sss[Sensor : Nat, Internal : Nat, External : Nat](
                 let rank = matrix_rank(basis, relative_cutoff)
                 if rank == required then
                     let decoder = pinv(basis, relative_cutoff)
-                    let recover_inside = for i : Fin Internal. decoder[i]
+                    let recover_inside = for i : Fin Internal. decoder[int(i)]
                     let recover_outside = for i : Fin External. decoder[internal_count + int(i)]
                     return D.Ok(Spatial(inside, outside, recover_inside, recover_outside))
                 else

@@ -6,12 +6,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers >=0.98 with its `layers` extra. In a local project, set the `convolution` dependency to the path of this package before running `qvr lock`. Import `convolution` in a QVR module. The [first worked example](src/convolution/examples/triangular_basis.qvr.md) contains a runnable QVR test.
+Use Quivers >=0.99 with its `layers` extra. In a local project, set the `convolution` dependency to the path of this package before running `qvr lock`. Import `convolution` in a QVR module. The [first worked example](src/convolution/examples/triangular_basis.qvr.md) contains a runnable QVR test.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.98'
+python -m pip install 'quivers[layers]>=0.99'
 qvr add convolution
 ```
 
@@ -54,7 +54,7 @@ Further properties check that scalings and delays of a basis compose, that two r
 
 ## Versions
 
-The manifest identifies version 0.1.0 and requires Quivers >=0.98. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest identifies version 0.1.0 and requires Quivers >=0.99. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 

@@ -1,0 +1,57 @@
+SC1	packages/convolution/src/convolution.qvr.md	0	        if kernel_ok && spacing_ok && p.spacing > 0.0 then	        if kernel_ok && spacing_ok && p.spacing >= 0.0 then
+SC2	packages/convolution/src/convolution.qvr.md	0	            return not bounded || upper_ok	            return upper_ok
+SC6	packages/convolution/src/convolution.qvr.md	0	    let valid <- F.valid(p, count)	    let valid <- F.valid(p, count + 1)	packages/convolution/src/convolution/splines.qvr.md
+PS1	packages/fmri/src/fmri/response.qvr.md	0	        return ok && count == size	        return ok && count >= size
+PS2	packages/fmri/src/fmri/response.qvr.md	211	int(c) == component	int(c) == 0
+PS4	packages/fmri/src/fmri/response.qvr.md	94	return p.onset	return p.onset + 1.0
+PS6	packages/fmri/src/fmri/response.qvr.md	0	        R.high(p)	        return 10.0
+PS7	packages/fmri/src/fmri/response.qvr.md	214	int(c) == component	int(c) != component
+VL1	packages/fmri/src/fmri/vascular/interfaces.qvr.md	117	<= 1e-12	<= 1.0
+VL2	packages/fmri/src/fmri/vascular/interfaces.qvr.md	120	<= 1e-8 * size	<= 1.0 * size
+VL10	packages/fmri/src/fmri/vascular/interfaces.qvr.md	146	<= 1e-12	<= 1.0
+VL11	packages/fmri/src/fmri/vascular/interfaces.qvr.md	197	max(abs(still)) <= 1e-12 && abs(signal) <= 1e-12	max(abs(still)) <= 1e-12
+IN1	packages/fmri/src/fmri/vascular/readout.qvr.md	0	k3 = 2.0 * b.extraction - 0.2}	k3 = 2.0 * b.extraction}
+IN2	packages/fmri/src/fmri/vascular/coupling.qvr.md	0	[[-1.0 / p.signal_decay, -1.0 / p.feedback], [1.0, 0.0]]	[[-1.0 / p.signal_decay, -1.0 / p.feedback], [1.0, 0.01]]
+IN3	packages/fmri/src/fmri/vascular/coupling.qvr.md	0	drive = [p.efficacy, 0.0], inflow = [0.0, 1.0]	drive = [p.efficacy, 0.0], inflow = [0.0, 0.5]
+IN4	packages/fmri/src/fmri/vascular/balloon.qvr.md	0	[(1.0 - inverse_stiffness) / p.transit, -1.0 / p.transit]	[(1.0 - inverse_stiffness) / p.transit, -0.5 / p.transit]
+IN5	packages/fmri/src/fmri/vascular/balloon.qvr.md	0	volume = [1.0, 0.0], deoxy = [0.0, 1.0], metabolism = extraction_slope}	volume = [1.0, 0.0], deoxy = [0.0, 1.0], metabolism = 1.0}
+RL1	packages/chronometry/src/chronometry.qvr.md	0	        observe time <- law [cens=code, cens_upper=upper]	        observe time <- law [cens=code, cens_upper=time + 1.0]	packages/chronometry/src/chronometry/laws.qvr.md
+RL2	packages/chronometry/src/chronometry.qvr.md	0	        observe time <- law [cens=code, cens_upper=upper]	        observe time <- law [cens=0, cens_upper=upper]	packages/chronometry/src/chronometry/laws.qvr.md
+RL3	packages/chronometry/src/chronometry.qvr.md	0	low=0.0 - infinity, high=time)))	low=0.0 - infinity, high=upper)))
+RL4	packages/chronometry/src/chronometry.qvr.md	0	    let interval_ok = abs(interval - between) <= 1e-9 * (1.0 + abs(between))	    let interval_ok = true
+RL5	packages/chronometry/src/chronometry.qvr.md	0	    let right_ok = abs(right - above) <= 1e-9 * (1.0 + abs(above))	    let right_ok = true
+RL6	packages/chronometry/src/chronometry.qvr.md	0	    let exact <- recorded_weight(R, p, time, upper, 0)	    let exact <- recorded_weight(R, p, time, upper, 1)
+RL7	packages/chronometry/src/chronometry.qvr.md	0	    return exact_ok && right_ok && left_ok && interval_ok	    return exact_ok && right_ok && interval_ok
+K1	packages/observation/src/observation/series/interface.qvr.md	0	kalman_predict(s.mean, s.covariance, transitions[t]	kalman_predict(s.mean, s.covariance, transitions[0]
+K2	packages/observation/src/observation/series/interface.qvr.md	0	predicted_covariance = predicted.covariance	predicted_covariance = updated.covariance	packages/observation/src/observation/series.qvr.md
+K3	packages/observation/src/observation/series/interface.qvr.md	0	predicted_mean = predicted.mean}	predicted_mean = updated.mean}
+K4	packages/observation/src/observation/series/interface.qvr.md	0	observation_noises[t], observed[t])	observation_noises[t], 1.0)
+K5	packages/observation/src/observation/series/interface.qvr.md	0	sqrt(covariances[i, 0, 0] + measurement)	sqrt(covariances[i, 0, 0])	packages/observation/src/observation/series.qvr.md
+F1	packages/observation/src/observation/series/interface.qvr.md	0	return abs(weight - product) <= 1e-10 * (1.0 + abs(product))	return abs(weight - product) <= 1.0 * (1.0 + abs(product))
+F2	packages/observation/src/observation/series/interface.qvr.md	0	- log(moments[i, 1]) - 0.5 * z[i] * z[i]	- 0.5 * z[i] * z[i]
+F3	packages/observation/src/observation/series/interface.qvr.md	0	- 0.5 * z[i] * z[i], 0.0)	- 0.5 * z[i], 0.0)
+FW1	packages/electrophysiology/src/electrophysiology/forward.qvr.md	0	Medium.reading(params.medium, origin - params.center, moment, point - params.center)	Medium.reading(params.medium, origin, moment, point - params.center)
+FW2	packages/electrophysiology/src/electrophysiology/forward.qvr.md	0	    return gap <= 1e-10 * size	    return gap <= 1e10 * size
+FW3	packages/electrophysiology/src/electrophysiology/forward.qvr.md	0	Medium.reading(params.medium, origin - params.center, moment, point - params.center)	Medium.reading(params.medium, origin - params.center, moment, point)
+FW4	packages/eeg/src/eeg/forward.qvr.md	0	        sphere_dipole(origin, moment, point, params.radius, params.conductivity)	        sphere_dipole(origin, moment, point, params.radius, 1.0)
+FW5	packages/meg/src/meg/forward.qvr.md	0	        sphere_dipole(origin, moment, point, params.scale)	        sphere_dipole(origin, moment, point, 1.0)
+EN1	packages/convolution/src/convolution/encode.qvr.md	0	        if upper >= basis.low && upper <= basis.high then	        if upper > basis.low && upper <= basis.high then
+EN2	packages/convolution/src/convolution/encode.qvr.md	0	            let begin <- basis.integrals(max(lower, basis.low))	            let begin <- basis.integrals(lower)
+EN3	packages/convolution/src/convolution/encode.qvr.md	0	add((at - start) * seconds, (at - stop) * seconds, value, total)	add((at - stop) * seconds, (at - start) * seconds, value, total)
+EN4	packages/convolution/src/convolution/encode.qvr.md	0	        return for j : Fin e. starts[j] < low || starts[j] >= high	        return for j : Fin e. starts[j] < low || starts[j] > high	packages/convolution/src/convolution/tables.qvr.md
+EN5	packages/convolution/src/convolution/encode.qvr.md	0	        return T.InvalidInterval	        return T.InvalidTime	packages/convolution/src/convolution/tables.qvr.md
+EN6	packages/convolution/src/convolution/tables.qvr.md	0	        let outside = for j : Fin e. declared && placed[j]	        let outside = for j : Fin e. placed[j]
+EN7	packages/convolution/src/convolution/encode.qvr.md	0	            if (at - earliest) * seconds < basis.low || (at - latest) * seconds > basis.high then	            if (at - earliest) * seconds < basis.low then	packages/convolution/src/convolution/history.qvr.md
+RO1	packages/fmri/src/fmri/vascular/readout.qvr.md	0	k3 = 2.0 * b.extraction - 0.2}	k3 = 2.0 * b.extraction}
+RO2	packages/fmri/src/fmri/vascular/readout.qvr.md	0	volume = b.resting_volume * (k.k2 - k.k3)	volume = b.resting_volume * (k.k2 + k.k3)
+RO3	packages/fmri/src/fmri/vascular/readout.qvr.md	0	k3 = 1.0 - p.ratio}	k3 = 1.0}
+RO4	packages/fmri/src/fmri/vascular/readout.qvr.md	0	k.k2 * (1.0 - state.deoxy / state.volume)	k.k2 * (1.0 - state.deoxy)
+RO5	packages/fmri/src/fmri/vascular/readout.qvr.md	0	k1 = 4.3 * p.frequency_offset * b.extraction * p.echo_time	k1 = 4.3 * p.frequency_offset * p.echo_time
+SM1	packages/fmri/src/fmri/vascular/interfaces.qvr.md	0	let path = odeint(flow, start, times, method="tsit5", rtol=1e-10, atol=1e-12)	let path = odeint(flow, start, times, method="tsit5", rtol=1e-3, atol=1e-3)
+AQ1	packages/fmri/src/fmri/acquisition.qvr.md	0	                    if dropped >= 0 && finite then	                    if finite then
+AQ2	packages/fmri/src/fmri/acquisition.qvr.md	0	{numerator = rate.numerator * subdivisions, denominator = rate.denominator}	{numerator = rate.numerator, denominator = rate.denominator}
+AQ3	packages/fmri/src/fmri/acquisition.qvr.md	0	let later = start + real(dropped) * real(rate.denominator) / real(rate.numerator)	let later = start + real(dropped) * real(rate.numerator) / real(rate.denominator)
+PR1	packages/patterns/src/patterns/design.qvr.md	0	    let cutoff = tolerance * tolerance	    let cutoff = tolerance
+PR2	packages/patterns/src/patterns/design.qvr.md	0	        let joint = matrix_rank(shared + first + second, cutoff)	        let joint = matrix_rank(shared + first, cutoff)
+SM2	packages/fmri/src/fmri/vascular/interfaces.qvr.md	0	        M.field(p, x, d)	        M.field(p, x, 0.0)
+SM3	packages/fmri/src/fmri/vascular/interfaces.qvr.md	0	                        return D.Some(problem)	                        return D.None

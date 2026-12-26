@@ -6,12 +6,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers 0.98 or later with its `layers` extra, which `timecourse.layers` and `timecourse.sessions` need. In a checkout, set the `timecourse` dependency of a local project to the path of this package and run `qvr lock`. A module then imports the root as `import timecourse as T` and a submodule by its dotted name, as in `import timecourse.intervals as I`. The [worked example](src/timecourse/examples/touching_intervals.qvr.md) is a short module with a runnable test, which shows the import and one call.
+Use Quivers 0.99 or later with its `layers` extra, which `timecourse.layers` and `timecourse.sessions` need. In a checkout, set the `timecourse` dependency of a local project to the path of this package and run `qvr lock`. A module then imports the root as `import timecourse as T` and a submodule by its dotted name, as in `import timecourse.intervals as I`. The [worked example](src/timecourse/examples/touching_intervals.qvr.md) is a short module with a runnable test, which shows the import and one call.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the project's `qvr.toml`. Version 0.1.0 of `timecourse` is the published one, and so this route gives the package described here only once version 0.2.0 has been published.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.98'
+python -m pip install 'quivers[layers]>=0.99'
 qvr add timecourse
 ```
 
@@ -53,7 +53,7 @@ In `timecourse.intervals`, a property checks at 256 assignments of endpoints tha
 
 ## Versions
 
-The manifest gives version 0.2.0 and requires Quivers 0.98 or later and `clocks` 0.1.0. Version 0.1.0 has been published, and version 0.2.0 has not. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.2.0 and requires Quivers 0.99 or later and `clocks` 0.1.0. Version 0.1.0 has been published, and version 0.2.0 has not. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 

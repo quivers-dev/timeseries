@@ -67,7 +67,7 @@ define table_extent_issue[e : Nat](module A : E.Contribution, extent : T.Extent,
                 return D.Some(T.InvalidInterval)
 
 define checked_table_rows[n : Nat, K : Nat](rows : Real[Fin n, Fin K]) : D.Result[Cv.Problem, Real[Fin n, Fin K]] !{} =
-    let good <- Cv.finite_array[nat_mul(n, K)](flatten(rows))
+    let good <- Cv.finite_array[nat_mul(n, K)](reindex_axis[Fin nat_mul(n, K)](flatten(rows)))
     if good then
         return D.Ok(rows)
     else

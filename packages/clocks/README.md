@@ -6,12 +6,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers >=0.98 with its `layers` extra and Python 3.14 or later. In a checkout, set the `clocks` dependency of a local project to the path of this package before running `qvr lock`, and then import `clocks` in a QVR module. The [first worked example](src/clocks/examples/finite_coordinates.qvr.md) is a short module with a runnable test, which shows the import and one call.
+Use Quivers >=0.99 with its `layers` extra and Python 3.14 or later. In a checkout, set the `clocks` dependency of a local project to the path of this package before running `qvr lock`, and then import `clocks` in a QVR module. The [first worked example](src/clocks/examples/finite_coordinates.qvr.md) is a short module with a runnable test, which shows the import and one call.
 
 For a project that resolves the package from the registry, install Quivers and run `qvr add` from the directory containing the project's `qvr.toml`. No version of `clocks` has been published, so this route applies only once a release exists.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.98'
+python -m pip install 'quivers[layers]>=0.99'
 qvr add clocks
 ```
 
@@ -50,7 +50,7 @@ There is no independent numerical reference. The expected values are constants w
 
 ## Versions
 
-The manifest gives version 0.1.0 and requires Quivers 0.98 or later. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.1.0 and requires Quivers 0.99 or later. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 

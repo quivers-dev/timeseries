@@ -1,7 +1,7 @@
 [package]
 name = "fmri"
 version = "0.1.0"
-quivers = ">=0.98"
+quivers = ">=0.99"
 modules = ["fmri", "fmri.acquisition", "fmri.response", "fmri.resting", "fmri.design", "fmri.connectivity", "fmri.glm", "fmri.nuisance", "fmri.noise", "fmri.vascular", "fmri.vascular.interfaces", "fmri.vascular.coupling", "fmri.vascular.balloon", "fmri.vascular.readout"]
 description = "Hemodynamic, acquisition, and noise models that turn neural activity into a BOLD series, plus the usual regression tools."
 source = "src"

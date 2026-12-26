@@ -3,7 +3,7 @@ name: Inspect published interfaces
 on:
   push:
     branches: [feat/reusable-model-components]
-    paths: [.github/workflows/inspect-claims.yml]
+    paths: [.github/workflows/inspect-claims.yml, .github/actions/setup-qvr/action.yml]
 
 permissions:
   contents: read
