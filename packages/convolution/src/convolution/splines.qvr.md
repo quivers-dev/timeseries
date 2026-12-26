@@ -141,7 +141,7 @@ define spline_row[m : Nat](knots : Real[Fin m], degree : Int, lag : Real) : Real
 
 export define bspline_value[K : Nat, m : Nat](degree : Int, knots : Real[Fin m], lag : Real) : Real[Fin K] !{} =
     let row <- spline_row[m](knots, degree, lag)
-    return for i : Fin K. row[i]
+    return for i : Fin K. row[int(i)]
 
 define spline_area[m : Nat](knots : Real[Fin m], raised : Real[Fin nat_mul(m, 2)], degree : Int, lag : Real, i : Int) : Real !{} =
     let low = knots[i]
