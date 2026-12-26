@@ -8,12 +8,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 A model of an MEG recording needs the magnetic field that a current in the brain produces outside the head, the response of each sensor to that field, and a way to set aside the much larger field of the surroundings. The package provides these for conductors with closed-form solutions. It does not read instrument files, construct harmonic bases, or calibrate sensors.
 
-Use Quivers >=0.97 with its `layers` extra and Python 3.14 or later. In a checkout, set the `meg` dependency of a local project to the path of this package and then run `qvr lock`. Import `meg` in a QVR module to obtain all three submodules and the shared measurement model. The [first worked example](src/meg/examples/coil_response.qvr.md) is a runnable QVR test that evaluates the response of a point coil.
+Use Quivers >=0.98 with its `layers` extra and Python 3.14 or later. In a checkout, set the `meg` dependency of a local project to the path of this package and then run `qvr lock`. Import `meg` in a QVR module to obtain all three submodules and the shared measurement model. The [first worked example](src/meg/examples/coil_response.qvr.md) is a runnable QVR test that evaluates the response of a point coil.
 
 For a project that resolves the package from the registry, install Quivers and run `qvr add` from the directory that contains the project's `qvr.toml`. No version of `meg` has been published, so this route applies only once a release exists.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.97'
+python -m pip install 'quivers[layers]>=0.98'
 qvr add meg
 ```
 
@@ -52,7 +52,7 @@ Five properties run on generated cases. Two in `meg.coils`, each with 50 cases i
 
 ## Versions
 
-The manifest gives version 0.1.0 and requires Quivers >=0.97. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.1.0 and requires Quivers >=0.98. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 

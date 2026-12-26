@@ -1,7 +1,7 @@
 [package]
 name = "convolution"
 version = "0.1.0"
-quivers = ">=0.97"
+quivers = ">=0.98"
 modules = ["convolution", "convolution.adaptation", "convolution.encode", "convolution.filters", "convolution.fourier", "convolution.history", "convolution.linear", "convolution.splines", "convolution.tables", "convolution.transfer"]
 description = "Response kernels with their integrals for linear event models: the basis type and its check, piecewise linear and FIR kernels, Erlang densities, and composition."
 source = "src"

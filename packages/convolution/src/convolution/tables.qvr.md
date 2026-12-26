@@ -32,8 +32,8 @@ import std.math as Math
 import timecourse as T
 
 export family EventTable[C0 : Type, e : Nat] : Type
-    constructor PointRows : C.Clock[C0](C.Metric) * T.Extent * Real[Fin e] * Real[Fin e] -> EventTable[C0, e]
-    constructor HeldRows : C.Clock[C0](C.Metric) * T.Extent * Real[Fin e] * Real[Fin e] * Real[Fin e] -> EventTable[C0, e]
+    constructor PointRows : C.Clock[C0](C.Metric), T.Extent, Real[Fin e], Real[Fin e] -> EventTable[C0, e]
+    constructor HeldRows : C.Clock[C0](C.Metric), T.Extent, Real[Fin e], Real[Fin e], Real[Fin e] -> EventTable[C0, e]
 
 define first_table_entry_issue[e : Nat](module A : E.Contribution, starts : Real[Fin e], stops : Real[Fin e], declared : Bool, low : Real, high : Real) : D.Option[T.Problem] !{} =
     let count = length(starts)
@@ -43,7 +43,7 @@ define first_table_entry_issue[e : Nat](module A : E.Contribution, starts : Real
         let invalid <- A.invalid_rows[e](starts, stops)
         let placed <- A.outside_rows[e](starts, stops, low, high)
         let outside = for j : Fin e. declared && placed[j]
-        let indices = for j : Fin e. select(invalid[j] || outside[j], j, count)
+        let indices = for j : Fin e. select(invalid[j] || outside[j], int(j), count)
         let first = min(indices)
         if first == count then
             return D.None

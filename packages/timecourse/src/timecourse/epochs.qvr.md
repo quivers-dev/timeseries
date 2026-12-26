@@ -38,7 +38,7 @@ export family Locked[C0 : Type] : Type
     constructor Locked : C0 -> Locked[C0]
 
 export family Epochs[C0 : Type, e : Nat, l : Nat, k : Nat] : Type
-    constructor Epochs : G.Grid[Locked[C0], l] * Real[Fin e, Fin l, Fin k] * Bool[Fin e, Fin l, Fin k] * Real[Fin e] -> Epochs[C0, e, l, k]
+    constructor Epochs : G.Grid[Locked[C0], l], Real[Fin e, Fin l, Fin k], Bool[Fin e, Fin l, Fin k], Real[Fin e] -> Epochs[C0, e, l, k]
 
 export define lock[C0 : Type](clock : C.Clock[C0](C.Metric), tag : C0, at : Real) : M.ClockMap[C0, Locked[C0]] !{} =
     case clock

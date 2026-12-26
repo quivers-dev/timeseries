@@ -224,9 +224,9 @@ define reversed_pass(taps : Real[Fin 3], x : Real[Fin 6]) : Bool !{} =
     let start = [true, false, false, false, false, false]
     let both <- filtered[6, 3](taps, S.ZeroPhase, x, start)
     let forward <- filtered[6, 3](taps, S.Causal, x, start)
-    let flipped = for i : Fin 6. forward[5 - i]
+    let flipped = for i : Fin 6. forward[5 - int(i)]
     let backward <- filtered[6, 3](taps, S.Causal, flipped, start)
-    let unflipped = for i : Fin 6. backward[5 - i]
+    let unflipped = for i : Fin 6. backward[5 - int(i)]
     let size = (1.0 + sum(abs(x))) * (1.0 + sum(abs(taps))) * (1.0 + sum(abs(taps)))
     return sum(abs(both - unflipped)) <= 1e-12 * size
 

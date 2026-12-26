@@ -226,7 +226,7 @@ export define segmentwise[C0 : Type, C1 : Type, n : Nat](source : C.Clock[C0](C.
             if sum(refused) > 0 then
                 return D.Err(C.TooFewPairs)
             else
-                let positions = for i : Fin n. real(i)
+                let positions = for i : Fin n. real(int(i))
                 let firsts = segment_min(positions, ids, count=n)
                 let lasts = segment_max(positions, ids, count=n)
                 let slope = for s : Fin n. select(present[s], cross[s] / select(present[s], spread[s], 1.0), 0.0)
@@ -325,8 +325,8 @@ test "the repeated median excludes pairs with equal source readings" [numbers=fl
     expect duplicate_readings()
 
 define blocked_readings() : Bool !{} =
-    let x = for i : Fin 1153. select(i == 1152, 0.0, real(i))
-    let y = for i : Fin 1153. select(i == 1152, 500.0, 2.0 * real(i) + 1.0)
+    let x = for i : Fin 1153. select(i == 1152, 0.0, real(int(i)))
+    let y = for i : Fin 1153. select(i == 1152, 500.0, 2.0 * real(int(i)) + 1.0)
     let fitted <- repeated_median[1153](x, y)
     case fitted
         D.Ok(value) =>

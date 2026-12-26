@@ -38,7 +38,7 @@ export family Duration : Type
     constructor Time : Real -> Duration
     constructor AtLeast : Real -> Duration
     constructor AtMost : Real -> Duration
-    constructor Between : Real * Real -> Duration
+    constructor Between : Real, Real -> Duration
     constructor Missing : Duration
 
 signature LatencyLaw

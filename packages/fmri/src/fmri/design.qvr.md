@@ -66,7 +66,7 @@ export define normalize[n : Nat](module S : Scaling, p : S.Parameters, values : 
             return D.Err(InvalidNormalization)
 
 export define modulated[n : Nat, k : Nat](values : Real[Fin n]) : Real[Fin n, Fin k] !{} =
-    return for i : Fin n, j : Fin k. pow(values[i], real(j))
+    return for i : Fin n, j : Fin k. pow(values[i], real(int(j)))
 
 export define volterra[n : Nat, k : Nat](design : Real[Fin n, Fin k]) : Real[Fin n, Fin k, Fin k] !{} =
     return for i : Fin n, j : Fin k, l : Fin k. design[i, j] * design[i, l]
@@ -82,8 +82,8 @@ Estimating a response to every trial in one regression is unstable when trials a
 
 ```qvr
 export define orthogonalize[n : Nat, k : Nat](design : Real[Fin n, Fin k]) : D.Result[DesignProblem, Real[Fin n, Fin k]] !{} =
-    let rows = for i : Fin n. i
-    let columns = for j : Fin k. j
+    let rows = for i : Fin n. int(i)
+    let columns = for j : Fin k. int(j)
     if length(rows) >= length(columns) && length(columns) > 0 then
         let factors = qr(design, mode="complete")
         let scaled = for i : Fin n, j : Fin k. factors.q[i, j] * factors.r[j, j]
@@ -92,7 +92,7 @@ export define orthogonalize[n : Nat, k : Nat](design : Real[Fin n, Fin k]) : D.R
         return D.Err(InvalidDesign)
 
 export define single_trial[n : Nat, k : Nat](design : Real[Fin n, Fin k], trial : Int) : D.Result[DesignProblem, Real[Fin n, Fin 2]] !{} =
-    let columns = for j : Fin k. j
+    let columns = for j : Fin k. int(j)
     if trial >= 0 && trial < length(columns) then
         let total = sum(design, axis=1)
         let selected = for i : Fin n. design[i, trial]

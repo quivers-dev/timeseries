@@ -210,7 +210,7 @@ define symmetric_in_both(raw : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : R
 # of x[t+1] = A x[t] + B u[t], y = C x. With every entry of A at most 0.3 in
 # size the terms past k = 80 are below 0.6^80.
 define impulse_agrees(a : Real[Fin 2, Fin 2], b : Real[Fin 2, Fin 1], c : Real[Fin 2, Fin 2], omega : Real) : Bool !{} =
-    let lags = for k : Fin 80. k
+    let lags = for k : Fin 80. int(k)
     let start = ([[1.0, 0.0], [0.0, 1.0]], [[0.0], [0.0]], [[0.0], [0.0]])
     let summed <- fold(lags, start, state -> k -> add_lag(state, k))
     let expected = complex(summed[1], summed[2])

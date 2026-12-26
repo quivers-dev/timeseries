@@ -28,7 +28,7 @@ import std.weights as weights
 import chronometry.laws as L
 
 export family Record : Type
-    constructor Finish : Int * Real -> Record
+    constructor Finish : Int, Real -> Record
     constructor Deadline : Real -> Record
 
 instance score : Score
@@ -247,13 +247,13 @@ property "a race of clocks with one parameter value is the race of one law" [num
 # winning at 0.3 scores log(1.07) - 0.3 times the sum of the rates, and a
 # deadline at 0.3 scores -0.3 times that sum.
 define many_clocks() : Bool !{} =
-    let p : L.GammaLaw.Params[Fin 400] = for i : Fin 400. {shape = 1.0, rate = 1.0 + real(i) / 100.0}
+    let p : L.GammaLaw.Params[Fin 400] = for i : Fin 400. {shape = 1.0, rate = 1.0 + real(int(i)) / 100.0}
     let time = for i : Fin 400. 0.3
     let won = for i : Fin 400. select(int(i) == 7, 0, 1)
     let running = for i : Fin 400. 1
     let finish <- GammaRaces.run[400](p, time, won)
     let deadline <- GammaRaces.run[400](p, time, running)
-    let total = sum(for i : Fin 400. 1.0 + real(i) / 100.0)
+    let total = sum(for i : Fin 400. 1.0 + real(int(i)) / 100.0)
     let expected_finish = log(1.07) - 0.3 * total
     let expected_deadline = 0.0 - 0.3 * total
     let a = weight_value(finish[1])

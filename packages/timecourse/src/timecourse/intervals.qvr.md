@@ -85,7 +85,7 @@ export family Order : Type deriving (Eq)
 
 # The comparisons of a0 with b0, a0 with b1, a1 with b0, and a1 with b1.
 export family Configuration : Type deriving (Eq)
-    constructor Configuration : Order * Order * Order * Order -> Configuration
+    constructor Configuration : Order, Order, Order, Order -> Configuration
 
 export family Reading : Type deriving (Eq)
     constructor Related : Relation -> Reading
@@ -430,7 +430,7 @@ object Point : FinSet 1
 deduction Allen[W = std.semiring.Boolean] : Point -> Point [start=composes]
     atoms before, meets, overlaps, starts, during, finishes, equals, after, met_by, overlapped_by, started_by, contains, finished_by, lt, same, gt, point, interval, order, table, holds, composes
     constructor at : Int -> Item
-    constructor iv : Int * Int -> Item
+    constructor iv : Int, Int -> Item
     rule lower : point(at(X)), point(at(Y)) |- order(at(X), at(Y), lt) when X < Y
     rule level : point(at(X)), point(at(Y)) |- order(at(X), at(Y), same) when X == Y
     rule higher : point(at(X)), point(at(Y)) |- order(at(X), at(Y), gt) when Y < X

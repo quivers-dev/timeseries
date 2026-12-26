@@ -26,7 +26,7 @@ import std.data as D
 import std.math as Math
 
 export family Acquisition[C0 : Type] : Type
-    constructor Acquisition : C.Clock[C0](C.Metric) * Real * G.Rate -> Acquisition[C0]
+    constructor Acquisition : C.Clock[C0](C.Metric), Real, G.Rate -> Acquisition[C0]
 
 export define volumes[C0 : Type, n : Nat](acquisition : Acquisition[C0]) : D.Result[C.Problem, G.Grid[C0, n]] !{} =
     case acquisition

@@ -26,8 +26,8 @@ export index Scale = Metric | Ordinal
 export record Run {session : String, run : String}
 
 export family Clock[C : Type](k : Scale) : Type
-    constructor MetricClock : C * Run * String * Real -> Clock[C](Metric)
-    constructor OrdinalClock : C * Run * String -> Clock[C](Ordinal)
+    constructor MetricClock : C, Run, String, Real -> Clock[C](Metric)
+    constructor OrdinalClock : C, Run, String -> Clock[C](Ordinal)
 
 export family Tick[V : Type] : Type deriving (Eq)
     constructor Tick : Int -> Tick[V]

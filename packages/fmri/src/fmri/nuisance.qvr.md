@@ -22,7 +22,7 @@ import std.math as Math
 export define cosine_count[n : Nat](repetition : Real, cutoff : Real) : D.Option[Int] !{} =
     let tr_ok <- Math.finite(repetition)
     let cutoff_ok <- Math.finite(cutoff)
-    let indices = for i : Fin n. i
+    let indices = for i : Fin n. int(i)
     let samples = length(indices)
     if samples > 0 && tr_ok && cutoff_ok && repetition > 0.0 && cutoff > 0.0 then
         return D.Some(int(min(real(samples - 1), 2.0 * real(samples) * repetition / cutoff)))
@@ -30,13 +30,13 @@ export define cosine_count[n : Nat](repetition : Real, cutoff : Real) : D.Option
         return D.None
 
 export define cosine[n : Nat, k : Nat]() : D.Option[Real[Fin n, Fin k]] !{} =
-    let times = for t : Fin n. t
-    let basis = for j : Fin k. j
+    let times = for t : Fin n. int(t)
+    let basis = for j : Fin k. int(j)
     let samples = length(times)
     if samples > 0 && length(basis) < samples then
         let pi <- Math.pi()
         let scale = sqrt(2.0 / real(samples))
-        let columns = for t : Fin n, j : Fin k. scale * cos(pi * (real(t) + 0.5) * (real(j) + 1.0) / real(samples))
+        let columns = for t : Fin n, j : Fin k. scale * cos(pi * (real(int(t)) + 0.5) * (real(int(j)) + 1.0) / real(samples))
         return D.Some(columns)
     else
         return D.None
@@ -52,7 +52,7 @@ The expansion is motivated by the observation of [Friston et al. (1996)](https:/
 
 ```qvr
 export define motion_twelve[n : Nat](motion : Real[Fin n, Fin 6]) : Real[Fin n, Fin 12] !{} =
-    let differences = for t : Fin n, j : Fin 6. motion[t, j] - motion[max(0, t - 1), j]
+    let differences = for t : Fin n, j : Fin 6. motion[t, j] - motion[max(0, int(t) - 1), j]
     return concat(motion, differences)
 
 export define motion_twenty_four[n : Nat](motion : Real[Fin n, Fin 6]) : Real[Fin n, Fin 24] !{} =
@@ -60,10 +60,10 @@ export define motion_twenty_four[n : Nat](motion : Real[Fin n, Fin 6]) : Real[Fi
     return concat(twelve, twelve * twelve)
 
 export define spikes[n : Nat, k : Nat](frames : Int[Fin k]) : D.Option[Real[Fin n, Fin k]] !{} =
-    let times = for t : Fin n. t
+    let times = for t : Fin n. int(t)
     let valid = sum over j : Fin k. real(frames[j] >= 0 && frames[j] < length(times))
     if valid == real(length(frames)) then
-        let columns = for t : Fin n, j : Fin k. real(t == frames[j])
+        let columns = for t : Fin n, j : Fin k. real(int(t) == frames[j])
         return D.Some(columns)
     else
         return D.None
@@ -110,7 +110,7 @@ define nuisance_example() : Bool !{} =
             return false
 
 define motion_example() : Bool !{} =
-    let constant = for t : Fin 3, j : Fin 6. real(j) + 1.0
+    let constant = for t : Fin 3, j : Fin 6. real(int(j)) + 1.0
     let columns <- motion_twenty_four[3](constant)
     return columns[0, 6] == 0.0 && columns[2, 11] == 0.0 && columns[1, 23] == 0.0 && columns[2, 12] == 1.0
 
@@ -121,7 +121,7 @@ test "a constant motion estimate gives zero differences" [numbers=float64] =
     expect motion_example()
 
 define motion_trend() : Bool !{} =
-    let trend = for t : Fin 3, j : Fin 6. real(t) * (real(j) + 1.0)
+    let trend = for t : Fin 3, j : Fin 6. real(int(t)) * (real(int(j)) + 1.0)
     let columns <- motion_twenty_four[3](trend)
     return columns[0, 6] == 0.0 && columns[1, 6] == 1.0 && columns[2, 7] == 2.0 && columns[2, 18] == 1.0 && columns[2, 12] == 4.0
 

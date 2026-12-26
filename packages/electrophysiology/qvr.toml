@@ -1,7 +1,7 @@
 [package]
 name = "electrophysiology"
 version = "0.1.0"
-quivers = ">=0.97"
+quivers = ">=0.98"
 modules = ["electrophysiology", "electrophysiology.forward", "electrophysiology.noise", "electrophysiology.frames", "electrophysiology.inverse", "electrophysiology.preprocess", "electrophysiology.beamformer", "electrophysiology.connectivity"]
 description = "The linear measurement model shared by electric and magnetic brain recordings: forward projection, noise scoring, and joint preprocessing."
 source = "src"

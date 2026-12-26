@@ -21,7 +21,7 @@ The orientation of a coil or a dipole is a direction, which should be multiplied
 export index Frame = Device | Head | MRI
 
 export family Rigid(source : Frame, target : Frame) : Type
-    constructor Rigid[a : Frame, b : Frame] : Real[Fin 3, Fin 3] * Real[Fin 3] -> Rigid(a, b)
+    constructor Rigid[a : Frame, b : Frame] : Real[Fin 3, Fin 3], Real[Fin 3] -> Rigid(a, b)
 
 export define apply[source : Frame, target : Frame](
     transform : Rigid(source, target), point : Real[Fin 3],

@@ -41,17 +41,17 @@ define table_area[m : Nat](lags : Real[Fin m], heights : Real[Fin m], lag : Real
 
 define increasing[m : Nat](values : Real[Fin m]) : Bool !{} =
     let last = length(values) - 1
-    let steps = for i : Fin m. i >= last || values[min(i + 1, last)] > values[i]
+    let steps = for i : Fin m. int(i) >= last || values[min(int(i) + 1, last)] > values[i]
     return fold(steps, true, valid -> step -> valid && step)
 
 export define tabulated_value[m : Nat](lags : Real[Fin m], heights : Real[Fin m], lag : Real) : Real !{} =
-    let indices = for i : Fin m. i
+    let indices = for i : Fin m. int(i)
     let pieces <- traverse(indices, i -> table_piece(lags, heights, lag, i))
     return sum(pieces)
 
 # A table of heights at increasing lags, of any length.
 export family TableModel : Type
-    constructor Table[m : Nat] : Real[Fin m] * Real[Fin m] -> TableModel
+    constructor Table[m : Nat] : Real[Fin m], Real[Fin m] -> TableModel
 
 export module Tabulated : Cv.KernelFamily
     export family Parameters : Type = TableModel
@@ -69,7 +69,7 @@ export module Tabulated : Cv.KernelFamily
     export define integral(p : Parameters, lag : Real) : Real !{} =
         case p
             Table[m](lags, heights) =>
-                let indices = for i : Fin m. i
+                let indices = for i : Fin m. int(i)
                 let pieces <- traverse(indices, i -> table_area(lags, heights, lag, i))
                 return sum(pieces)
     export define low(p : Parameters) : Real !{} =
@@ -129,13 +129,13 @@ define spline_level[m : Nat](knots : Real[Fin m], previous : Real[Fin m], lag : 
     if level > degree then
         return previous
     else
-        let indices = for i : Fin m. i
+        let indices = for i : Fin m. int(i)
         traverse(indices, i -> spline_step(knots, previous, lag, level, i))
 
 define spline_row[m : Nat](knots : Real[Fin m], degree : Int, lag : Real) : Real[Fin m] !{} =
-    let indices = for i : Fin m. i
+    let indices = for i : Fin m. int(i)
     let initial <- traverse(indices, i -> spline_start(knots, lag, i))
-    let levels = for level : Fin m. level + 1
+    let levels = for level : Fin m. int(level) + 1
     let raised <- fold(levels, initial, previous -> level -> spline_level(knots, previous, lag, degree, level))
     return raised
 
@@ -153,17 +153,17 @@ define spline_area[m : Nat](knots : Real[Fin m], raised : Real[Fin nat_mul(m, 2)
         if lag <= low then
             return 0.0
         else
-            let tail = for j : Fin nat_mul(m, 2). select(j >= i, raised[j], 0.0)
+            let tail = for j : Fin nat_mul(m, 2). select(int(j) >= i, raised[j], 0.0)
             return area * sum(tail)
 
 define ordered_knots[m : Nat](knots : Real[Fin m]) : Bool !{} =
     let last = length(knots) - 1
-    let steps = for i : Fin m. i >= last || knots[i] <= knots[min(i + 1, last)]
+    let steps = for i : Fin m. int(i) >= last || knots[i] <= knots[min(int(i) + 1, last)]
     return fold(steps, true, valid -> step -> valid && step)
 
 # B-splines of one degree on a nondecreasing knot vector of any length.
 export family SplineModel : Type
-    constructor Knots[m : Nat] : Int * Real[Fin m] -> SplineModel
+    constructor Knots[m : Nat] : Int, Real[Fin m] -> SplineModel
 
 export module BSpline : Cv.ComponentFamily
     export family Parameters : Type = SplineModel
@@ -187,7 +187,7 @@ export module BSpline : Cv.ComponentFamily
         case p
             Knots[m](degree, knots) =>
                 let last = length(knots) - 1
-                let extended = for j : Fin nat_mul(m, 2). knots[min(last, j)]
+                let extended = for j : Fin nat_mul(m, 2). knots[min(last, int(j))]
                 let raised <- spline_row[nat_mul(m, 2)](extended, degree + 1, lag)
                 spline_area[m](knots, raised, degree, lag, component)
     export define low(p : Parameters, count : Int) : Real !{} =

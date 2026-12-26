@@ -37,7 +37,9 @@ export family Problem : Type deriving (Eq)
 
 # Entry a of each vector describes alternative a: its log weight, and the log
 # likelihood of the complete response under it.
-program mixture_law[Alternative : Nat](log_weight : Real[Fin Alternative], log_likelihood : Real[Fin Alternative]) : Unit -> Unit
+object Values : Real 1
+
+program mixture_law[Alternative : Nat](log_weight : Real[Fin Alternative], log_likelihood : Real[Fin Alternative]) : Unit -> Values
     marginalize alternative <- Categorical(logits=log_weight)
         score evidence = log_likelihood[alternative]
     return log_weight

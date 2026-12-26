@@ -46,10 +46,10 @@ export define band_amplitude[n : Nat](
             return D.Err(EmptyBand)
         else
             let amplitude = abs(dft(series - mean(series)))
-            let positive = for k : Fin n. k > 0 && 2 * k <= samples
-            let indices = for k : Fin n. k
+            let positive = for k : Fin n. int(k) > 0 && 2 * int(k) <= samples
+            let indices = for k : Fin n. int(k)
             let included <- traverse(indices, k -> included_bin(k, samples, spacing, low, high))
-            let single = for k : Fin n. select(2 * k == samples, 1.0, 2.0)
+            let single = for k : Fin n. select(2 * int(k) == samples, 1.0, 2.0)
             let bins = sum(select(included, 1, 0))
             let total = sum(select(positive, single * amplitude, 0.0))
             let in_band = sum(select(included, single * amplitude, 0.0))

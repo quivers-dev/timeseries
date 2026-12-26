@@ -96,7 +96,7 @@ export define conditional_log_density[n : Nat](module E : GaussianSeriesNoise, p
 # evidence of that observation, so the log evidences sum to the log
 # likelihood of the library.
 export define kalman_filter_varying[n : Nat, k : Nat, m : Nat](transitions : Real[Fin m, Fin n, Fin n], offsets : Real[Fin m, Fin n], noises : Real[Fin m, Fin n, Fin n], loadings : Real[Fin m, Fin k, Fin n], observation_offsets : Real[Fin m, Fin k], observation_noises : Real[Fin m, Fin k, Fin k], mean : Real[Fin n], covariance : Real[Fin n, Fin n], ys : Real[Fin m, Fin k], observed : Real[Fin m]) : ({covariance : Real[Fin n, Fin n], log_evidence : Real, mean : Real[Fin n], predicted_covariance : Real[Fin n, Fin n], predicted_mean : Real[Fin n]})[Fin m] !{} =
-    let positions = for t : Fin m. t
+    let positions = for t : Fin m. int(t)
     let start = {covariance = covariance, log_evidence = 0.0, mean = mean, predicted_covariance = covariance, predicted_mean = mean}
     scan(positions, start, s -> t -> step(s, t))
 where
@@ -112,7 +112,7 @@ where
 # transition is zero and whose noise is the stationary covariance.
 export define kalman_predictions[p : Nat, n : Nat](transitions : Real[Fin n, Fin p, Fin p], noises : Real[Fin n, Fin p, Fin p], measurement : Real, residual : Real[Fin n], observed : Bool[Fin n]) : Real[Fin n, Fin 2] !{} =
     let offsets = for t : Fin n, i : Fin p. 0.0
-    let loadings = for t : Fin n, i : Fin 1, j : Fin p. select(j == 0, 1.0, 0.0)
+    let loadings = for t : Fin n, i : Fin 1, j : Fin p. select(int(j) == 0, 1.0, 0.0)
     let observation_offsets = for t : Fin n, i : Fin 1. 0.0
     let observation_noises = for t : Fin n, i : Fin 1, j : Fin 1. measurement
     let ys = for t : Fin n, i : Fin 1. residual[t]
@@ -143,7 +143,7 @@ export define factorizes[n : Nat](module E : GaussianSeriesNoise, p : E.Paramete
 # with these coefficients B and the variances D, the joint covariance is
 # (I - B)^-1 D (I - B)^-T.
 export define marginal_consistent[n : Nat](module E : GaussianSeriesNoise, p : E.Parameters, residual : Real[Fin n], observed : Bool[Fin n], first : Bool[Fin n]) : Bool !{} =
-    let indices = for j : Fin n. j
+    let indices = for j : Fin n. int(j)
     let responses <- traverse(indices, j -> respond(j))
     let identity = for i : Fin n, j : Fin n. select(i == j, 1.0, 0.0)
     let removed = for i : Fin n, j : Fin n. identity[i, j] - responses[j, i, 0]
@@ -202,8 +202,8 @@ define filter_agrees() : Bool !{} =
     let fast = [[0.3, -0.4], [0.5, 0.1]]
     let transitions = for t : Fin 4, i : Fin 2, j : Fin 2. select(int(t) == 2, fast[i, j], slow[i, j])
     let fixed = for t : Fin 4, i : Fin 2, j : Fin 2. slow[i, j]
-    let offsets = for t : Fin 4, i : Fin 2. 0.1 * real(i)
-    let noises = for t : Fin 4, i : Fin 2, j : Fin 2. select(i == j, 0.5 + 0.25 * real(i), 0.1)
+    let offsets = for t : Fin 4, i : Fin 2. 0.1 * real(int(i))
+    let noises = for t : Fin 4, i : Fin 2, j : Fin 2. select(i == j, 0.5 + 0.25 * real(int(i)), 0.1)
     let loadings = for t : Fin 4, i : Fin 1, j : Fin 2. select(j == 0, 1.0, -0.5)
     let observation_offsets = for t : Fin 4, i : Fin 1. 0.2
     let observation_noises = for t : Fin 4, i : Fin 1, j : Fin 1. 0.3

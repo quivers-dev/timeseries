@@ -49,7 +49,7 @@ define harmonic_integral(component : Int, duration : Real, lag : Real) : Real !{
         return select(component % 2 == 1, 2.0 * half * half / w, sin(w * t) / w)
 
 export define fourier_value[K : Nat](duration : Real, lag : Real) : Real[Fin K] !{} =
-    let indices = for k : Fin K. k
+    let indices = for k : Fin K. int(k)
     traverse(indices, k -> harmonic(k, duration, lag))
 
 define window_valid(duration : Real) : Bool !{} =

@@ -43,7 +43,7 @@ export define graph_laplacian[n : Nat, m : Nat](edges : S.Edges[m]) : D.Result[S
     let valid <- S.valid_edges[n, m](edges)
     if valid then
         let degree = segment_sum(edges.weight, edges.first, count=n) + segment_sum(edges.weight, edges.second, count=n)
-        let rows = for e : Fin m, v : Fin n. edges.weight[e] * real(v == edges.second[e])
+        let rows = for e : Fin m, v : Fin n. edges.weight[e] * real(int(v) == edges.second[e])
         let ends = for e : Fin m, v : Fin n. edges.first[e]
         let empty = for u : Fin n, v : Fin n. 0.0
         let adjacency = scatter_add(empty, ends, rows, axis=0)
@@ -235,7 +235,7 @@ property "two edges between one pair act as one edge with the summed weight" [nu
 define incidence_form(first : Int[Fin 4], second : Int[Fin 4], weight : Real[Fin 4]) : Bool !{} =
     let edges : S.Edges[4] = {first = first, second = second, weight = abs(weight)}
     let graph <- graph_laplacian[4, 4](edges)
-    let incidence = for e : Fin 4, u : Fin 4. real(u == first[e]) - real(u == second[e])
+    let incidence = for e : Fin 4, u : Fin 4. real(int(u) == first[e]) - real(int(u) == second[e])
     let weighted = for e : Fin 4, u : Fin 4. abs(weight[e]) * incidence[e, u]
     let expected = matmul(transpose(incidence), weighted)
     case graph
@@ -273,7 +273,7 @@ export define level_projector[n : Nat, m : Nat](edges : S.Edges[m]) : D.Result[S
     case graph
         D.Ok(laplacian) =>
             let linked = for u : Fin n, v : Fin n. select(u == v || laplacian[u, v] < 0.0, 1.0, 0.0)
-            let steps = for k : Fin n. k
+            let steps = for k : Fin n. int(k)
             let reach = fold(steps, linked, r -> k -> select(matmul(r, linked) > 0.0, 1.0, 0.0))
             let sizes = sum(reach, axis=1)
             return D.Ok(for u : Fin n, v : Fin n. reach[u, v] / sizes[u])

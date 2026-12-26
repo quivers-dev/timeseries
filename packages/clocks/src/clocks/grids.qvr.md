@@ -23,13 +23,13 @@ import std.math as Math
 export record Rate {numerator : Int, denominator : Int}
 
 export family Grid[C0 : Type, n : Nat] : Type
-    constructor Grid : C.Clock[C0](C.Metric) * Real * Rate -> Grid[C0, n]
+    constructor Grid : C.Clock[C0](C.Metric), Real, Rate -> Grid[C0, n]
 
 export family Times[C0 : Type, n : Nat] : Type
-    constructor Times : C.Clock[C0](C.Metric) * Real[Fin n] -> Times[C0, n]
+    constructor Times : C.Clock[C0](C.Metric), Real[Fin n] -> Times[C0, n]
 
 export family Placement[V : Type, C0 : Type] : Type
-    constructor Placement[m : Nat] : C.Clock[V](C.Ordinal) * C.Clock[C0](C.Metric) * Int[Fin m] * Real[Fin m] -> Placement[V, C0]
+    constructor Placement[m : Nat] : C.Clock[V](C.Ordinal), C.Clock[C0](C.Metric), Int[Fin m], Real[Fin m] -> Placement[V, C0]
 
 export define count[n : Nat]() : Int !{} =
     let ones = for i : Fin n. 1
@@ -69,7 +69,7 @@ export define times[C0 : Type, n : Nat](g : Grid[C0, n]) : Times[C0, n] !{} =
     case g
         Grid(clock, origin, rate) =>
             let period = real(rate.denominator) / real(rate.numerator)
-            let values = for i : Fin n. origin + period * real(i)
+            let values = for i : Fin n. origin + period * real(int(i))
             return Times(clock, values)
 
 export define channel_times[C0 : Type, n : Nat, k : Nat](g : Grid[C0, n], offsets : Real[Fin k]) : Real[Fin n, Fin k] !{} =

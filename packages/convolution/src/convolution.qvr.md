@@ -142,14 +142,14 @@ export define box(low : Real, high : Real) : D.Result[Problem, Basis[1]] !{} =
     single(Box, p)
 
 export define tents_value[K : Nat](first : Real, spacing : Real, lag : Real) : Real[Fin K] !{} =
-    return for k : Fin K. max(0.0, 1.0 - abs(lag - (first + real(k) * spacing)) / spacing)
+    return for k : Fin K. max(0.0, 1.0 - abs(lag - (first + real(int(k)) * spacing)) / spacing)
 
 export define tents[K : Nat](first : Real, spacing : Real) : D.Result[Problem, Basis[K]] !{} =
     let p : SpacedTriangles.Parameters = {kernel = {peak = spacing, end = 2.0 * spacing}, start = first - spacing, spacing = spacing}
     components[K](SpacedTriangles, p)
 
 export define fir_value[K : Nat](start : Real, width : Real, lag : Real) : Real[Fin K] !{} =
-    let indices = for k : Fin K. k
+    let indices = for k : Fin K. int(k)
     traverse(indices, k -> box_value(start + real(k) * width, start + real(k + 1) * width, lag))
 
 export define fir[K : Nat](start : Real, width : Real) : D.Result[Problem, Basis[K]] !{} =
@@ -187,7 +187,7 @@ define stacked_component[A : Nat, B : Nat](left : Real[Fin A], right : Real[Fin 
         return right[component - boundary]
 
 define stacked_row[A : Nat, B : Nat](left : Real[Fin A], right : Real[Fin B]) : Real[Fin nat_add(A, B)] !{} =
-    let indices = for k : Fin nat_add(A, B). k
+    let indices = for k : Fin nat_add(A, B). int(k)
     traverse(indices, k -> stacked_component(left, right, k))
 
 export define stack[A : Nat, B : Nat](left : Basis[A], right : Basis[B]) : Basis[nat_add(A, B)] !{} =
@@ -348,7 +348,7 @@ export module Spaced(F : KernelFamily) : ComponentFamily
         return p.start + real(count - 1) * p.spacing + last
 
 export define components[K : Nat](module F : ComponentFamily, p : F.Parameters) : D.Result[Problem, Basis[K]] !{} =
-    let indices = for k : Fin K. k
+    let indices = for k : Fin K. int(k)
     let count = length(indices)
     let valid <- F.valid(p, count)
     if valid && count > 0 then
@@ -363,10 +363,10 @@ export define components[K : Nat](module F : ComponentFamily, p : F.Parameters) 
         return D.Err(InvalidParameters)
 where
     define values(lag : Real) : Real[Fin K] !{} =
-        let indices = for k : Fin K. k
+        let indices = for k : Fin K. int(k)
         traverse(indices, k -> F.value(p, k, lag))
     define integrals(lag : Real) : Real[Fin K] !{} =
-        let indices = for k : Fin K. k
+        let indices = for k : Fin K. int(k)
         traverse(indices, k -> F.integral(p, k, lag))
 
 module SpacedTriangles = Spaced(Triangle)
@@ -590,7 +590,7 @@ define spaced_agrees(lag : Real, first : Real, spacing : Real) : Bool !{} =
     let made_bins <- fir[4](first, spacing)
     let closed_tents <- tents_value[4](first, spacing, lag)
     let closed_bins <- fir_value[4](first, spacing, lag)
-    let indices = for k : Fin 4. k
+    let indices = for k : Fin 4. int(k)
     let tent_areas <- traverse(indices, k -> triangle_integral(spacing, 2.0 * spacing, lag - first + (1.0 - real(k)) * spacing))
     let bin_areas <- traverse(indices, k -> box_integral(first + real(k) * spacing, first + real(k + 1) * spacing, lag))
     case (made_tents, made_bins)

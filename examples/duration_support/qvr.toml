@@ -1,7 +1,7 @@
 [package]
 name = "duration_support"
 version = "0.1.0"
-quivers = ">=0.97"
+quivers = ">=0.98"
 source = "src"
 modules = ["duration_support"]
 

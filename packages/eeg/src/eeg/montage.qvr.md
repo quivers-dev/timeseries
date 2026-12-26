@@ -24,7 +24,7 @@ define kernel_table[Left : Nat, Right : Nat, Degree : Nat](
     cosine : Real[Fin Left, Fin Right], order : Real,
 ) : Real[Fin Left, Fin Right] !{} =
     let bounded = select(cosine < -1.0, -1.0, select(cosine > 1.0, 1.0, cosine))
-    let degrees = for n : Fin Degree. real(n)
+    let degrees = for n : Fin Degree. real(int(n))
     let positive = select(degrees > 0.0, degrees, 1.0)
     let weights = select(degrees > 0.0, (2.0 * positive + 1.0) / pow(positive * (positive + 1.0), order), 0.0)
     let polynomials = legendre_table(bounded, size=Degree)

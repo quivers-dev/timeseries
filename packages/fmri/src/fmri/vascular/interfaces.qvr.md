@@ -402,7 +402,7 @@ export define simulate[m : Nat](module M : VascularModel, p : M.Parameters, driv
     if valid then
         let start <- M.rest(p)
         let path = odeint(flow, start, times, method="tsit5", rtol=1e-10, atol=1e-12)
-        let rows = for i : Fin m. i
+        let rows = for i : Fin m. int(i)
         let none : D.Option[VascularProblem] = D.None
         let found <- fold(rows, none, s -> i -> first_problem(s, path[i], times[i]))
         case found

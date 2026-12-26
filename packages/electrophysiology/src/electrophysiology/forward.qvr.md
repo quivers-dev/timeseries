@@ -19,7 +19,7 @@ The type checker establishes that the dimensions agree: the columns of $J$ match
 
 ```qvr
 export family Field[Source : Nat, Raw : Nat, Channel : Nat] : Type
-    constructor Field : Real[Fin Source, Fin Raw] * Real[Fin Raw, Fin Channel] -> Field[Source, Raw, Channel]
+    constructor Field : Real[Fin Source, Fin Raw], Real[Fin Raw, Fin Channel] -> Field[Source, Raw, Channel]
 
 export define compose[Raw : Nat, Intermediate : Nat, Channel : Nat](
     first : Real[Fin Raw, Fin Intermediate],

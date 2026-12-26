@@ -49,16 +49,16 @@ import std.data as D
 export index Support = Point | Interval | Sampled
 
 export family Timed[P : Type](s : Support) : Type
-    constructor Event : Real * P -> Timed[P](Point)
-    constructor Held : Real * Real * P -> Timed[P](Interval)
-    constructor Sample : Real * P -> Timed[P](Sampled)
+    constructor Event : Real, P -> Timed[P](Point)
+    constructor Held : Real, Real, P -> Timed[P](Interval)
+    constructor Sample : Real, P -> Timed[P](Sampled)
 
 export family Extent : Type
-    constructor Declared : Real * Real -> Extent
+    constructor Declared : Real, Real -> Extent
     constructor Undeclared : Extent
 
 export family Stream[P : Type, C0 : Type, s : Support] : Type
-    constructor Stream : C.Clock[C0](C.Metric) * Extent * D.List[Timed[P](s)] -> Stream[P, C0, s]
+    constructor Stream : C.Clock[C0](C.Metric), Extent, D.List[Timed[P](s)] -> Stream[P, C0, s]
 
 export family Mark[A : Type, V : Type] : Type = {occurrence : String, available : C.Tick[V], value : A}
 

@@ -58,7 +58,7 @@ import std.statespace as SS
 # value the selection then discards.
 define stable_ar[p : Nat](coefficients : Real[Fin p]) : Bool !{} =
     let order = length(coefficients)
-    let steps = for k : Fin p. k
+    let steps = for k : Fin p. int(k)
     let start = (coefficients, true)
     let final <- fold(steps, start, state -> k -> lower_order(state[0], state[1], order - k))
     return final[1]
@@ -66,7 +66,7 @@ define stable_ar[p : Nat](coefficients : Real[Fin p]) : Bool !{} =
 define lower_order[p : Nat](coefficients : Real[Fin p], stable : Bool, current : Int) : (Real[Fin p]) * Bool !{} =
     let reflection = coefficients[current - 1]
     if stable && abs(reflection) < 1.0 then
-        let lowered = for j : Fin p. select(j < current - 1, (coefficients[j] + reflection * coefficients[select(current - 2 - j >= 0, current - 2 - j, 0)]) / (1.0 - reflection * reflection), 0.0)
+        let lowered = for j : Fin p. select(int(j) < current - 1, (coefficients[j] + reflection * coefficients[select(current - 2 - int(j) >= 0, current - 2 - int(j), 0)]) / (1.0 - reflection * reflection), 0.0)
         return (lowered, true)
     else
         return (coefficients, false)
@@ -75,20 +75,20 @@ define lower_order[p : Nat](coefficients : Real[Fin p], stable : Bool, current :
 # linear system in the p^2 entries of P.
 define stationary_covariance[p : Nat](transition : Real[Fin p, Fin p], variance : Real) : Real[Fin p, Fin p] !{} =
     let order = length(transition)
-    let operator = for u : Fin nat_mul(p, p). for v : Fin nat_mul(p, p). select(u == v, 1.0, 0.0) - transition[int(floor(real(u) / real(order))), int(floor(real(v) / real(order)))] * transition[u % order, v % order]
-    let rhs = for i : Fin nat_mul(p, p). select(i == 0, variance, 0.0)
+    let operator = for u : Fin nat_mul(p, p). for v : Fin nat_mul(p, p). select(u == v, 1.0, 0.0) - transition[int(floor(real(int(u)) / real(order))), int(floor(real(int(v)) / real(order)))] * transition[int(u) % order, int(v) % order]
+    let rhs = for i : Fin nat_mul(p, p). select(int(i) == 0, variance, 0.0)
     let solved = solve(operator, rhs)
-    return for i : Fin p. for j : Fin p. 0.5 * (solved[i * order + j] + solved[j * order + i])
+    return for i : Fin p. for j : Fin p. 0.5 * (solved[int(i) * order + int(j)] + solved[int(j) * order + int(i)])
 
 # The companion transition and innovation covariance at every position; a
 # segment start moves by zero and adds the stationary covariance.
 define ar_matrices[p : Nat, n : Nat](coefficients : Real[Fin p], scale : Real, first : Bool[Fin n]) : (Real[Fin n, Fin p, Fin p]) * (Real[Fin n, Fin p, Fin p]) !{} =
-    let transition = for i : Fin p. for j : Fin p. select(i == 0, coefficients[j], select(i == j + 1, 1.0, 0.0))
+    let transition = for i : Fin p. for j : Fin p. select(int(i) == 0, coefficients[j], select(int(i) == int(j) + 1, 1.0, 0.0))
     let variance = scale * scale
     let start <- stationary_covariance[p](transition, variance)
     let restart = for t : Fin n. first[t] || int(t) == 0
     let transitions = for t : Fin n, i : Fin p, j : Fin p. select(restart[t], 0.0, transition[i, j])
-    let noises = for t : Fin n, i : Fin p, j : Fin p. select(restart[t], start[i, j], select(i == 0 && j == 0, variance, 0.0))
+    let noises = for t : Fin n, i : Fin p, j : Fin p. select(restart[t], start[i, j], select(int(i) == 0 && int(j) == 0, variance, 0.0))
     return (transitions, noises)
 
 # The rest of the state space model: the residual is the first state coordinate
@@ -96,7 +96,7 @@ define ar_matrices[p : Nat, n : Nat](coefficients : Real[Fin p], scale : Real, f
 # first transition, a restart, sets its law.
 define ar_observation[n : Nat, p : Nat](transitions : Real[Fin n, Fin p, Fin p], residual : Real[Fin n]) : {offsets : Real[Fin n, Fin p], loadings : Real[Fin n, Fin 1, Fin p], observation_offsets : Real[Fin n, Fin 1], observation_noises : Real[Fin n, Fin 1, Fin 1], ys : Real[Fin n, Fin 1], mean : Real[Fin p], covariance : Real[Fin p, Fin p]} !{} =
     let offsets = for t : Fin n, i : Fin p. 0.0
-    let loadings = for t : Fin n, i : Fin 1, j : Fin p. select(j == 0, 1.0, 0.0)
+    let loadings = for t : Fin n, i : Fin 1, j : Fin p. select(int(j) == 0, 1.0, 0.0)
     let observation_offsets = for t : Fin n, i : Fin 1. 0.0
     let observation_noises = for t : Fin n, i : Fin 1, j : Fin 1. 0.0
     let ys = for t : Fin n, i : Fin 1. residual[t]
@@ -115,7 +115,7 @@ program ar_law[Row : Nat, Order : Nat](transitions : Real[Fin Row, Fin Order, Fi
 export ar_law
 
 export family ArModel : Type
-    constructor Stationary[p : Nat] : Real * Real[Fin p] -> ArModel
+    constructor Stationary[p : Nat] : Real, Real[Fin p] -> ArModel
 
 # Whether an autoregression has a positive finite scale, at least one
 # coefficient, and stationary coefficients.

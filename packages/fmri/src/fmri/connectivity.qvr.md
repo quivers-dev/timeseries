@@ -33,8 +33,8 @@ export define sem_covariance[Region : Nat](
 export define beta_series[Trial : Nat, Region : Nat](
     estimates : Real[Fin Trial, Fin Region],
 ) : D.Option[Real[Fin Region, Fin Region]] !{} =
-    let trials = for t : Fin Trial. t
-    let regions = for r : Fin Region. r
+    let trials = for t : Fin Trial. int(t)
+    let regions = for r : Fin Region. int(r)
     if length(trials) < 2 || length(regions) == 0 then
         return D.None
     else

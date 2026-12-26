@@ -22,7 +22,7 @@ export index Geometry = Volume | Surface | Parcels
 export family Edges[m : Nat] : Type = {first : Int[Fin m], second : Int[Fin m], weight : Real[Fin m]}
 
 export family Support[n : Nat, m : Nat](g : Geometry) : Type
-    constructor SpatialSupport[k : Geometry] : Real[Fin n, Fin 3] * Edges[m] -> Support[n, m](k)
+    constructor SpatialSupport[k : Geometry] : Real[Fin n, Fin 3], Edges[m] -> Support[n, m](k)
 
 export family Problem : Type deriving (Eq)
     constructor InvalidEdge : Problem
@@ -31,7 +31,7 @@ export family Problem : Type deriving (Eq)
 
 export define valid_edges[n : Nat, m : Nat](edges : Edges[m]) : Bool !{} =
     let bound <- Math.inf()
-    let units = for u : Fin n. u
+    let units = for u : Fin n. int(u)
     let size = length(units)
     let count = sum over e : Fin m. real(edges.first[e] >= 0 && edges.first[e] < size && edges.second[e] >= 0 && edges.second[e] < size && edges.first[e] != edges.second[e] && edges.weight[e] >= 0.0 && edges.weight[e] < bound)
     return count == real(length(edges.first))

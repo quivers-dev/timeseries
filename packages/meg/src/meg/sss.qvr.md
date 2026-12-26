@@ -32,13 +32,13 @@ export family SeparationProblem : Type
     constructor InvalidTolerance : SeparationProblem
     constructor NonfiniteBasis : SeparationProblem
     constructor NonfiniteWindow : SeparationProblem
-    constructor RankDeficient : Int * Int -> SeparationProblem
+    constructor RankDeficient : Int, Int -> SeparationProblem
 
 export family Spatial[Sensor : Nat, Internal : Nat, External : Nat] : Type
-    constructor Spatial : Real[Fin Sensor, Fin Internal] * Real[Fin Sensor, Fin External] * Real[Fin Internal, Fin Sensor] * Real[Fin External, Fin Sensor] -> Spatial[Sensor, Internal, External]
+    constructor Spatial : Real[Fin Sensor, Fin Internal], Real[Fin Sensor, Fin External], Real[Fin Internal, Fin Sensor], Real[Fin External, Fin Sensor] -> Spatial[Sensor, Internal, External]
 
 export family Split[Time : Nat, Sensor : Nat] : Type
-    constructor Split : Real[Fin Time, Fin Sensor] * Real[Fin Time, Fin Sensor] * Real[Fin Time, Fin Sensor] -> Split[Time, Sensor]
+    constructor Split : Real[Fin Time, Fin Sensor], Real[Fin Time, Fin Sensor], Real[Fin Time, Fin Sensor] -> Split[Time, Sensor]
 
 define finite_matrix[Row : Nat, Column : Nat](matrix : Real[Fin Row, Fin Column]) : Bool !{} =
     return sum(sum(real(matrix - matrix != 0.0))) == 0.0
@@ -60,14 +60,14 @@ export define sss[Sensor : Nat, Internal : Nat, External : Nat](
             if inside_ok && outside_ok then
                 let in_rows = adjoint(inside)
                 let out_rows = adjoint(outside)
-                let stacked = for mode : Fin nat_add(Internal, External). select(mode < internal_count, in_rows[min(mode, internal_count - 1)], out_rows[max(0, mode - internal_count)])
+                let stacked = for mode : Fin nat_add(Internal, External). select(int(mode) < internal_count, in_rows[min(int(mode), internal_count - 1)], out_rows[max(0, int(mode) - internal_count)])
                 let basis = adjoint(stacked)
                 let required = internal_count + external_count
                 let rank = matrix_rank(basis, relative_cutoff)
                 if rank == required then
                     let decoder = pinv(basis, relative_cutoff)
                     let recover_inside = for i : Fin Internal. decoder[i]
-                    let recover_outside = for i : Fin External. decoder[internal_count + i]
+                    let recover_outside = for i : Fin External. decoder[internal_count + int(i)]
                     return D.Ok(Spatial(inside, outside, recover_inside, recover_outside))
                 else
                     return D.Err(RankDeficient(rank, required))
@@ -126,7 +126,7 @@ The reference can be the external coefficients, the reconstructed external field
 
 ```qvr
 export family Temporal[Time : Nat, Reference : Nat] : Type
-    constructor Temporal : Real[Fin Time, Fin Reference] * Int -> Temporal[Time, Reference]
+    constructor Temporal : Real[Fin Time, Fin Reference], Int -> Temporal[Time, Reference]
 
 define time_basis[Time : Nat, Feature : Nat](
     values : Real[Fin Time, Fin Feature], energy_cutoff : Real,

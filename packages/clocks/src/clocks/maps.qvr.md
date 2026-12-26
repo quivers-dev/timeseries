@@ -34,8 +34,8 @@ import std.data as D
 import std.math as Math
 
 export family ClockMap[C0 : Type, C1 : Type] : Type
-    constructor Affine : C.Clock[C0](C.Metric) * C.Clock[C1](C.Metric) * Real * Real -> ClockMap[C0, C1]
-    constructor Piecewise[k : Nat] : C.Clock[C0](C.Metric) * C.Clock[C1](C.Metric) * Int * Real[Fin k] * Real[Fin k] -> ClockMap[C0, C1]
+    constructor Affine : C.Clock[C0](C.Metric), C.Clock[C1](C.Metric), Real, Real -> ClockMap[C0, C1]
+    constructor Piecewise[k : Nat] : C.Clock[C0](C.Metric), C.Clock[C1](C.Metric), Int, Real[Fin k], Real[Fin k] -> ClockMap[C0, C1]
 
 export define source_of[C0 : Type, C1 : Type](m : ClockMap[C0, C1]) : C.Clock[C0](C.Metric) !{} =
     case m

@@ -8,12 +8,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 A model of an EEG recording needs the potential that a current in the brain produces at each electrode, the reference against which each channel is measured, and often an estimate of the potential between electrodes. The package provides these for conductors with closed-form solutions. It does not read instrument files or build numerical models of a realistic head.
 
-Use Quivers >=0.97 with its `layers` extra and Python 3.14 or later. In a checkout, set the `eeg` dependency of a local project to the path of this package and then run `qvr lock`. Import `eeg` in a QVR module to obtain the forward operators and montages, and import `eeg.reference` separately for the reference matrices. The [first worked example](src/eeg/examples/average_reference.qvr.md) is a runnable QVR test that builds an average reference for two electrodes.
+Use Quivers >=0.98 with its `layers` extra and Python 3.14 or later. In a checkout, set the `eeg` dependency of a local project to the path of this package and then run `qvr lock`. Import `eeg` in a QVR module to obtain the forward operators and montages, and import `eeg.reference` separately for the reference matrices. The [first worked example](src/eeg/examples/average_reference.qvr.md) is a runnable QVR test that builds an average reference for two electrodes.
 
 For a project that resolves the package from the registry, install Quivers and run `qvr add` from the directory that contains the project's `qvr.toml`. No version of `eeg` has been published, so this route applies only once a release exists.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.97'
+python -m pip install 'quivers[layers]>=0.98'
 qvr add eeg
 ```
 
@@ -52,7 +52,7 @@ Two properties run on drawn cases. One draws 60 cases of three potentials and a 
 
 ## Versions
 
-The manifest gives version 0.1.0 and requires Quivers >=0.97. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.1.0 and requires Quivers >=0.98. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 

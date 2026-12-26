@@ -169,8 +169,8 @@ export module Intervals : Contribution
 
 family SupportTree : Type
     constructor EmptySupport : SupportTree
-    constructor SupportEntry : Real * Real * Real -> SupportTree
-    constructor SupportBranch : Real * Real * SupportTree * SupportTree -> SupportTree
+    constructor SupportEntry : Real, Real, Real -> SupportTree
+    constructor SupportBranch : Real, Real, SupportTree, SupportTree -> SupportTree
 
 family SupportSplit : Type = {earliest : Real, latest : Real, tree : SupportTree, rest : D.List[Entry]}
 
@@ -267,7 +267,7 @@ A list whose length is not $p$ gives `InvalidParameters`. If an input is refused
 family DesignFill[n : Nat, p : Nat, K : Nat] : Type = {position : Int, columns : D.Result[Cv.Problem, Real[Fin n, Fin p, Fin K]]}
 
 export define design[C0 : Type, n : Nat, p : Nat, K : Nat](basis : Cv.Basis[K], xs : D.List[Predictor[C0]], at : G.Times[C0, n]) : D.Result[Cv.Problem, Real[Fin n, Fin p, Fin K]] !{} =
-    let indices = for j : Fin p. j
+    let indices = for j : Fin p. int(j)
     let count <- D.length[Predictor[C0]](xs)
     if count == length(indices) then
         let empty : DesignFill[n, p, K] = {position = 0, columns = D.Ok(for t : Fin n. for j : Fin p. for k : Fin K. 0.0)}
@@ -286,7 +286,7 @@ where
                     D.Err(issue) =>
                         return {position = state.position + 1, columns = D.Err(issue)}
                     D.Ok(values) =>
-                        let placed = for t : Fin n. for j : Fin p. for k : Fin K. select(j == state.position, values[t, k], output[t, j, k])
+                        let placed = for t : Fin n. for j : Fin p. for k : Fin K. select(int(j) == state.position, values[t, k], output[t, j, k])
                         return {position = state.position + 1, columns = D.Ok(placed)}
 ```
 

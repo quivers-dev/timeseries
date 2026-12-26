@@ -27,12 +27,12 @@ export family Phase : Type deriving (Eq)
     constructor ZeroPhase : Phase
 
 export family Step : Type
-    constructor Resampled : G.Rate * G.Rate * String -> Step
-    constructor Filtered[q : Nat] : Real[Fin q] * Phase -> Step
+    constructor Resampled : G.Rate, G.Rate, String -> Step
+    constructor Filtered[q : Nat] : Real[Fin q], Phase -> Step
     constructor Shifted : Real -> Step
 
 export family Series[C0 : Type, n : Nat, k : Nat] : Type
-    constructor Series : G.Grid[C0, n] * Real[Fin n, Fin k] * Bool[Fin n, Fin k] * Bool[Fin n] * D.List[Step] -> Series[C0, n, k]
+    constructor Series : G.Grid[C0, n], Real[Fin n, Fin k], Bool[Fin n, Fin k], Bool[Fin n], D.List[Step] -> Series[C0, n, k]
 
 export family Layout[n : Nat] : Type = {predecessor : Int[Fin n], first : Bool[Fin n]}
 

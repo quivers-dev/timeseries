@@ -8,12 +8,12 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 Once a lead field is available, an analysis has to predict a recording from source currents, score the recording against that prediction, and keep the two consistent under referencing, projection, and whitening. The package provides these operations. It does not compute lead fields, read instrument files, or estimate spectra.
 
-Use Quivers >=0.97 with its `layers` extra and Python 3.14 or later. In a checkout, set the `electrophysiology` dependency of a local project to the path of this package before running `qvr lock`, and import `electrophysiology` in a QVR module. The [first worked example](src/electrophysiology/examples/sensor_coordinates.qvr.md) contains a runnable QVR test.
+Use Quivers >=0.98 with its `layers` extra and Python 3.14 or later. In a checkout, set the `electrophysiology` dependency of a local project to the path of this package before running `qvr lock`, and import `electrophysiology` in a QVR module. The [first worked example](src/electrophysiology/examples/sensor_coordinates.qvr.md) contains a runnable QVR test.
 
 For a project that resolves the package from the registry, install Quivers and run `qvr add` from the directory that contains the project's `qvr.toml`. No version of `electrophysiology` has been published, so this route applies only once a release exists.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.97'
+python -m pip install 'quivers[layers]>=0.98'
 qvr add electrophysiology
 ```
 
@@ -56,7 +56,7 @@ The property in `forward` checks staged projection exactly on 50 drawn cases, an
 
 ## Versions
 
-The manifest gives version 0.1.0 and requires Quivers >=0.97. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.1.0 and requires Quivers >=0.98. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 
