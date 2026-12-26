@@ -1,0 +1,19 @@
+{
+  "name": "factor_parser_linking",
+  "release": "0.1.0",
+  "kind": "factored",
+  "sources": [
+    "@did:plc:34mbm5v3umztwvvgnttvcz6e/parser_linking@0.1.0"
+  ],
+  "witnesses": [
+    "split_response_models",
+    "clocks_from_timecourse",
+    "at://did:plc:f5ikyd5ukm7tugfwrqb5mbpq/dev.quivers.package.succession/3n4tbz7jlllyu"
+  ],
+  "new": [
+    "patterns@0.1.0",
+    "population@0.1.0",
+    "spatial@0.1.0"
+  ],
+  "evidence": "index"
+}

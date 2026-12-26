@@ -1,0 +1,538 @@
+{
+  "name": "split_response_models",
+  "release": "0.1.0",
+  "kind": "package",
+  "sources": [
+    "@did:plc:34mbm5v3umztwvvgnttvcz6e/response_models@0.1.0"
+  ],
+  "targets": [
+    "convolution@0.1.0",
+    "observation@0.1.0",
+    "chronometry@0.1.0",
+    "electrophysiology@0.1.0",
+    "eeg@0.1.0",
+    "meg@0.1.0",
+    "fmri@0.1.0"
+  ],
+  "pairs": [
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.electromagnetic.recovery",
+        "kind": "computation"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.adaptation.recovery",
+        "kind": "computation"
+      },
+      "relation": "same"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.encoding.Kernel",
+        "kind": "family"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.Kernel",
+        "kind": "family"
+      },
+      "relation": "same"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.encoding.triangle_value",
+        "kind": "computation"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.triangle_value",
+        "kind": "computation"
+      },
+      "relation": "same"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.Problem"
+      },
+      "target": {
+        "release": 1,
+        "path": "observation.Problem"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.InvalidObservation"
+      },
+      "target": {
+        "release": 1,
+        "path": "observation.InvalidObservation"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.InvalidParameters"
+      },
+      "target": {
+        "release": 1,
+        "path": "observation.InvalidParameters"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.NoAlternatives"
+      },
+      "target": {
+        "release": 1,
+        "path": "observation.NoAlternatives"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.ClockProblem"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.TimeProblem"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.Problem"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.Problem"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.InvalidParameters"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.InvalidParameters"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.encoding.triangle"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.triangle"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.encoding.double_gamma"
+      },
+      "target": {
+        "release": 6,
+        "path": "fmri.response.GammaDifference.values"
+      },
+      "relation": "adapted",
+      "note": "The response takes basis parameters and returns a vector of values at the requested lag."
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.encoding.points"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.encode.encode"
+      },
+      "relation": "adapted",
+      "note": "The predictor distinguishes impulses from held intervals. A basis provides both the kernel and its integral."
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.encoding.intervals"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.encode.encode"
+      },
+      "relation": "adapted",
+      "note": "The predictor distinguishes impulses from held intervals. A basis provides both the kernel and its integral."
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.encoding.sample_points"
+      },
+      "target": {
+        "release": 0,
+        "path": "convolution.encode.sample_points"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.encoding.project"
+      },
+      "target": {
+        "release": 3,
+        "path": "electrophysiology.forward.raw_project"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.Time"
+      },
+      "target": {
+        "release": 2,
+        "path": "chronometry.Time"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.AtLeast"
+      },
+      "target": {
+        "release": 2,
+        "path": "chronometry.AtLeast"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.Duration"
+      },
+      "target": {
+        "release": 2,
+        "path": "chronometry.Duration"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.Missing"
+      },
+      "target": {
+        "release": 2,
+        "path": "chronometry.Missing"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.observed_lognormal"
+      },
+      "target": {
+        "release": 2,
+        "path": "chronometry.events.observed_lognormal"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.lognormal"
+      },
+      "target": {
+        "release": 2,
+        "path": "chronometry.events.lognormal"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.bernoulli_logit"
+      },
+      "target": {
+        "release": 2,
+        "path": "chronometry.choice.bernoulli_logit"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.gaussian_ar1"
+      },
+      "target": {
+        "release": 1,
+        "path": "observation.series.gaussian_ar1"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.gaussian_ar1_log_scores"
+      },
+      "target": {
+        "release": 1,
+        "path": "observation.series.gaussian_ar1_log_scores"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.gaussian_iid"
+      },
+      "target": {
+        "release": 1,
+        "path": "observation.series.gaussian_iid"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.likelihood.mixture"
+      },
+      "target": {
+        "release": 1,
+        "path": "observation.mixture"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "response_models.electromagnetic.predict"
+      },
+      "target": {
+        "release": 3,
+        "path": "electrophysiology.forward.project"
+      },
+      "relation": "adapted"
+    }
+  ],
+  "evidence": "index",
+  "dropped": [
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.likelihood.GaussianRow"
+      },
+      "reason": "Observation now takes vectors of measurements and means. The autoregressive model also takes predecessor indices and a mask for the first observations.",
+      "supersededBy": [
+        {
+          "release": 1,
+          "path": "observation.series.gaussian_ar1"
+        },
+        {
+          "release": 1,
+          "path": "observation.series.gaussian_iid"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.likelihood.Alternative"
+      },
+      "reason": "The mixture now takes parallel vectors of log weights and log likelihoods.",
+      "supersededBy": [
+        {
+          "release": 1,
+          "path": "observation.mixture"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.electromagnetic.EEG"
+      },
+      "reason": "A field now stores a lead field and a channel transform. The representation no longer selects between two modalities.",
+      "supersededBy": [
+        {
+          "release": 3,
+          "path": "electrophysiology.forward.Field"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.electromagnetic.MEG"
+      },
+      "reason": "A field now stores a lead field and a channel transform. The representation no longer selects between two modalities.",
+      "supersededBy": [
+        {
+          "release": 3,
+          "path": "electrophysiology.forward.Field"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.electromagnetic.Modality"
+      },
+      "reason": "A field now stores a lead field and a channel transform. The representation no longer selects between two modalities.",
+      "supersededBy": [
+        {
+          "release": 3,
+          "path": "electrophysiology.forward.Field"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.electromagnetic.Electrode"
+      },
+      "reason": "A field now stores a lead field and a channel transform. The representation no longer selects between two modalities.",
+      "supersededBy": [
+        {
+          "release": 3,
+          "path": "electrophysiology.forward.Field"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.electromagnetic.Magnetic"
+      },
+      "reason": "A field now stores a lead field and a channel transform. The representation no longer selects between two modalities.",
+      "supersededBy": [
+        {
+          "release": 3,
+          "path": "electrophysiology.forward.Field"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.electromagnetic.Forward"
+      },
+      "reason": "A field now stores a lead field and a channel transform. The representation no longer selects between two modalities.",
+      "supersededBy": [
+        {
+          "release": 3,
+          "path": "electrophysiology.forward.Field"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.hemodynamics.rest"
+      },
+      "reason": "Apply Compose to a coupling, a balloon and a readout. The resulting model provides rest for that choice of components.",
+      "supersededBy": [
+        {
+          "release": 6,
+          "path": "fmri.vascular.Compose"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.hemodynamics.rates"
+      },
+      "reason": "Apply Compose to a coupling, a balloon and a readout. The resulting model provides rates for that choice of components.",
+      "supersededBy": [
+        {
+          "release": 6,
+          "path": "fmri.vascular.Compose"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.hemodynamics.bold"
+      },
+      "reason": "Apply Compose to a coupling, a balloon and a readout. The resulting model provides readout for that choice of components.",
+      "supersededBy": [
+        {
+          "release": 6,
+          "path": "fmri.vascular.Compose"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.hemodynamics.linearize"
+      },
+      "reason": "Apply Compose to a coupling, a balloon and a readout. The resulting model provides linearize for that choice of components.",
+      "supersededBy": [
+        {
+          "release": 6,
+          "path": "fmri.vascular.Compose"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.hemodynamics.Linearization"
+      },
+      "reason": "The linearization now takes the component axis of the composed model as a type argument.",
+      "supersededBy": [
+        {
+          "release": 6,
+          "path": "fmri.vascular.interfaces.Linearization"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.hemodynamics.Parameters"
+      },
+      "reason": "The vascular model assembles its parameters from the baseline, coupling, balloon and readout models.",
+      "supersededBy": [
+        {
+          "release": 6,
+          "path": "fmri.vascular.Compose"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "response_models.hemodynamics.State"
+      },
+      "reason": "A vector indexed by the components of the vascular model replaces the four-field record.",
+      "supersededBy": [
+        {
+          "release": 6,
+          "path": "fmri.vascular.Compose"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "name": "clocks_from_timecourse",
+  "release": "0.1.0",
+  "kind": "package",
+  "sources": [
+    "@did:plc:34mbm5v3umztwvvgnttvcz6e/timecourse@0.1.0"
+  ],
+  "targets": [
+    "clocks@0.1.0"
+  ],
+  "pairs": [
+    {
+      "source": {
+        "release": 0,
+        "path": "timecourse.Problem"
+      },
+      "target": {
+        "release": 0,
+        "path": "clocks.Problem"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "timecourse.WrongClock"
+      },
+      "target": {
+        "release": 0,
+        "path": "clocks.WrongRun"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "timecourse.InvalidClockMap"
+      },
+      "target": {
+        "release": 0,
+        "path": "clocks.InvalidClockMap"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "timecourse.InvalidTime"
+      },
+      "target": {
+        "release": 0,
+        "path": "clocks.InvalidTime"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "timecourse.same_clock"
+      },
+      "target": {
+        "release": 0,
+        "path": "clocks.same_run"
+      },
+      "relation": "adapted"
+    },
+    {
+      "source": {
+        "release": 0,
+        "path": "timecourse.finite"
+      },
+      "target": {
+        "release": 0,
+        "path": "clocks.finite"
+      },
+      "relation": "adapted"
+    }
+  ],
+  "evidence": "index",
+  "dropped": [
+    {
+      "symbol": {
+        "release": 0,
+        "path": "timecourse.Clock"
+      },
+      "reason": "A clock now has a domain and scale. Construct a metric or ordinal clock with a run identifier.",
+      "supersededBy": [
+        {
+          "release": 0,
+          "path": "clocks.Clock"
+        },
+        {
+          "release": 0,
+          "path": "clocks.Run"
+        }
+      ]
+    },
+    {
+      "symbol": {
+        "release": 0,
+        "path": "timecourse.Affine"
+      },
+      "reason": "A checked constructor now builds a clock map from the two clocks, scale and offset.",
+      "supersededBy": [
+        {
+          "release": 0,
+          "path": "clocks.maps.ClockMap"
+        },
+        {
+          "release": 0,
+          "path": "clocks.maps.affine"
+        }
+      ]
+    }
+  ]
+}

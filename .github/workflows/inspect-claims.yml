@@ -3,13 +3,13 @@ name: Inspect published interfaces
 on:
   push:
     branches: [feat/reusable-model-components]
-    paths: [.github/workflows/inspect-claims.yml, .github/actions/setup-qvr/action.yml]
+    paths: [.github/workflows/inspect-claims.yml, .github/actions/setup-qvr/action.yml, .github/review/**]
 
 permissions:
   contents: read
 
 jobs:
-  split_response_models:
+  review:
     runs-on: ubuntu-latest
     timeout-minutes: 210
     env:
@@ -20,33 +20,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-qvr
-      - name: Compare response_models with its proposed successors
-        run: |
-          qvr ci provenance-draft --claim split_response_models --from '@did:plc:34mbm5v3umztwvvgnttvcz6e/response_models@0.1.0' --to convolution --to observation --to chronometry --to electrophysiology --to eeg --to meg --to fmri > "$RUNNER_TEMP/split-response-models.json"
+      - name: Check proposed claims against both package interfaces
+        run: python .github/review/verify_claims.py .github/review/*.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          name: split-response-models
-          path: ${{ runner.temp }}/split-response-models.json
-          retention-days: 7
-          if-no-files-found: error
-
-  clocks_from_timecourse:
-    runs-on: ubuntu-latest
-    timeout-minutes: 210
-    env:
-      OMP_NUM_THREADS: "1"
-      GIT_TERMINAL_PROMPT: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-qvr
-      - name: Compare timecourse with its proposed successors
-        run: |
-          qvr ci provenance-draft --claim clocks_from_timecourse --from '@did:plc:34mbm5v3umztwvvgnttvcz6e/timecourse@0.1.0' --to clocks > "$RUNNER_TEMP/clocks-from-timecourse.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: clocks-from-timecourse
-          path: ${{ runner.temp }}/clocks-from-timecourse.json
+          name: reviewed-claims
+          path: ${{ runner.temp }}/qvr-review
           retention-days: 7
           if-no-files-found: error
