@@ -152,9 +152,11 @@ export define linear_in_moment[Count : Nat, Point : Nat](
     return gap <= 1e-10 * size
 ```
 
-The tests below define one conductor and two arrays for the purpose. `Projection` is a conductor whose reading at a point $x$ is its parameter times $q \cdot x$, where $q$ is the moment, so that `Centered(Projection)` with center $c$ reads the parameter times $q \cdot (x - c)$. The first test checks this at one point, with center $(1, 2, 3)$, parameter 2, moment $(1, -1, 0.5)$, and point $(4, 4, 4)$, for which the reading is $2\,(3 - 2 + 0.5)$.
+The tests below define two conductors and two arrays. `Projection` is a conductor whose reading at a point $x$ is its parameter times $q \cdot x$, where $q$ is the moment, so that `Centered(Projection)` with center $c$ reads the parameter times $q \cdot (x - c)$. The first test checks this at one point, with center $(1, 2, 3)$, parameter 2, moment $(1, -1, 0.5)$, and point $(4, 4, 4)$, for which the reading is $2\,(3 - 2 + 0.5)$.
 
-`Single` is an array whose response at each sensor is its parameter times the inner product of the moment with the position of the sensor relative to the dipole, which is linear in the moment. `Squared` returns the square of that response. The second test checks, at one sensor, two moments, and the coefficients 2 and $-1$, that `linear_in_moment` holds for `Single` and fails for `Squared`.
+`Displacement` reads the moment along the displacement from the source to the sensor. Translating both by the same vector must leave this reading unchanged. Since `Projection` ignores the source, only the displacement test can detect a failure to translate the source.
+
+`Single` is an array whose response at each sensor is its parameter times the inner product of the moment with the position of the sensor relative to the dipole, which is linear in the moment. `Squared` returns the square of that response. The last test checks, at one sensor, two moments, and the coefficients 2 and $-1$, that `linear_in_moment` holds for `Single` and fails for `Squared`.
 
 ```qvr
 module Projection : PotentialConductor
@@ -171,6 +173,25 @@ define centered_example() : Bool !{} =
 
 test "a centered conductor reads at the point relative to its center" [numbers=float64] =
     expect centered_example()
+
+module Displacement : PotentialConductor
+    export family Params : Type = Real
+    export family Reading : Type = Real
+    export define reading(params : Params, origin : Real[Fin 3], moment : Real[Fin 3], point : Real[Fin 3]) : Reading !{} =
+        return params * sum(moment * (point - origin))
+
+module Shifted = Centered(Displacement)
+
+define displacement_example() : Bool !{} =
+    let origin = [2.0, 1.0, 0.0]
+    let moment = [1.0, -1.0, 0.5]
+    let point = [4.0, 4.0, 4.0]
+    let shifted <- Shifted.reading({center = [1.0, 2.0, 3.0], medium = 2.0}, origin, moment, point)
+    let original <- Displacement.reading(2.0, origin, moment, point)
+    return shifted == original && shifted == 2.0
+
+test "centering translates the source and the sensor together" [numbers=float64] =
+    expect displacement_example()
 
 module Single : SensorArray
     export family Params : Type = Real
