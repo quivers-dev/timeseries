@@ -194,7 +194,9 @@ export module Iid
 
 The first test runs `kalman_filter_varying` on a two-state model whose transition changes at the third of four positions and whose second observation is missing. The log evidences must sum to `std.statespace.log_likelihood_varying` of the same model, and with the matrices held fixed the predicted means must equal those of `std.statespace.kalman_filter`, each to within $10^{-12}$.
 
-The second test checks that the two conditions reject predictions that disagree with the law. The module `Overconfident` has the `law` of `Iid` and predicts with half of its standard deviation. On four residuals, of which the second is missing, at a standard deviation of $1.5$, `factorizes` and `marginal_consistent` both hold for `Iid` and both fail for `Overconfident`.
+The second test sets the initial state variance to 1 and the measurement variance to 3. Observing 4 gives a posterior mean of 1 and variance of $3/4$. Doubling the state and adding process noise of variance 3 gives a predictive mean of 2 and state variance of 6. The standard deviation of the next measurement is thus $\sqrt{6 + 3} = 3$, even if the measurement is missing.
+
+The final test checks that the two conditions reject predictions that disagree with the law. The module `Overconfident` has the `law` of `Iid` and predicts with half of its standard deviation. On four residuals, of which the second is missing, at a standard deviation of $1.5$, `factorizes` and `marginal_consistent` both hold for `Iid` and both fail for `Overconfident`.
 
 ```qvr
 define filter_agrees() : Bool !{} =
@@ -219,10 +221,20 @@ define filter_agrees() : Bool !{} =
     let ours = for t : Fin 4. constant[t].predicted_mean
     let theirs = for t : Fin 4. library[t].predicted_mean
     let gap = sum(sum(abs(ours - theirs)))
-    return abs(evidence - total) <= 1e-12 * (1.0 + abs(total)) && gap <= 1e-12
+    let prior = for t : Fin 4. constant[t].predicted_covariance
+    let expected = for t : Fin 4. library[t].predicted_covariance
+    let covariance_gap = sum(sum(sum(abs(prior - expected))))
+    return abs(evidence - total) <= 1e-12 * (1.0 + abs(total)) && gap <= 1e-12 && covariance_gap <= 1e-12
 
 test "the varying filter sums to the library likelihood and predicts as the library filter" [numbers=float64] =
     expect filter_agrees()
+
+define measurement_predictions() : Bool !{} =
+    let prediction <- kalman_predictions[1, 2]([[[0.0]], [[2.0]]], [[[1.0]], [[3.0]]], 3.0, [4.0, 0.0], [true, false])
+    return abs(prediction[0, 1] - 2.0) < 1e-12 && abs(prediction[1, 0] - 2.0) < 1e-12 && abs(prediction[1, 1] - 3.0) < 1e-12
+
+test "one-step predictions include measurement variance at observed and missing positions" [numbers=float64] =
+    expect measurement_predictions()
 
 module Overconfident : GaussianSeriesNoise
     export family Parameters : Type = Real

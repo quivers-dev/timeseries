@@ -104,6 +104,8 @@ With $E_0 = 0.4$, $V_0 = 0.04$, $T_E = 0.04$, $\vartheta_0 = 40.3$, $r_0 = 25$, 
 
 The test checks that the signal at rest is exactly zero, that raising $q$ by $0.01$ at $v = 1$ changes it by $-0.01\, V_0 (2.77264 + 0.4)$, and that `gradient` returns the two slopes, each to within $10^{-14}$. The equation is linear in $q$ at fixed $v$, and so the displaced value tests `value` against the coefficients themselves and involves no approximation. The test covers `RevisedReadout` at this one setting.
 
+At the same extraction and resting volume, the classic coefficients give $k_2 = 2$ and $k_3 = 0.6$. Increasing $v$ from 1 to 1.25 at fixed $q = 1$ gives a signal of $0.04(2 \cdot 0.2 - 0.6 \cdot 0.25) = 0.01$. The slope in $v$ at rest is $0.056$.
+
 A property runs the readout laws of [`fmri.vascular.interfaces`](interfaces.qvr.md#laws-of-the-parts) at all three readouts, over 24 assignments of $E_0$, $V_0$, $T_E$ and the perfusion scale, with $\varepsilon = 0.6$ for the revised readout. The laws require a zero signal at rest and compare each entry of `gradient` with a central difference of `value`.
 
 ```qvr
@@ -118,6 +120,15 @@ define revised_example() : Bool !{} =
 
 test "the revised coefficients predict the resting signal and readout slope" [numbers=float64] =
     expect revised_example()
+
+define classic_example() : Bool !{} =
+    let b : V.Baseline = {extraction = 0.4, resting_volume = 0.04}
+    let perturbed <- ClassicReadout.value(unit, b, {volume = 1.25, deoxy = 1.0, inflow = 1.0, metabolism = 1.0})
+    let gradient <- ClassicReadout.gradient(unit, b)
+    return abs(perturbed - 0.01) < 1e-14 && abs(gradient.volume - 0.056) < 1e-14
+
+test "the classic readout predicts the change in signal with blood volume" [numbers=float64] =
+    expect classic_example()
 
 define every_readout(extraction : Real, resting_volume : Real, echo_time : Real, scale : Real) : Bool !{} =
     let b : V.Baseline = {extraction = extraction, resting_volume = resting_volume}

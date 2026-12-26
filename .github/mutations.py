@@ -19,6 +19,7 @@ def main(shard: int, count: int) -> None:
     failures = []
     for row in rows[shard::count]:
         case, module, number, old, new, *extra = row.split("\t")
+        new = new.replace(r"\n", "\n")
         others = extra[0] if extra else ""
         path = Path(module)
         original = path.read_text()

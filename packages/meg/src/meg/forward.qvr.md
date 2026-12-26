@@ -131,7 +131,7 @@ where $B_s$ is the field of a dipole at the position of source $s$ with its mome
 
 Positions and orientations must be expressed in one coordinate frame, and [`electrophysiology.frames`](../../../electrophysiology/src/electrophysiology/frames.qvr.md) converts between frames. Every sensor in an array must have the same number of points, though weights of zero can pad the smaller ones. A padding point must still be a valid point for the conductor, since its field is evaluated before it is multiplied by zero.
 
-The test places a tangential and a radial source at one position in a sphere whose center is at $(2, 3, 4)$. Two sensors at one position with opposite normals have opposite responses to the first source, and so a channel that takes their difference records twice the response of either, $2/(5\sqrt{5})$, which the test checks to within $10^{-12}$. Neither sensor responds to the second source, whose amplitude of 5 thus leaves the channel unchanged, and the test requires that row of the lead field to be exactly zero.
+The test places a tangential and a radial source at one position in a sphere whose center is at $(2, 3, 4)$. Two sensors at one position with opposite normals have opposite responses to the first source, and so a channel that takes their difference records twice the response of either, $2/(5\sqrt{5})$, which the test checks to within $10^{-12}$. Neither sensor responds to the second source, whose amplitude of 5 thus leaves the channel unchanged, and the test requires that row of the lead field to be exactly zero. Changing the scale from 1 to 2.5 multiplies the response of the first sensor by 2.5, giving $1/(2\sqrt{5})$.
 
 ```qvr
 export module InfiniteMedium : F.FieldConductor
@@ -183,9 +183,11 @@ define sensor_geometry_example() : Bool !{} =
     let normals = [[[0.0, 0.0, 1.0]], [[0.0, 0.0, -1.0]]]
     let sensors : SphereCoils.Sensors[2, 1] = {points = pickups, normals = normals, weights = [[1.0], [1.0]]}
     let field <- SphericalField.values[2, 2, 1](params, origins, moments, sensors)
+    let scaled : Sphere.Params = {center = params.center, medium = {scale = 2.5}}
+    let rescaled <- SphericalField.values[2, 2, 1](scaled, origins, moments, sensors)
     let model : F.Field[2, 2, 1] = F.Field(field, [[1.0], [-1.0]])
     let recorded <- F.project[1, 2, 2, 1]([[1.0, 5.0]], model)
-    return abs(recorded[0, 0] - 2.0 / (5.0 * sqrt(5.0))) < 1e-12 && sum(abs(field[1])) == 0.0
+    return abs(recorded[0, 0] - 2.0 / (5.0 * sqrt(5.0))) < 1e-12 && sum(abs(field[1])) == 0.0 && abs(rescaled[0, 0] - 0.5 / sqrt(5.0)) < 1e-12
 
 test "the same conductor evaluates signed pickups and screens the radial source" [numbers=float64] =
     expect sensor_geometry_example()

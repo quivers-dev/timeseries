@@ -135,12 +135,14 @@ define sphere_fixture() : Bool !{} =
     let zero = [0.0, 0.0, 0.0]
     let infinite <- infinite_dipole(zero, moment, north, 1.0)
     let centered <- sphere_dipole(zero, moment, north, 1.0, 1.0)
+    let conductor : OriginSphere.Params = {radius = 1.0, conductivity = 2.0}
+    let half <- OriginSphere.reading(conductor, zero, moment, north)
     let medium : HomogeneousSphere.Params = {center = [2.0, 3.0, 4.0], medium = {radius = 1.0, conductivity = 1.0}}
     let field <- SphericalField.values[1, 2, 1](medium, [[2.0, 3.0, 4.5]], [[0.0, 0.0, 1.0]], [[2.0, 3.0, 5.0], [2.0, 3.0, 3.0]])
     let field_operator : F.Field[1, 2, 1] = F.Field(field, [[1.0], [-1.0]])
     let contrasted <- F.project[1, 1, 2, 1]([[1.0]], field_operator)
     let scale = 12.566370614359172
-    return abs(infinite * scale - 1.0) < 1e-12 && abs(centered - 3.0 * infinite) < 1e-12 && abs(contrasted[0, 0] * scale - (10.0 + 14.0 / 9.0)) < 1e-12
+    return abs(2.0 * half - centered) < 1e-12 && abs(infinite * scale - 1.0) < 1e-12 && abs(centered - 3.0 * infinite) < 1e-12 && abs(contrasted[0, 0] * scale - (10.0 + 14.0 / 9.0)) < 1e-12
 
 test "the insulating sphere gives the centered factor and the displaced axial contrast" [numbers=float64] =
     expect sphere_fixture()

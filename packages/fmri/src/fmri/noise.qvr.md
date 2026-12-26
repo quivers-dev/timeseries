@@ -52,7 +52,7 @@ program slow_cell(entry, previous) : NoiseEntry * Slow -> Slow
 
 define slow_chain = scan(slow_cell, init=start)
 
-program ar_plus_white(start : Real, white : Real) : NoiseEntry -> Slow
+program ar_plus_white(start : Real[Fin 1], white : Real) : NoiseEntry -> Slow
     let path <- apply slow_chain [start, white]
     return start
 
@@ -92,7 +92,7 @@ export module ArPlusWhite : S.GaussianSeriesNoise
         if ok then
             let entries <- S.ar1_entries[n](observed, first, p.innovation_sd, p.rho)
             let present = for i : Fin n, j : Fin 1. select(observed[i], residual[i], 0.0)
-            let slow <- ar_plus_white(entries, 0.0, p.white_sd, present)
+            let slow <- ar_plus_white(entries, [0.0], p.white_sd, present)
             return residual
         else
             S.refused_law[n](residual)

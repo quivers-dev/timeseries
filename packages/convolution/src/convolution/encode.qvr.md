@@ -403,6 +403,28 @@ where
 test "sampling a kernel adds the contributions of every event" [numbers=float64] =
     expect sampled_points()
 
+# Counting visits distinguishes a pruned branch from a visited branch
+# whose kernel happens to vanish at every leaf.
+define support_visits() : Bool !{} =
+    let taps <- Cv.fir[2](0.0, 1.0)
+    let first = SupportEntry(1.0, 1.0, 1.0)
+    let last = SupportEntry(2.0, 2.0, 1.0)
+    let tree = SupportBranch(1.0, 2.0, first, last)
+    case taps
+        D.Ok(b) =>
+            let early <- window_row[2](visit, b, tree, 0.0, 1.0, [0.0, 0.0])
+            let live <- window_row[2](visit, b, tree, 2.0, 1.0, [0.0, 0.0])
+            let late <- window_row[2](visit, b, tree, 6.0, 1.0, [0.0, 0.0])
+            return early[0] == 0.0 && live[0] == 2.0 && late[0] == 0.0
+        D.Err(_) =>
+            return false
+where
+    define visit(start : Real, stop : Real, value : Real, total : Real[Fin 2]) : Real[Fin 2] !{} =
+        return [total[0] + value, total[1]]
+
+test "a support branch skips both leaves before and after the kernel window" [numbers=float64] =
+    expect support_visits()
+
 define design_refusals() : Bool !{} =
     let base <- clock("first", 1.0)
     let other <- clock("second", 1.0)

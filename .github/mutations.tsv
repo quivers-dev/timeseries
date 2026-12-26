@@ -15,7 +15,7 @@ IN2	packages/fmri/src/fmri/vascular/coupling.qvr.md	0	[[-1.0 / p.signal_decay, -
 IN3	packages/fmri/src/fmri/vascular/coupling.qvr.md	0	drive = [p.efficacy, 0.0], inflow = [0.0, 1.0]	drive = [p.efficacy, 0.0], inflow = [0.0, 0.5]
 IN4	packages/fmri/src/fmri/vascular/balloon.qvr.md	0	[(1.0 - inverse_stiffness) / p.transit, -1.0 / p.transit]	[(1.0 - inverse_stiffness) / p.transit, -0.5 / p.transit]
 IN5	packages/fmri/src/fmri/vascular/balloon.qvr.md	0	volume = [1.0, 0.0], deoxy = [0.0, 1.0], metabolism = extraction_slope}	volume = [1.0, 0.0], deoxy = [0.0, 1.0], metabolism = 1.0}
-RL1	packages/chronometry/src/chronometry.qvr.md	0	        observe time <- law [cens=code, cens_upper=upper]	        observe time <- law [cens=code, cens_upper=time + 1.0]	packages/chronometry/src/chronometry/laws.qvr.md
+RL1	packages/chronometry/src/chronometry.qvr.md	0	        observe time <- law [cens=code, cens_upper=upper]	        let shifted = time + 1.0\n        observe time <- law [cens=code, cens_upper=shifted]	packages/chronometry/src/chronometry/laws.qvr.md
 RL2	packages/chronometry/src/chronometry.qvr.md	0	        observe time <- law [cens=code, cens_upper=upper]	        observe time <- law [cens=0, cens_upper=upper]	packages/chronometry/src/chronometry/laws.qvr.md
 RL3	packages/chronometry/src/chronometry.qvr.md	0	low=0.0 - infinity, high=time)))	low=0.0 - infinity, high=upper)))
 RL4	packages/chronometry/src/chronometry.qvr.md	0	    let interval_ok = abs(interval - between) <= 1e-9 * (1.0 + abs(between))	    let interval_ok = true
@@ -23,7 +23,7 @@ RL5	packages/chronometry/src/chronometry.qvr.md	0	    let right_ok = abs(right -
 RL6	packages/chronometry/src/chronometry.qvr.md	0	    let exact <- recorded_weight(R, p, time, upper, 0)	    let exact <- recorded_weight(R, p, time, upper, 1)
 RL7	packages/chronometry/src/chronometry.qvr.md	0	    return exact_ok && right_ok && left_ok && interval_ok	    return exact_ok && right_ok && interval_ok
 K1	packages/observation/src/observation/series/interface.qvr.md	0	kalman_predict(s.mean, s.covariance, transitions[t]	kalman_predict(s.mean, s.covariance, transitions[0]
-K2	packages/observation/src/observation/series/interface.qvr.md	0	predicted_covariance = predicted.covariance	predicted_covariance = updated.covariance	packages/observation/src/observation/series.qvr.md
+K2	packages/observation/src/observation/series/interface.qvr.md	0	predicted_covariance = predicted.covariance	predicted_covariance = updated.covariance
 K3	packages/observation/src/observation/series/interface.qvr.md	0	predicted_mean = predicted.mean}	predicted_mean = updated.mean}
 K4	packages/observation/src/observation/series/interface.qvr.md	0	observation_noises[t], observed[t])	observation_noises[t], 1.0)
 K5	packages/observation/src/observation/series/interface.qvr.md	0	sqrt(covariances[i, 0, 0] + measurement)	sqrt(covariances[i, 0, 0])	packages/observation/src/observation/series.qvr.md
