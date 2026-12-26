@@ -86,7 +86,7 @@ export define orthogonalize[n : Nat, k : Nat](design : Real[Fin n, Fin k]) : D.R
     let columns = for j : Fin k. int(j)
     if length(rows) >= length(columns) && length(columns) > 0 then
         let factors = qr(design, mode="complete")
-        let scaled = for i : Fin n, j : Fin k. factors.q[i, j] * factors.r[j, j]
+        let scaled = for i : Fin n, j : Fin k. factors.q[i, int(j)] * factors.r[int(j), j]
         return D.Ok(scaled)
     else
         return D.Err(InvalidDesign)
