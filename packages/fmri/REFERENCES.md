@@ -1,6 +1,0 @@
-# References
-
-- The gamma delays, dispersions, onset, and undershoot ratio in `spm_canonical` follow SPM12's defaults. The QVR basis gives a continuous response and its integral. SPM12 normalizes its sampled kernel after downsampling. [`spm_hrf.m`, SPM12 r7771](https://github.com/spm/spm12/blob/r7771/spm_hrf.m)
-- The hemodynamic state equations in SPM12 provide a reference for the flow and balloon components. SPM12 represents flow, volume, and deoxyhemoglobin in log coordinates. The QVR components express their rates in the corresponding positive coordinates. [`spm_fx_fmri.m`, SPM12 r7771](https://github.com/spm/spm12/blob/r7771/spm_fx_fmri.m)
-- The revised BOLD readout and its 1.5 T constants follow the SPM12 output equation. `fmri.vascular.readout` exposes the signal ratio directly and expresses the resting blood volume as a fraction. [`spm_gx_fmri.m`, SPM12 r7771](https://github.com/spm/spm12/blob/r7771/spm_gx_fmri.m)
-- The domain of the regional DCM example is SPM12's explicit matrix model with one neuronal state per region. The prior means and variances include intrinsic, input-modulated, driving, and state-modulated connections. [`spm_dcm_fmri_priors.m`, SPM12 r7771](https://github.com/spm/spm12/blob/3085dac00ac804adb190a7e82c6ef11866c8af02/spm_dcm_fmri_priors.m)
