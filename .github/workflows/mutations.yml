@@ -1,0 +1,27 @@
+name: Check Time Series mutations
+on:
+  push:
+    branches: [feat/reusable-model-components]
+    paths: [.github/workflows/mutations.yml, .github/mutations.py, .github/mutations.tsv]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-qvr
+      - run: python .github/mutations.py ${{ matrix.shard }} 8

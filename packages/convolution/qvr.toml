@@ -1,14 +1,11 @@
 [package]
 name = "convolution"
 version = "0.1.0"
-quivers = ">=0.90"
-modules = [
-    "convolution",
-    "convolution.adaptation",
-    "convolution.encode",
-    "convolution.filters",
-    "convolution.linear",
-]
+quivers = ">=0.99"
+modules = ["convolution", "convolution.adaptation", "convolution.encode", "convolution.filters", "convolution.fourier", "convolution.history", "convolution.linear", "convolution.splines", "convolution.tables", "convolution.transfer"]
+description = "Response kernels with their integrals for linear event models: the basis type and its check, piecewise linear and FIR kernels, Erlang densities, and composition."
+source = "src"
+examples = ["triangular_basis"]
 
 [dependencies]
 clocks = { version = "0.1.0", package = "@did:plc:f5ikyd5ukm7tugfwrqb5mbpq/clocks" }
