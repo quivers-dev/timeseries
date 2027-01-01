@@ -6,13 +6,13 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package needs Python 3.14 or later and Quivers 0.99 or later with its `layers` extra, which `timecourse.layers` and `timecourse.sessions` use, and it depends on its sibling [`clocks`](../clocks/README.md). In a project that uses a checkout of this repository, set the `timecourse` dependency to the path of this package and run `qvr lock`. A module then imports the root as `import timecourse as T` and a submodule by its dotted name, as in `import timecourse.intervals as I`. The [worked example](src/timecourse/examples/touching_intervals.qvr.md) is a short module with a runnable test, which shows the import and one call.
+The package needs Python 3.14 or later and Quivers 0.100 or later with its `layers` extra, which `timecourse.layers` and `timecourse.sessions` use, and it depends on its sibling [`clocks`](../clocks/README.md). In a project that uses a checkout of this repository, set the `timecourse` dependency to the path of this package and run `qvr lock`. A module then imports the root as `import timecourse as T` and a submodule by its dotted name, as in `import timecourse.intervals as I`. The [worked example](src/timecourse/examples/touching_intervals.qvr.md) is a short module with a runnable test, which shows the import and one call.
 
-In a project that resolves its dependencies from the registry, install Quivers with the `layers` extra and run `qvr add` from the directory that contains the project's `qvr.toml`, as in the commands below. The registry holds version 0.1.0 of `timecourse`, and so this route gives the package described here only once version 0.2.0 has been published.
+In a project that resolves its dependencies from the registry, install Quivers with the `layers` extra and run `qvr add` from the directory that contains the project's `qvr.toml`, as in the commands below. The registry holds versions 0.1.0 and 0.2.0 of `timecourse`, and `qvr add timeseries/timecourse` gives 0.2.0, the version described here.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.99'
-qvr add timecourse
+python -m pip install 'quivers[layers]>=0.100'
+qvr add timeseries/timecourse
 ```
 
 ## Interface
@@ -57,7 +57,7 @@ Run `python -m pytest -q checks` in this package directory for the host check, w
 
 ## Versions
 
-The manifest gives version 0.2.0 and requires Quivers 0.99 or later and `clocks` 0.1.0. Version 0.1.0 has been published, with the root module, `timecourse.alignment`, and `timecourse.layers` only, and version 0.2.0 has not. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest gives version 0.2.0 and requires Quivers 0.100 or later and `clocks` 0.1.0. Version 0.1.0 is republished with the content it had under `@aaronstevenwhite.io/parser_linking/timecourse`, which is the root module, `timecourse.alignment`, and `timecourse.layers` only, and workspace release 0.1.0 publishes version 0.2.0. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 

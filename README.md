@@ -1,5 +1,7 @@
 # Time Series
 
+[![Check](https://github.com/quivers-dev/timeseries/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/quivers-dev/timeseries/actions/workflows/check.yml)
+
 Experiments on the mind and brain measure events, signals and responses that unfold in time, often on several clocks at once: a stimulus has one, the scanner another, and the participant's responses a third. This workspace provides [QVR](https://quivers.dev/reference/qvr/) packages for models that relate them, and each package can be installed separately.
 
 The packages are [literate programs](https://quivers.dev/reference/qvr/literate-modules/). Each module states its definitions mathematically, cites the source of each, and includes tests that `qvr test` runs.
@@ -8,15 +10,16 @@ The collection is a suite for modeling timed behavioral and neural measurements.
 
 ## Getting started
 
-Use Python 3.14 or later and Quivers >=0.99 with its `layers` extra. In a checkout, run `qvr ci layout` at the workspace root to list the members, and run `qvr ci source --member duration_support` to build and test the linked client [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md). The expected result is that the client's one test passes, with zero accepted as a clock coordinate and refused as a duration.
+Use Python 3.14 or later and Quivers >=0.100 with its `layers` extra. In a checkout, run `qvr ci layout` at the workspace root to list the members, and run `qvr ci source --member duration_support` to build and test the linked client [Checking what can be scored](examples/duration_support/src/duration_support.qvr.md). The expected result is that the client's one test passes, with zero accepted as a clock coordinate and refused as a duration.
 
 ### Use a package
 
-Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` with the name of a package from the directory that contains the project's `qvr.toml`. The commands below add `fmri`.
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains the project's `qvr.toml`, with the name of one package, as `timeseries/fmri` below, or with `--workspace` for every member.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.99'
-qvr add fmri
+python -m pip install 'quivers[layers]>=0.100'
+qvr add timeseries/fmri
+qvr add --workspace timeseries
 ```
 
 [Releases](#releases) describes how versions are checked and published.
@@ -75,9 +78,9 @@ On pull requests and pushes to `main`, the layout job checks the member manifest
 3. Tag that commit `vMAJOR.MINOR.PATCH` and publish a stable GitHub release. For the initial release, save the notes as `release-notes.md` and use these commands.
 
    ```sh
-   git tag -a v0.1.0 -m "timeseries 0.1.0"
+   git tag -a v0.1.0 -m "Time Series 0.1.0"
    git push origin v0.1.0
-   gh release create v0.1.0 --verify-tag --title "timeseries 0.1.0" --notes-file release-notes.md
+   gh release create v0.1.0 --verify-tag --title "Time Series 0.1.0" --notes-file release-notes.md
    ```
 
 4. The verified-tag job writes a publication plan, and the publisher then writes the member records before the workspace record. Publication starts without an approval step, so publish the GitHub release only when the members are ready.
@@ -94,12 +97,12 @@ Set `QVR_ATPROTO_APP_PASSWORD` as a secret in the `package-index` environment us
 [Provenance claims](https://quivers.dev/reference/qvr/packages/#splits-and-merges) record which published packages the members come from. They name published releases, so write them after the release is verified. The declarations in `.github/review/` state the pairs ahead of the release, and a workflow checks them against the staged members with `qvr ci provenance-check`. `derive` drafts a claim and lists the symbols that it cannot pair, and those must be paired or dropped by hand before the claim is published. The two commands below draft the claims for the members that come from `response_models` and for `clocks`, which comes from `timecourse`.
 
 ```sh
-qvr provenance derive --from @aaronstevenwhite.io/response_models@0.1.0 \
-  --to @quivers.dev/convolution@0.1.0 --to @quivers.dev/observation@0.1.0 \
-  --to @quivers.dev/chronometry@0.1.0 \
-  --to @quivers.dev/electrophysiology@0.1.0 --to @quivers.dev/fmri@0.1.0 --draft response-models.json
-qvr provenance derive --from @aaronstevenwhite.io/timecourse@0.1.0 \
-  --to @quivers.dev/clocks@0.1.0 --draft clocks.json
+qvr provenance derive --from @aaronstevenwhite.io/parser_linking/response_models@0.1.0 \
+  --to @quivers.dev/timeseries/convolution@0.1.0 --to @quivers.dev/timeseries/observation@0.1.0 \
+  --to @quivers.dev/timeseries/chronometry@0.1.0 \
+  --to @quivers.dev/timeseries/electrophysiology@0.1.0 --to @quivers.dev/timeseries/fmri@0.1.0 --draft response-models.json
+qvr provenance derive --from @aaronstevenwhite.io/parser_linking/timecourse@0.1.0 \
+  --to @quivers.dev/timeseries/clocks@0.1.0 --draft clocks.json
 ```
 
 Publish each completed draft with `qvr provenance publish FILE`. The account that published the sources then runs the `qvr provenance endorse` command that `publish` prints.

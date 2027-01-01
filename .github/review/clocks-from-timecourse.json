@@ -3,10 +3,10 @@
   "release": "0.1.0",
   "kind": "package",
   "sources": [
-    "@did:plc:34mbm5v3umztwvvgnttvcz6e/timecourse@0.1.0"
+    "@did:plc:34mbm5v3umztwvvgnttvcz6e/parser_linking/timecourse@0.1.0"
   ],
   "targets": [
-    "clocks@0.1.0"
+    "timeseries/clocks@0.1.0"
   ],
   "pairs": [
     {

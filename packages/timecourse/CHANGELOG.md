@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - 2026-12-30
+## [0.2.0] - 2027-01-01
 
 ### Added
 
@@ -32,5 +32,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Lineage
 
-- Pending, unreleased. Package derivation of `@quivers.dev/clocks` 0.1.0 from `timecourse` 0.1.0. The clock record, the affine calibration, and the finiteness check of `timecourse` 0.1.0 moved to the [`clocks`](../clocks/README.md) package of this workspace in 0.2.0: `timecourse.Clock` became `clocks.Clock`, `timecourse.Affine` became a `clocks.maps.ClockMap` built by `clocks.maps.affine`, and `timecourse.finite` became `clocks.finite`. A project that used them adds `clocks` as a dependency. The claim is declared with the first release of the workspace, and no record exists yet.
-- 2026-12-17. Succession, established. The package moved from `@aaronstevenwhite.io/timecourse` to `@quivers.dev/timecourse` under the same name. The last release under the first account is 0.1.0, which `quivers.dev` republished with identical content, and 0.2.0 is published under `quivers.dev` alone. The record is `at://did:plc:f5ikyd5ukm7tugfwrqb5mbpq/dev.quivers.package.succession/3n4tbz7jlllyu`, with CID `bafyreigaeqqjwkuydcsauszxg7wymggcpkalz6ily2rj24lu7qffrjvp64`. The [workspace changelog](https://github.com/quivers-dev/timeseries/blob/v0.1.0/CHANGELOG.md#lineage) lists the related claims.
+- Pending, unreleased. Package derivation of `@quivers.dev/timeseries/clocks` 0.1.0 from `timecourse` 0.1.0. The clock record, the affine calibration, and the finiteness check of `timecourse` 0.1.0 moved to the [`clocks`](../clocks/README.md) package of this workspace in 0.2.0: `timecourse.Clock` became `clocks.Clock`, `timecourse.Affine` became a `clocks.maps.ClockMap` built by `clocks.maps.affine`, and `timecourse.finite` became `clocks.finite`. A project that used them adds `clocks` as a dependency. The claim is declared with the first release of the workspace, and no record exists yet.
+- Pending, unreleased. Succession. The package moves from `@aaronstevenwhite.io/parser_linking/timecourse` to `@quivers.dev/timeseries/timecourse`. The last release under the first account is 0.1.0, republished by `quivers.dev` with identical content, and the first release that only `quivers.dev` publishes is 0.2.0. No record exists yet. The [workspace changelog](https://github.com/quivers-dev/timeseries/blob/v0.1.0/CHANGELOG.md#lineage) lists the related claims.

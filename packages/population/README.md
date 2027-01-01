@@ -6,14 +6,14 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package requires Quivers 0.99 or later with its `layers` extra, installed under Python 3.14 or later, and it depends on its sibling [`observation`](../observation/README.md). The block below installs Quivers and adds the package to a project. Run `qvr add` from the directory that contains your project's `qvr.toml`.
+The package requires Quivers 0.100 or later with its `layers` extra, installed under Python 3.14 or later, and it depends on its sibling [`observation`](../observation/README.md). The block below installs Quivers and adds the package to a project. Run `qvr add` from the directory that contains your project's `qvr.toml`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.99'
-qvr add population
+python -m pip install 'quivers[layers]>=0.100'
+qvr add timeseries/population
 ```
 
-`qvr add population` resolves the package from the index only once a workspace release that contains it has been published. In a checkout of this workspace, set the `population` dependency of your project to the path of this package and run `qvr lock`.
+Workspace release 0.1.0 publishes version 0.1.0 of `population` under `quivers.dev`, and `qvr add timeseries/population` adds it. In a checkout of this workspace, set the `population` dependency of your project to the path of this package and run `qvr lock`.
 
 A module then imports the root, `import population as P`, or a single submodule such as `import population.thresholds as T`. The [first worked example](src/population/examples/step_up.qvr.md) is a runnable test that applies the step-up rule to two $p$-values.
 
@@ -56,7 +56,7 @@ The step-up tests check the decisions for eight fixed inputs in the module and a
 
 ## Versions
 
-The package is at version 0.1.0, its initial development version, and supports Quivers 0.99 or later. No workspace release that contains it has been published. The [changelog](CHANGELOG.md) records the changes in each version.
+The package is at version 0.1.0, its initial development version, and supports Quivers 0.100 or later. The [changelog](CHANGELOG.md) records the changes in each version.
 
 ## License
 

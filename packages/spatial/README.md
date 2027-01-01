@@ -6,15 +6,15 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-Use Quivers >=0.99 with its `layers` extra. In a local project, set the `spatial` dependency to the path of this package and then run `qvr lock`. A QVR module that needs both submodules can `import spatial`, and one that needs only the priors can `import spatial.priors as P` and call `P.icar_precision[n, m](edges, scale)` for `n` locations and `m` edges.
+Use Quivers >=0.100 with its `layers` extra. In a local project, set the `spatial` dependency to the path of this package and then run `qvr lock`. A QVR module that needs both submodules can `import spatial`, and one that needs only the priors can `import spatial.priors as P` and call `P.icar_precision[n, m](edges, scale)` for `n` locations and `m` edges.
 
 The [first worked example](src/spatial/examples/graph_edges.qvr.md) is a checked call to the edge validator.
 
 Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory containing your project's `qvr.toml`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.99'
-qvr add spatial
+python -m pip install 'quivers[layers]>=0.100'
+qvr add timeseries/spatial
 ```
 
 ## Interface
@@ -49,7 +49,7 @@ Eight further properties, on 30 or 40 generated cases each, check the quadratic 
 
 ## Versions
 
-The manifest identifies version 0.1.0, which requires Quivers >=0.99. No version of the package has been published. See the [changelog](CHANGELOG.md) for changes and migration notes.
+The manifest identifies version 0.1.0, which requires Quivers >=0.100. Workspace release 0.1.0 publishes version 0.1.0 of `spatial` under `quivers.dev`, and `qvr add timeseries/spatial` adds it. See the [changelog](CHANGELOG.md) for changes and migration notes.
 
 ## License
 

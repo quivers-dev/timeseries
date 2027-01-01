@@ -6,15 +6,15 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package requires Quivers 0.99 or later with its `layers` extra and has no sibling dependencies. In a checkout of this workspace, set the `observation` dependency of your project to the path of this package and run `qvr lock`. `qvr add observation` resolves the package from the index only once a workspace release that contains it has been published.
+The package requires Quivers 0.100 or later with its `layers` extra and has no sibling dependencies. In a checkout of this workspace, set the `observation` dependency of your project to the path of this package and run `qvr lock`. Workspace release 0.1.0 publishes version 0.1.0 of `observation` under `quivers.dev`, and `qvr add timeseries/observation` adds it.
 
 A module then imports the mixture with `import observation as O` and the series likelihoods with `import observation.series as S`. The [first worked example](src/observation/examples/residual_scale.qvr.md) is a runnable test of the check that a Gaussian scale is positive and finite.
 
-Once such a release exists, install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`.
+Install Quivers with the `layers` extra using Python 3.14 or later, and run `qvr add` from the directory that contains your project's `qvr.toml`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.99'
-qvr add observation
+python -m pip install 'quivers[layers]>=0.100'
+qvr add timeseries/observation
 ```
 
 ## Interface
@@ -57,7 +57,7 @@ Run `python -m pytest -q checks` in this package directory for the host checks, 
 
 ## Versions
 
-The package is at version 0.1.0, its initial development version, and supports Quivers 0.99 or later. No workspace release that contains it has been published. The [changelog](CHANGELOG.md) records the changes in each version.
+The package is at version 0.1.0, its initial development version, and supports Quivers 0.100 or later. The [changelog](CHANGELOG.md) records the changes in each version.
 
 ## License
 

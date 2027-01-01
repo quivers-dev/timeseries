@@ -11,11 +11,11 @@
     "at://did:plc:f5ikyd5ukm7tugfwrqb5mbpq/dev.quivers.package.succession/3n4tbz7jlllyu"
   ],
   "new": [
-    "eeg@0.1.0",
-    "meg@0.1.0",
-    "patterns@0.1.0",
-    "population@0.1.0",
-    "spatial@0.1.0"
+    "timeseries/eeg@0.1.0",
+    "timeseries/meg@0.1.0",
+    "timeseries/patterns@0.1.0",
+    "timeseries/population@0.1.0",
+    "timeseries/spatial@0.1.0"
   ],
   "evidence": "index"
 }

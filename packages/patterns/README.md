@@ -6,14 +6,14 @@ Each module is a [literate program](https://quivers.dev/reference/qvr/literate-m
 
 ## Getting started
 
-The package requires Quivers 0.99 or later with its `layers` extra, installed under Python 3.14 or later, and it depends on no sibling package. The block below installs Quivers and adds the package to a project. Run `qvr add` from the directory containing your project's `qvr.toml`.
+The package requires Quivers 0.100 or later with its `layers` extra, installed under Python 3.14 or later, and it depends on no sibling package. The block below installs Quivers and adds the package to a project. Run `qvr add` from the directory containing your project's `qvr.toml`.
 
 ```sh
-python -m pip install 'quivers[layers]>=0.99'
-qvr add patterns
+python -m pip install 'quivers[layers]>=0.100'
+qvr add timeseries/patterns
 ```
 
-`qvr add patterns` resolves the package from the index only once a workspace release that contains it has been published. In a checkout of this workspace, set the `patterns` dependency of your project to the path of this package and then run `qvr lock`.
+Workspace release 0.1.0 publishes version 0.1.0 of `patterns` under `quivers.dev`, and `qvr add timeseries/patterns` adds it. In a checkout of this workspace, set the `patterns` dependency of your project to the path of this package and then run `qvr lock`.
 
 A QVR module that needs the distances, the likelihood and the correlation can `import patterns`. The design check is not re-exported by the root, so import it with `import patterns.design as Design`. The [first worked example](src/patterns/examples/correlation_support.qvr.md) is a checked call to `correlation`.
 
@@ -57,7 +57,7 @@ One property of `patterns.intersubject` checks on 80 generated pairs of four-sam
 
 ## Versions
 
-The package is at version 0.1.0, its initial development version, and it requires Quivers 0.99 or later. No workspace release that contains it has been published. The [changelog](CHANGELOG.md) records the changes in each version and any migration notes.
+The package is at version 0.1.0, its initial development version, and it requires Quivers 0.100 or later. The [changelog](CHANGELOG.md) records the changes in each version and any migration notes.
 
 ## License
 

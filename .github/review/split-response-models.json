@@ -3,14 +3,14 @@
   "release": "0.1.0",
   "kind": "package",
   "sources": [
-    "@did:plc:34mbm5v3umztwvvgnttvcz6e/response_models@0.1.0"
+    "@did:plc:34mbm5v3umztwvvgnttvcz6e/parser_linking/response_models@0.1.0"
   ],
   "targets": [
-    "convolution@0.1.0",
-    "observation@0.1.0",
-    "chronometry@0.1.0",
-    "electrophysiology@0.1.0",
-    "fmri@0.1.0"
+    "timeseries/convolution@0.1.0",
+    "timeseries/observation@0.1.0",
+    "timeseries/chronometry@0.1.0",
+    "timeseries/electrophysiology@0.1.0",
+    "timeseries/fmri@0.1.0"
   ],
   "pairs": [
     {

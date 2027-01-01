@@ -1,4 +1,5 @@
 [workspace]
+name = "timeseries"
 members = [
     "packages/clocks",
     "packages/electrophysiology",
